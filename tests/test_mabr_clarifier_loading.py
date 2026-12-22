@@ -23,6 +23,9 @@ Cases:
   6. Area from process_limits is used when clarifier_area_m2 is absent
   7. No area → original flag / heuristic behaviour unchanged
   8. Failure mode raised from the calculation without the manual flag
+  13-17. With an SVI supplied: Daigger (1995) settling velocity, state point
+        limiting flux with 0.80 rating, inDENSE as an SVI reduction to 80 mL/g,
+        and the overflow-versus-settling-velocity test
   9-12. inDENSE put forward when the clarifier is constraining, with the
         1.3× capacity factor tested against the calculated loading
 """
@@ -38,7 +41,8 @@ from apps.wastewater_app.waterpoint_adapter import (  # noqa: E402
 )
 from apps.wastewater_app.waterpoint_mabr import (  # noqa: E402
     calculate_mabr_stress, detect_mabr_failure_modes, generate_mabr_decisions,
-    CLAR_BASIS_CALC, CLAR_BASIS_FLAG,
+    settling_velocity_m_h, limiting_solids_flux,
+    CLAR_BASIS_CALC, CLAR_BASIS_FLAG, SLR_BASIS_SVI, SLR_BASIS_FIXED,
 )
 
 # Rosedale train, DuPont OxyMem design summary rev 1 (18/12/26)
@@ -181,6 +185,72 @@ def test_indense_offered_on_flag_without_area():
     m, medium = _medium(_wp(clarifier_area_m2=None, clarifier_stress_flag=True))
     assert m.indense_candidate and m.clarifier_util_with_indense == 0.0
     assert "flagged but not quantified" in medium[0]
+
+
+# ── SVI-based solids flux limit ───────────────────────────────────────────────
+# Daigger (1995): Vs = exp(1.871 − (0.1646 + 0.001586·SVI)·X), m/h.
+
+def test_settling_velocity_correlation():
+    import math
+    assert _close(settling_velocity_m_h(120.0, 5.0), math.exp(1.871 - (0.1646 + 0.001586 * 120) * 5), 1e-9)
+    assert _close(settling_velocity_m_h(120.0, 5.0), 1.10)
+    assert settling_velocity_m_h(80.0, 5.0) > settling_velocity_m_h(150.0, 5.0)
+    assert settling_velocity_m_h(120.0, 3.0) > settling_velocity_m_h(120.0, 5.0)
+
+
+def test_limiting_flux_state_point():
+    u = (Q * 1000 / 24) / AREA                     # RAS 100% of ADWF over one clarifier
+    g, x = limiting_solids_flux(120.0, 5.0, u)
+    assert _close(g, 7.59) and _close(x, 9.07), (g, x)          # thickening minimum above feed MLSS
+    # at the minimum the total-flux curve is flat
+    def G(c): return c * settling_velocity_m_h(120.0, c) + u * c
+    assert G(x - 0.5) > g and G(x + 0.5) > g
+    assert limiting_solids_flux(150.0, 5.0, u)[0] < g < limiting_solids_flux(80.0, 5.0, u)[0]
+    assert limiting_solids_flux(120.0, 5.0, 2 * u)[0] > g       # more RAS, more capacity
+    # high RAS: no thickening minimum, feed concentration (overflow criterion) governs
+    g_hi, x_hi = limiting_solids_flux(120.0, 5.0, 3.0)
+    assert x_hi == 5.0 and _close(g_hi, 5.0 * (settling_velocity_m_h(120.0, 5.0) + 3.0))
+
+
+def test_svi_replaces_fixed_solids_limit():
+    fixed = calculate_mabr_stress(_wp())
+    assert fixed.clarifier_slr_basis == SLR_BASIS_FIXED and fixed.clarifier_flux_limit_kg_m2_h == 0.0
+    r = calculate_mabr_stress(_wp(svi_mLg=120.0))
+    assert r.clarifier_slr_basis == SLR_BASIS_SVI
+    assert _close(r.clarifier_flux_limit_kg_m2_h, 0.80 * 7.59)   # 0.80 flux rating
+    assert _close(r.clarifier_util, 5.77 / (0.80 * 7.59))        # 95%
+    assert "solids flux at average flow" in r.clarifier_governing and "SVI 120" in r.clarifier_governing
+    poor = calculate_mabr_stress(_wp(svi_mLg=150.0))
+    good = calculate_mabr_stress(_wp(svi_mLg=90.0))
+    assert poor.clarifier_util > r.clarifier_util > good.clarifier_util
+    assert poor.clarifier_overloaded and not good.hybrid_constrained
+    assert "outside correlation range" in calculate_mabr_stress(_wp(svi_mLg=450.0)).clarifier_governing
+
+
+def test_indense_modelled_as_svi_reduction():
+    m, medium = _medium(_wp(svi_mLg=120.0))
+    assert m.indense_candidate and m.indense_sufficient
+    assert _close(m.clarifier_util_with_indense, 0.78)           # SVI 120 → 80 mL/g
+    assert "SVI reduced from 120 to 80" in medium[0]
+    # sludge that already settles well gains nothing
+    m80, medium80 = _medium(_wp(svi_mLg=75.0, flow_mult=3.0))
+    assert m80.indense_candidate and not m80.indense_sufficient
+    assert _close(m80.clarifier_util_with_indense, m80.clarifier_util, 0.002)
+    assert "little further gain" in medium80[0]
+
+
+def test_overflow_versus_settling_velocity():
+    # one clarifier, 3× ADWF: overflow 1.73 m/h beats Vs now (1.10) and with inDENSE (1.51)
+    m, medium = _medium(_wp(svi_mLg=120.0, flow_mult=3.0))
+    assert m.event_sor_exceeds_settling and m.event_sor_exceeds_settling_indense
+    assert "no RAS rate makes this condition safe" in medium[1]
+    # 1.5 clarifiers, 3× ADWF: overflow 1.15 m/h — above Vs now, below it with inDENSE
+    m, medium = _medium(_wp(svi_mLg=120.0, flow_mult=3.0, area=AREA * 1.5))
+    assert m.event_sor_exceeds_settling and not m.event_sor_exceeds_settling_indense
+    assert "inDENSE plus a higher event RAS rate" in medium[1]
+    # lower MLSS to the clarifier restores capacity
+    lean = calculate_mabr_stress(_wp(svi_mLg=120.0, flow_mult=3.0, area=AREA * 1.5, mlss=3000.0))
+    assert lean.clarifier_util < m.clarifier_util and not lean.event_sor_exceeds_settling
 
 
 def _run_all():

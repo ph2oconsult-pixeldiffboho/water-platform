@@ -104,6 +104,7 @@ class WaterPointInput:
     mabr_shrouded_modules:      bool           = True
     # Hybrid system context (shared by MABR, MOB, future technologies)
     mlss_mgL:                   Optional[float] = None
+    svi_mLg:                    Optional[float] = None   # unstirred SVI; enables flux-based clarifier limit
     clarifier_available:        bool           = True
     clarifier_stress_flag:      bool           = False
     ras_ratio:                  Optional[float] = None
