@@ -23,6 +23,8 @@ Cases:
   6. Area from process_limits is used when clarifier_area_m2 is absent
   7. No area → original flag / heuristic behaviour unchanged
   8. Failure mode raised from the calculation without the manual flag
+  9-12. inDENSE put forward when the clarifier is constraining, with the
+        1.3× capacity factor tested against the calculated loading
 """
 from __future__ import annotations
 import sys
@@ -35,7 +37,8 @@ from apps.wastewater_app.waterpoint_adapter import (  # noqa: E402
     WaterPointInput, WPLoad, WPProcessLimits,
 )
 from apps.wastewater_app.waterpoint_mabr import (  # noqa: E402
-    calculate_mabr_stress, detect_mabr_failure_modes, CLAR_BASIS_CALC, CLAR_BASIS_FLAG,
+    calculate_mabr_stress, detect_mabr_failure_modes, generate_mabr_decisions,
+    CLAR_BASIS_CALC, CLAR_BASIS_FLAG,
 )
 
 # Rosedale train, DuPont OxyMem design summary rev 1 (18/12/26)
@@ -141,6 +144,43 @@ def test_failure_mode_from_calculation():
     wp2 = _wp(area=AREA * 3)
     assert "Clarifier limitation in hybrid mode" not in {
         x.title for x in detect_mabr_failure_modes(wp2, calculate_mabr_stress(wp2))}
+
+
+def _medium(wp):
+    m = calculate_mabr_stress(wp)
+    return m, generate_mabr_decisions(wp, m, detect_mabr_failure_modes(wp, m))["medium_term"]
+
+
+def test_indense_offered_and_sufficient_at_average_flow():
+    m, medium = _medium(_wp())                       # 96% of limit
+    assert m.indense_candidate and m.indense_sufficient
+    assert _close(m.clarifier_util_with_indense, 0.96 / 1.3)
+    assert medium[0].startswith("Evaluate inDENSE")
+    assert "96%" in medium[0] and "74%" in medium[0] and "alone restores headroom" in medium[0]
+    assert "settling tests" in medium[1]
+
+
+def test_indense_not_sufficient_alone_at_storm_flow():
+    m, medium = _medium(_wp(flow_mult=3.0))          # 144% of limit
+    assert m.indense_candidate and not m.indense_sufficient
+    assert _close(m.clarifier_util_with_indense, 1.44 / 1.3)
+    assert "does not clear the overload" in medium[0]
+    assert "additional clarifier area" in medium[0]
+    # inDENSE plus clarifiers 5 and 6 (1.5 clarifiers per train) holds to 4× ADWF
+    m4, _ = _medium(_wp(flow_mult=4.0, area=AREA * 1.5))
+    assert m4.clarifier_overloaded and m4.indense_sufficient
+
+
+def test_indense_not_offered_when_clarifier_has_headroom():
+    m, medium = _medium(_wp(area=AREA * 1.5))        # 64% of limit
+    assert not m.indense_candidate
+    assert not any("inDENSE" in x for x in medium)
+
+
+def test_indense_offered_on_flag_without_area():
+    m, medium = _medium(_wp(clarifier_area_m2=None, clarifier_stress_flag=True))
+    assert m.indense_candidate and m.clarifier_util_with_indense == 0.0
+    assert "flagged but not quantified" in medium[0]
 
 
 def _run_all():

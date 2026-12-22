@@ -32,6 +32,11 @@ Clarifier loading (hybrid mode):
     flow and at the event flow, each against its own limit. Otherwise the manual
     clarifier_stress_flag and a flow-ratio heuristic are used.
 
+inDENSE screening:
+  - When the clarifier is constraining (>= 85% of its limit, or flagged), the
+    decision layer puts inDENSE forward and tests the 1.3x clarifier capacity
+    factor against the calculated loading (indense_sufficient).
+
 Key distinction enforced:
   - OxyFAS = hybrid (MLSS + clarifier + recycle still matter)
   - OxyFILM = pure biofilm, no MLSS (V1 stub only)
@@ -66,6 +71,10 @@ _CLAR_SOR_PEAK_LIMIT_M_H   = 1.5
 _CLAR_SLR_AVG_LIMIT_KG_M2H = 6.0
 _CLAR_SLR_PEAK_LIMIT_KG_M2H = 8.0
 _CLAR_RAS_RATIO_DEFAULT    = 1.0     # RAS / average flow when not supplied
+
+# inDENSE (hydrocyclone sludge densification) — same conservative clarifier capacity
+# factor as stack_generator (published range 1.2–1.5×).
+_INDENSE_CLARIFIER_FACTOR  = 1.3
 
 CLAR_BASIS_CALC = "calculated"       # SOR / SLR from area, flow, MLSS and RAS
 CLAR_BASIS_FLAG = "flag"             # clarifier_stress_flag only — no area supplied
@@ -108,6 +117,10 @@ class MABRStressResult:
     clarifier_slr_event_kg_m2_h:  float = 0.0
     clarifier_event_flow_mld:     float = 0.0
     clarifier_overloaded: bool  = False
+    # inDENSE screening — set when the clarifier is constraining
+    indense_candidate:           bool  = False
+    clarifier_util_with_indense: float = 0.0   # clarifier_util / 1.3 (0 when not calculated)
+    indense_sufficient:          bool  = False # brings calculated loading back under the limit
     fouling_risk:         bool  = False
     mixing_adequate:      bool  = True
     hybrid_constrained:   bool  = False # clarifier/MLSS limiting
@@ -366,10 +379,17 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                 clar_util >= _MBR_TIGHTEN or clar_stress or not clar_avail
                 or bool(mlss and mlss > 6500)
             )
+            # inDENSE screening: densified sludge raises allowable clarifier loading.
+            if clar_util >= _MBR_TIGHTEN or clar_stress:
+                _with = clar_util / _INDENSE_CLARIFIER_FACTOR
+                result.indense_candidate           = True
+                result.clarifier_util_with_indense = round(_with, 3)
+                result.indense_sufficient          = _with < 1.0
         else:
             # No clarifier area: flags and a flow-ratio heuristic only.
             if flow_ratio > 1.5:    hybrid_util = min(1.2, hybrid_util + (flow_ratio - 1.5) * 0.15)
             result.hybrid_constrained = hybrid_util > 0.65
+            result.indense_candidate  = bool(clar_stress)   # flagged, not quantified
         result.domains.append((
             "Hybrid AS integration",
             hybrid_util,
@@ -749,6 +769,40 @@ def generate_mabr_decisions(
         )
         short.append(
             "Maintain biofilm control / scour routine to preserve membrane performance."
+        )
+
+    # ── Medium-term — clarifier relief first when the clarifier is the limit ───
+    if getattr(mabr, "indense_candidate", False):
+        _x = _INDENSE_CLARIFIER_FACTOR
+        if mabr.clarifier_basis == CLAR_BASIS_CALC:
+            _now, _with = mabr.clarifier_util, mabr.clarifier_util_with_indense
+            if mabr.indense_sufficient:
+                _verdict = (
+                    f"At the {_x:.1f}\u00d7 clarifier capacity factor, calculated loading falls from "
+                    f"{_now:.0%} to {_with:.0%} of the limit \u2014 inDENSE alone restores headroom."
+                )
+            else:
+                _verdict = (
+                    f"At the {_x:.1f}\u00d7 clarifier capacity factor, calculated loading falls from "
+                    f"{_now:.0%} to {_with:.0%} of the limit \u2014 inDENSE alone does not clear the "
+                    "overload; combine it with additional clarifier area, peak flow attenuation "
+                    "or a storm operating mode."
+                )
+        else:
+            _verdict = (
+                f"Clarifier stress is flagged but not quantified \u2014 supply clarifier area, MLSS "
+                f"and RAS ratio to test the {_x:.1f}\u00d7 capacity factor against the actual loading."
+            )
+        medium.append(
+            "Evaluate inDENSE (hydrocyclone sludge densification) to relieve the secondary "
+            "clarifier before adding clarifier area \u2014 the hybrid MABR raises MLSS and the "
+            "clarifier, not the membrane, is limiting. " + _verdict
+        )
+        medium.append(
+            "inDENSE checks: gain is a steady-state settleability improvement (SVI typically "
+            ">150 to 50\u201380 mL/g over 4\u20138 weeks), not instantaneous storm protection; "
+            "confirm current SVI and solids flux by settling tests, and confirm an anaerobic "
+            "selector zone is available for sustained densification."
         )
 
     # ── Medium-term — MABR-first optimisation before civil expansion ───────────
