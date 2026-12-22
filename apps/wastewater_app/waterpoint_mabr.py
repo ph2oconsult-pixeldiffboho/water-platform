@@ -21,6 +21,12 @@ Technical anchors (OxyMem Gen 4 + Kawana modelling):
   - MLSS rises 4700→6850 mg/L under tighter N targets
   - Airflow rises ~8-18% under same conditions
 
+Membrane utilisation:
+  - Load-based (scale-aware) when an NH4-N or TN mass load is supplied:
+    required O2 = NH4 load × membrane design share × 4.57; util = required / installed.
+    Design share defaults to 30%; override with wp.mabr_design_nh4_fraction.
+  - Legacy module-count proxy (Kawana, 4 modules) only when no nitrogen load exists.
+
 Key distinction enforced:
   - OxyFAS = hybrid (MLSS + clarifier + recycle still matter)
   - OxyFILM = pure biofilm, no MLSS (V1 stub only)
@@ -39,6 +45,15 @@ _MABR_O2_AREA_AIR_G_M2D   = 12.0    # g O2/m²·d on air (OxyMem Gen 4)
 _MABR_O2_AREA_O2_MULT     = 4.0     # enriched/pure O2 multiplier
 _MABR_MODULE_AREA_M2       = 1452.0  # m² per OxyFAS Gen4 module
 _MABR_MODULE_O2_KGD_AIR    = 17.0    # kgO2/d per module on air (spec cap)
+
+# Load-based membrane utilisation (scale-aware)
+_O2_PER_N_NITRIFIED        = 4.57    # kg O2 / kg NH4-N nitrified (stoichiometric)
+_MABR_DESIGN_NH4_FRACTION  = 0.30    # default share of NH4 load carried by the membrane
+                                     # (matches domains/wastewater/technologies/mabr_bnr.py)
+_NH4_OF_TN_FALLBACK        = 0.70    # NH4-N / TN when only a TN load is supplied
+
+UTIL_BASIS_LOAD   = "load"           # required O2 from NH4 load vs installed O2 capacity
+UTIL_BASIS_LEGACY = "legacy_proxy"   # module-count proxy (Kawana, 4 modules) — not scale-aware
 
 # Utilisation state thresholds
 _MBR_STABLE   = 0.60
@@ -59,6 +74,12 @@ class MABRStressResult:
     membrane_util:        float = 0.0   # required / available O2
     available_o2_kgd:     float = 0.0
     required_o2_kgd:      float = 0.0
+    util_basis:           str   = UTIL_BASIS_LEGACY
+    nh4_load_kgd:         float = 0.0   # NH4-N load used for the membrane duty (event-adjusted)
+    membrane_nh4_duty_kgd:     float = 0.0   # NH4-N the membrane is asked to nitrify
+    membrane_nh4_capacity_kgd: float = 0.0   # NH4-N the installed O2 capacity can nitrify
+    membrane_share_supported_pct: float = 0.0  # capacity as % of the NH4 load
+    design_nh4_fraction:  float = 0.0   # share of NH4 load assigned to the membrane
     fouling_risk:         bool  = False
     mixing_adequate:      bool  = True
     hybrid_constrained:   bool  = False # clarifier/MLSS limiting
@@ -135,24 +156,75 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
             avail_o2 = (mem_area_m2 * _MABR_O2_AREA_AIR_G_M2D) / 1000.0
     result.available_o2_kgd = round(avail_o2, 1)
 
-    # ── MABR utilisation — module-normalised proxy ────────────────────────────
-    # Calibrated to Kawana: 4 modules at DWF = Stable (util ~0.50).
-    # Direct module-load model: util = (flow_ratio × load_factor) / (n_modules × CAP_FACTOR)
-    # CAP_FACTOR = 0.50 (normalisation constant for 4-module full-design at DWF).
-    # Adjustments: high NHx margin → lower load; low NHx margin → higher load.
-    _REF_CAP_FACTOR = 0.50
-    # NHx margin adjustment: if NHx is well below target, membrane is coping (lower util)
-    _nit_load_factor = 1.0
-    if wp.effluent_nh4_mg_l is not None and wp.nh4_target_mg_l is not None:
-        _margin = wp.nh4_target_mg_l - wp.effluent_nh4_mg_l
-        if _margin > 0.5:
-            _nit_load_factor = 0.75   # plenty of margin → lower membrane load
-        elif _margin < 0.1:
-            _nit_load_factor = 1.30   # near limit → membrane is working hard
-    membrane_util = (flow_ratio * _nit_load_factor) / max(1, n_modules) / _REF_CAP_FACTOR
+    # ── MABR utilisation ──────────────────────────────────────────────────────
+    # Preferred (scale-aware): required membrane O2 / installed membrane O2.
+    #   duty      = NH4-N load × event load ratio × membrane design share
+    #   required  = duty × 4.57 kg O2/kg N
+    #   util      = required / available
+    # Used whenever an NH4-N (or TN) mass load is supplied. Utilisation then
+    # scales with plant load and installed membrane area, at any plant size.
+    #
+    # Fallback (legacy): module-count proxy calibrated to Kawana (4 modules at
+    # DWF = util 0.50). It ignores plant load, so it is only meaningful for
+    # plants of Kawana's size. Used only when no nitrogen load is available.
+    _load      = getattr(wp, "current_load", None)
+    _nh4_base  = getattr(_load, "nh4_kg_d", None) if _load else None
+    _nh4_src   = "NH4 load"
+    if not _nh4_base:
+        _tn = getattr(_load, "tn_kg_d", None) if _load else None
+        if _tn:
+            _nh4_base = _tn * _NH4_OF_TN_FALLBACK
+            _nh4_src  = f"NH4 est. as {_NH4_OF_TN_FALLBACK:.0%} of TN load"
 
-    # Report equivalent O2 values for transparency
-    req_o2 = membrane_util * avail_o2
+    if _nh4_base and avail_o2 > 0:
+        # Event load ratio: mass-load ratio if the flow scenario supplies one,
+        # otherwise the flow ratio (conservative: assumes load rises with flow).
+        _bod_base = getattr(_load, "bod_kg_d", None)
+        _bod_adj  = getattr(wp, "flow_adjusted_bod_kg_d", None)
+        if _bod_base and _bod_adj:
+            load_ratio, _ratio_src = _bod_adj / _bod_base, "mass-load ratio"
+        elif abs(flow_ratio - 1.0) > 1e-9:
+            load_ratio, _ratio_src = flow_ratio, "flow ratio, no event load supplied"
+        else:
+            load_ratio, _ratio_src = 1.0, ""
+
+        _frac = getattr(wp, "mabr_design_nh4_fraction", None)
+        if not _frac or _frac <= 0:
+            _frac = _MABR_DESIGN_NH4_FRACTION
+        _frac = min(1.0, _frac)
+
+        nh4_load  = _nh4_base * load_ratio
+        duty_n    = nh4_load * _frac
+        cap_n     = avail_o2 / _O2_PER_N_NITRIFIED
+        req_o2    = duty_n * _O2_PER_N_NITRIFIED
+        membrane_util = req_o2 / avail_o2
+
+        result.util_basis                   = UTIL_BASIS_LOAD
+        result.nh4_load_kgd                 = round(nh4_load, 1)
+        result.membrane_nh4_duty_kgd        = round(duty_n, 1)
+        result.membrane_nh4_capacity_kgd    = round(cap_n, 1)
+        result.membrane_share_supported_pct = round(cap_n / nh4_load * 100.0, 1)
+        result.design_nh4_fraction          = round(_frac, 3)
+        _basis_note = (
+            f" | membrane carries {_frac:.0%} of {nh4_load:.0f} kgN/d ({_nh4_src}"
+            f"{', ' + _ratio_src if _ratio_src else ''}); "
+            f"installed area supports {cap_n / nh4_load:.0%}"
+        )
+    else:
+        _REF_CAP_FACTOR = 0.50
+        # NHx margin adjustment: if NHx is well below target, membrane is coping (lower util)
+        _nit_load_factor = 1.0
+        if wp.effluent_nh4_mg_l is not None and wp.nh4_target_mg_l is not None:
+            _margin = wp.nh4_target_mg_l - wp.effluent_nh4_mg_l
+            if _margin > 0.5:
+                _nit_load_factor = 0.75   # plenty of margin → lower membrane load
+            elif _margin < 0.1:
+                _nit_load_factor = 1.30   # near limit → membrane is working hard
+        membrane_util = (flow_ratio * _nit_load_factor) / max(1, n_modules) / _REF_CAP_FACTOR
+        req_o2 = membrane_util * avail_o2
+        result.util_basis = UTIL_BASIS_LEGACY
+        _basis_note = " | module-count proxy: no nitrogen load supplied, not scale-aware"
+
     result.required_o2_kgd = round(req_o2, 1)
     result.membrane_util = round(membrane_util, 3)
 
@@ -161,6 +233,7 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
         f"{req_o2:.1f} kgO2/d required vs {avail_o2:.1f} kgO2/d available "
         f"({'enriched' if (enriched or pure_o2) else 'air'}, "
         f"{n_modules} module{'s' if n_modules > 1 else ''}, {mem_area_m2:.0f} m\u00b2)"
+        f"{_basis_note}"
     )
     result.domains.append(("Membrane O\u2082 delivery", membrane_util, detail_a))
 
@@ -291,6 +364,8 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
         result.confidence = "Medium"
     else:
         result.confidence = "Low"
+    if result.util_basis == UTIL_BASIS_LEGACY and result.confidence == "High":
+        result.confidence = "Medium"   # proxy ignores plant load
 
     # ── Rationale ─────────────────────────────────────────────────────────────
     result.rationale = _mabr_rationale(

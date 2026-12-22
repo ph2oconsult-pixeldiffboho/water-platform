@@ -91,6 +91,7 @@ class WaterPointInput:
     mabr_module_count:          Optional[int]   = None
     mabr_membrane_area_m2:      Optional[float] = None
     mabr_oxygen_capacity_kgod:  Optional[float] = None
+    mabr_design_nh4_fraction:   Optional[float] = None   # share of NH4 load on the membrane (default 0.30)
     mabr_airflow_nm3h:          Optional[float] = None
     mabr_enriched_air_enabled:  bool           = False
     mabr_pure_oxygen_enabled:   bool           = False
