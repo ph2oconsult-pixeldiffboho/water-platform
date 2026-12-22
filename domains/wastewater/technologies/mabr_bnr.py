@@ -353,6 +353,40 @@ class MABRBNRTechnology(BaseTechnology):
         r.performance.effluent_tss_mg_l = eff_tss
         r.performance.effluent_nh4_mg_l = eff_nh4
 
+        # ── Denitrification balance (reported; sizes carbon for the shortfall) ──
+        from core.engineering.denitrification import predict_tn
+        _tkn_to_bio = inf["tn_mg_l"]
+        _bod_to_bio = inf["bod_mg_l"]
+        if inputs.include_primary_clarifier:
+            _tkn_to_bio -= 0.55 * 0.8 * max(0.0, inf["tn_mg_l"] - self._get_eng("influent_nh4_mg_l", 35.0))
+            _bod_to_bio *= (1.0 - inputs.primary_clarifier_bod_removal_pct)
+        _tn_bal = predict_tn(
+            flow_m3_d=flow, tkn_to_bioreactor_mg_l=_tkn_to_bio, bod_to_bioreactor_mg_l=_bod_to_bio,
+            vss_wasted_kg_d=vss_prod, effluent_nh4_mg_l=eff_nh4, tn_target_mg_l=eff_tn,
+            anoxic_fraction=inputs.anoxic_fraction, srt_days=inputs.srt_days, temperature_c=self._get_eng("influent_temperature_celsius", 20.0),
+            settled=inputs.include_primary_clarifier,
+            mlr_ratio=self._get_eng("mlr_ratio", 4.0), ras_ratio=self._get_eng("ras_ratio", 1.0),
+        )
+        _tn_outputs = {
+            "tn_balance_mg_l":       round(_tn_bal.tn_mg_l, 1),
+            "tn_balance_low_mg_l":   round(_tn_bal.tn_low_mg_l, 1),
+            "tn_balance_high_mg_l":  round(_tn_bal.tn_high_mg_l, 1),
+            "tn_recycle_floor_mg_l": round(_tn_bal.tn_recycle_floor_mg_l, 1),
+            "tn_governing_limit":    _tn_bal.governing,
+            "methanol_for_shortfall_kg_day": round(_tn_bal.methanol_kg_d, 0),
+        }
+        r.notes.add_assumption(
+            _tn_bal.message + " Denitrification inside the membrane biofilm is not credited in this balance."
+        )
+        if inputs.include_primary_clarifier and need_supplemental_c:
+            _legacy_dose = pc_methanol_kg_day
+            pc_methanol_kg_day = min(_legacy_dose, _tn_bal.methanol_kg_d)
+            need_supplemental_c = pc_methanol_kg_day > 0
+            r.notes.add_assumption(
+                f"Supplemental carbon sized for the nitrate shortfall: {pc_methanol_kg_day:,.0f} kg/d methanol "
+                f"(the COD/TKN-to-10 rule would give {_legacy_dose:,.0f} kg/d)."
+            )
+
         # ── Nitrification sludge-age check (suspended growth only) ────────
         # The membrane biofilm nitrifies independently of sludge age and seeds
         # nitrifiers into the mixed liquor; neither effect is credited here, so
@@ -409,6 +443,7 @@ class MABRBNRTechnology(BaseTechnology):
             "kwh_per_kg_nh4_removed":     round(mabr_aer_kwh / max(nh4_load_kg * 0.90, 0.001), 1),
             "mode":                       inputs.mode,
             **_nit_outputs,
+            **_tn_outputs,
         })
 
         # ── 7. Scope 1 ─────────────────────────────────────────────────────
