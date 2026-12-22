@@ -159,7 +159,7 @@ Recommendation confidence: Moderate
 | `test_purepoint_engine.py` | 15 | PurePoint classifier, LRV, warnings, CCPs |
 | `test_mabr_decision_layer.py` | 6 | MABR decision layer |
 | `test_mabr_stress_scaling.py` | 8 | MABR stress engine: load-based membrane utilisation |
-| `test_mabr_clarifier_loading.py` | 19 | MABR stress engine: clarifier SOR and solids loading, SVI-based flux limit, inDENSE screening |
+| `test_mabr_clarifier_loading.py` | 20 | MABR stress engine: clarifier SOR and solids loading, SVI-based flux limit, inDENSE screening |
 | `test_nitrification_srt.py` | 9 | Nitrification sludge-age check: kinetics, BNR / MABR models, stress engines |
 | `test_intensification_factors.py` | 6 | InDENSE 1.3x / IFAS 1.5x |
 | `test_release_readiness.py` | 60 | Release gate |

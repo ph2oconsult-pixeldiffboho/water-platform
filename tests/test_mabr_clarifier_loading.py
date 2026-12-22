@@ -27,7 +27,8 @@ Cases:
         limiting flux with a 0.80 rating on settling velocity; average flow
         checked for thickening at the current RAS; a flow peak judged on the
         overflow criterion with the RAS rate needed reported; inDENSE as an
-        SVI reduction to 80 mL/g or a site value
+        SVI reduction to a 125 mL/g planning value (80 mL/g potential beside it)
+        or a site value; the MLSS the clarifier can carry; the Rosedale case
   9-12. inDENSE put forward when the clarifier is constraining, with the
         1.3× capacity factor tested against the calculated loading
 """
@@ -249,49 +250,81 @@ def test_svi_replaces_fixed_solids_limit():
 
 
 def test_indense_modelled_as_svi_reduction():
+    # Planning value 125 mL/g drives the verdict; the 80 mL/g potential is reported beside it.
     m, medium = _medium(_wp(svi_mLg=150.0))                      # 93% of limit
     assert m.indense_candidate and m.indense_sufficient
-    assert _close(m.clarifier_util_with_indense, 0.67)           # SVI 150 → 80 mL/g
-    assert "SVI reduced from 150 to 80" in medium[0]
-    # sludge that already settles well gains nothing
-    m80, medium80 = _medium(_wp(svi_mLg=75.0, flow_mult=3.0))
-    assert m80.indense_candidate and not m80.indense_sufficient
-    assert _close(m80.clarifier_util_with_indense, m80.clarifier_util, 0.002)
-    assert "little further gain" in medium80[0]
+    assert m.indense_target_svi_ml_g == 125.0 and m.indense_potential_svi_ml_g == 80.0
+    assert m.clarifier_util_with_indense_potential < m.clarifier_util_with_indense < m.clarifier_util
+    assert _close(m.clarifier_util_with_indense_potential, 0.67)
+    assert "SVI reduced from 150 to 125 mL/g (planning value)" in medium[0]
+    assert "potential of 80 mL/g" in medium[0]
+    # sludge already at the planning value: no gain assumed, but the potential is still shown
+    m125, medium125 = _medium(_wp(svi_mLg=120.0, flow_mult=3.0))
+    assert m125.indense_candidate and not m125.indense_sufficient
+    assert _close(m125.clarifier_util_with_indense, m125.clarifier_util, 0.002)
+    assert "little further gain assumed" in medium125[0] and "potential of 80 mL/g" in medium125[0]
+    # sludge already better than the potential: nothing more to report
+    m75, medium75 = _medium(_wp(svi_mLg=75.0, flow_mult=3.0))
+    assert _close(m75.clarifier_util_with_indense_potential, m75.clarifier_util, 0.002)
+    assert "potential of" not in medium75[0]
 
 
 def test_indense_site_target_svi():
-    # Rosedale: SVI with inDENSE is 125 mL/g, not the generic 80.
-    generic = calculate_mabr_stress(_wp(svi_mLg=160.0))
-    site    = calculate_mabr_stress(_wp(svi_mLg=160.0, indense_target_svi_mLg=125.0))
-    assert generic.indense_target_svi_ml_g == 80.0 and site.indense_target_svi_ml_g == 125.0
-    assert site.clarifier_util_with_indense > generic.clarifier_util_with_indense
-    as_is = calculate_mabr_stress(_wp(svi_mLg=125.0))
+    generic = calculate_mabr_stress(_wp(svi_mLg=200.0))
+    site    = calculate_mabr_stress(_wp(svi_mLg=200.0, indense_target_svi_mLg=100.0))
+    assert generic.indense_target_svi_ml_g == 125.0 and site.indense_target_svi_ml_g == 100.0
+    assert site.clarifier_util_with_indense < generic.clarifier_util_with_indense
+    as_is = calculate_mabr_stress(_wp(svi_mLg=100.0))
     assert _close(site.clarifier_util_with_indense, as_is.clarifier_util, 0.002)
-    assert "to 125 mL/g" in site.indense_basis
+    assert "to 100 mL/g" in site.indense_basis
+    # a site value better than the published potential also caps the potential
+    best = calculate_mabr_stress(_wp(svi_mLg=200.0, indense_target_svi_mLg=60.0))
+    assert best.indense_potential_svi_ml_g == 60.0
+
+
+def test_rosedale_planning_case_and_mlss_limits():
+    # Rosedale: SVI 225 mL/g today, 125 for planning, 80 potential; MABR basis 5,000 mg/L; clarifiers 5 and 6.
+    m, medium = _medium(_wp(svi_mLg=225.0, flow_mult=3.0, area=AREA * 1.5))
+    assert _close(m.clarifier_util, 3.01) and _close(m.clarifier_util_with_indense, 1.36)
+    assert _close(m.clarifier_util_with_indense_potential, 0.95)
+    assert not m.indense_sufficient and m.indense_sufficient_at_potential
+    # MLSS the clarifier can carry: average flow (thickening) and through the peak (overflow)
+    assert _close(m.clarifier_max_mlss_avg_mgL, 4700) and _close(m.clarifier_max_mlss_avg_indense_mgL, 6750)
+    assert _close(m.clarifier_max_mlss_event_mgL, 2890) and _close(m.clarifier_max_mlss_event_indense_mgL, 4150)
+    # at today's SVI the clarifier cannot carry the hybrid's MLSS even at average flow: inDENSE is a precondition
+    assert "precondition for this intensification" in medium[0] and "4,700 mg/L" in medium[0]
+    assert "not to be relied on for planning" in medium[0]
+    assert medium[1].startswith("MLSS is the storm lever") and "2,890 mg/L" in medium[1] and "4,150 mg/L" in medium[1]
+    # a clarifier that can carry the MLSS at average flow keeps the ordinary wording
+    _, ok = _medium(_wp(svi_mLg=150.0))
+    assert ok[0].startswith("Evaluate inDENSE")
 
 
 def test_flow_peak_judged_on_overflow_criterion():
     # Holding RAS at 100% of ADWF through a 3× peak fails thickening by construction,
     # so the peak is judged on overflow rate vs rated settling velocity instead.
+    # (inDENSE site value 80 mL/g in this test.)
     # One clarifier, 3× ADWF: 1.73 m/h against 0.88 now and 1.21 with inDENSE.
-    m, medium = _medium(_wp(svi_mLg=120.0, flow_mult=3.0))
+    m, medium = _medium(_wp(svi_mLg=120.0, flow_mult=3.0, indense_target_svi_mLg=80.0))
+    storm = next(x for x in medium if x.startswith("Storm RAS strategy"))
     assert "overflow rate vs settling velocity at 3.0" in m.clarifier_governing
     assert _close(m.clarifier_event_sor_limit_m_h, 0.88) and _close(m.clarifier_event_sor_limit_indense_m_h, 1.21)
     assert _close(m.clarifier_util, 1.73 / 0.88, 0.02)
     assert m.event_sor_exceeds_settling and m.event_sor_exceeds_settling_indense
     assert m.event_ras_required_ratio == 0.0
     assert m.clarifier_util_event_constant_ras > 1.0            # reported, not governing
-    assert "no RAS rate makes this condition safe" in medium[1]
+    assert "no RAS rate makes this condition safe" in storm
     # 1.5 clarifiers, 3× ADWF: 1.15 m/h — over the limit now, within it with inDENSE
-    m, medium = _medium(_wp(svi_mLg=120.0, flow_mult=3.0, area=AREA * 1.5))
+    m, medium = _medium(_wp(svi_mLg=120.0, flow_mult=3.0, area=AREA * 1.5, indense_target_svi_mLg=80.0))
+    storm = next(x for x in medium if x.startswith("Storm RAS strategy"))
     assert m.event_sor_exceeds_settling and not m.event_sor_exceeds_settling_indense
     assert m.indense_sufficient and m.event_ras_required_ratio_indense > m.event_ras_current_ratio
-    assert "with inDENSE the event needs RAS of about" in medium[1]
+    assert "with inDENSE the event needs RAS of about" in storm
     # lower MLSS to the clarifier restores capacity, and reports the RAS rate it needs
     lean = calculate_mabr_stress(_wp(svi_mLg=120.0, flow_mult=3.0, area=AREA * 1.5, mlss=3000.0))
     assert lean.clarifier_util < 1.0 and not lean.event_sor_exceeds_settling
     assert 0.0 < lean.event_ras_required_ratio <= 1.0
+    assert lean.clarifier_max_mlss_event_mgL > 3000
 
 
 def _run_all():

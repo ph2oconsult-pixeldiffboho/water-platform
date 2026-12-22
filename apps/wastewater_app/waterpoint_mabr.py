@@ -37,8 +37,10 @@ Settleability:
     theory (Daigger 1995 SVI correlation, state point analysis, 0.80 rating on
     settling velocity). Average flow is checked for thickening at the current RAS;
     a flow peak is checked against the overflow criterion, with the RAS rate needed
-    to thicken reported alongside. inDENSE is modelled as an SVI reduction to 80 mL/g, or to a site value
-    given in wp.indense_target_svi_mLg. Without it, fixed
+    to thicken reported alongside. inDENSE is modelled as an SVI reduction to a
+    planning value of 125 mL/g (or a site value in wp.indense_target_svi_mLg), with
+    the 80 mL/g potential reported beside it. The MLSS the clarifier can carry at
+    average flow and through the flow peak is reported. Without an SVI, fixed
     typical limits and the flat 1.3x inDENSE factor are used.
 
 inDENSE screening:
@@ -98,7 +100,12 @@ _DAIGGER_K1                = 0.1646
 _DAIGGER_K2                = 0.001586
 _FLUX_RATING               = 0.80
 _SVI_VALID_RANGE           = (35.0, 400.0)   # mL/g — range of the correlation database
-_INDENSE_TARGET_SVI        = 80.0    # mL/g — upper end of the 50–80 range in stack_generator
+# SVI assumed with inDENSE. Published results reach 50–80 mL/g at full biomass selection,
+# but early planning should not bank that: the verdict uses the planning value and the
+# potential value is reported beside it. A site value (wp.indense_target_svi_mLg)
+# replaces the planning value.
+_INDENSE_TARGET_SVI        = 125.0   # mL/g — conservative planning value
+_INDENSE_POTENTIAL_SVI     = 80.0    # mL/g — upper end of the published 50–80 range
 
 SLR_BASIS_SVI   = "svi_flux"         # limit from SVI via solids flux theory
 SLR_BASIS_FIXED = "fixed"            # typical fixed limits, no settleability data
@@ -166,6 +173,26 @@ def required_ras_ratio(svi_ml_g: float, feed_x_g_l: float, overflow_m_h: float,
     return None
 
 
+def max_mlss_for_overflow(svi_ml_g: float, overflow_m_h: float, rating: float = 1.0) -> float:
+    """Highest feed MLSS (g/L) at which overflow_m_h stays below rating × Vs — the overflow criterion inverted."""
+    import math
+    if overflow_m_h <= 0:
+        return float("inf")
+    return max(0.0, (_DAIGGER_LN_V0 + math.log(rating) - math.log(overflow_m_h)) / (_DAIGGER_K1 + _DAIGGER_K2 * svi_ml_g))
+
+
+def max_mlss_for_thickening(svi_ml_g: float, overflow_m_h: float, underflow_m_h: float, rating: float = 1.0) -> float:
+    """Highest feed MLSS (g/L, to 0.05) at which the applied flux stays within the limiting flux at this RAS."""
+    x, best = 0.5, 0.0
+    while x <= 12.0:
+        if (overflow_m_h + underflow_m_h) * x <= limiting_solids_flux(svi_ml_g, x, underflow_m_h, rating)[0]:
+            best = x
+        else:
+            break
+        x += 0.05
+    return best
+
+
 # ── Result dataclass ───────────────────────────────────────────────────────────
 
 @dataclass
@@ -204,7 +231,16 @@ class MABRStressResult:
     nit_safety_factor:      float = 0.0
     nit_status:             str   = ""
     nit_message:            str   = ""
-    indense_target_svi_ml_g: float = 0.0   # SVI assumed with inDENSE (SVI basis only)
+    indense_target_svi_ml_g: float = 0.0   # planning SVI assumed with inDENSE (SVI basis only)
+    indense_potential_svi_ml_g: float = 0.0  # potential SVI with inDENSE (SVI basis only)
+    clarifier_util_with_indense_potential: float = 0.0
+    indense_sufficient_at_potential: bool = False
+    # MLSS the clarifier can carry (SVI basis only), mg/L: at average flow (thickening at
+    # the current RAS) and through the flow peak (overflow criterion). 0 when not calculated.
+    clarifier_max_mlss_avg_mgL:   float = 0.0
+    clarifier_max_mlss_event_mgL: float = 0.0
+    clarifier_max_mlss_avg_indense_mgL:   float = 0.0
+    clarifier_max_mlss_event_indense_mgL: float = 0.0
     # SVI basis only. A flow peak is tested against the overflow criterion — the
     # overflow rate must stay below the rated settling velocity at the feed MLSS,
     # which no RAS rate can overcome — and the RAS rate needed to thicken is reported.
@@ -474,6 +510,12 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                     if not _ind_target or _ind_target <= 0:
                         _ind_target = _INDENSE_TARGET_SVI
                     _svi_ind     = min(_svi, _ind_target)
+                    _svi_pot     = min(_svi_ind, _INDENSE_POTENTIAL_SVI)
+                    _flux_pot    = limiting_solids_flux(_svi_pot, x_kg_m3, _u, _r)[0]
+                    _sor_lim_pot = _r * settling_velocity_m_h(_svi_pot, x_kg_m3)
+                    result.indense_potential_svi_ml_g = round(_svi_pot, 1)
+                    result.clarifier_max_mlss_avg_mgL = round(1000 * max_mlss_for_thickening(_svi, sor_avg, _u, _r), -1)
+                    result.clarifier_max_mlss_avg_indense_mgL = round(1000 * max_mlss_for_thickening(_svi_ind, sor_avg, _u, _r), -1)
                     _flux_ind    = limiting_solids_flux(_svi_ind, x_kg_m3, _u, _r)[0]
                     _vs_ind      = settling_velocity_m_h(_svi_ind, x_kg_m3)
                     _sor_lim_ind = _r * _vs_ind
@@ -499,6 +541,9 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                     result.event_ras_current_ratio            = round(_ras, 2)
                     result.event_sor_exceeds_settling         = _is_event and sor_evt >= _sor_lim
                     result.event_sor_exceeds_settling_indense = _is_event and sor_evt >= _sor_lim_ind
+                    if _is_event:
+                        result.clarifier_max_mlss_event_mgL = round(1000 * max_mlss_for_overflow(_svi, sor_evt, _r), -1)
+                        result.clarifier_max_mlss_event_indense_mgL = round(1000 * max_mlss_for_overflow(_svi_ind, sor_evt, _r), -1)
                 else:
                     checks.append(("solids loading at average flow", slr_avg / _CLAR_SLR_AVG_LIMIT_KG_M2H,
                                    f"{slr_avg:.1f} kg/m\u00b2\u00b7h vs {_CLAR_SLR_AVG_LIMIT_KG_M2H:.0f}"))
@@ -538,16 +583,20 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                     _sor_worst = max(c[1] for c in checks if c[0].startswith("SOR"))
                     _with = max(_sor_worst, slr_avg / _flux_ind,
                                 (sor_evt / _sor_lim_ind) if _is_event else 0.0)
+                    _with_pot = max(_sor_worst, slr_avg / _flux_pot,
+                                    (sor_evt / _sor_lim_pot) if _is_event else 0.0)
+                    result.clarifier_util_with_indense_potential = round(_with_pot, 3)
+                    result.indense_sufficient_at_potential = _with_pot < 1.0
                     result.indense_target_svi_ml_g = round(_ind_target, 1)
                     if result.clarifier_svi_ml_g <= _ind_target:
                         result.indense_basis = (
                             f"SVI is already {result.clarifier_svi_ml_g:.0f} mL/g, at or below the "
-                            f"{_ind_target:.0f} mL/g inDENSE target \u2014 little further gain expected"
+                            f"{_ind_target:.0f} mL/g inDENSE planning value \u2014 little further gain assumed"
                         )
                     else:
                         result.indense_basis = (
                             f"SVI reduced from {result.clarifier_svi_ml_g:.0f} to "
-                            f"{_ind_target:.0f} mL/g; allowable overflow rate at this MLSS "
+                            f"{_ind_target:.0f} mL/g (planning value); allowable overflow rate at this MLSS "
                             f"{_sor_lim:.2f} \u2192 {_sor_lim_ind:.2f} m/h"
                             + ("; fixed overflow-rate limit then governs" if _sor_worst >= _with - 1e-9 else "")
                         )
@@ -986,26 +1035,51 @@ def generate_mabr_decisions(
                 _lead = f"Basis: {mabr.indense_basis}. Calculated loading goes from "
             else:
                 _lead = f"At the {_x:.1f}\u00d7 clarifier capacity factor, calculated loading falls from "
+            _pot = ""
+            if (mabr.clarifier_slr_basis == SLR_BASIS_SVI
+                    and mabr.indense_potential_svi_ml_g < min(mabr.indense_target_svi_ml_g, mabr.clarifier_svi_ml_g) - 1e-9):
+                _pot = (
+                    f" If inDENSE reaches its potential of {mabr.indense_potential_svi_ml_g:.0f} mL/g the figure is "
+                    f"{mabr.clarifier_util_with_indense_potential:.0%}"
+                    + (" \u2014 within the limit, but not to be relied on for planning."
+                       if mabr.indense_sufficient_at_potential and not mabr.indense_sufficient else ".")
+                )
             if mabr.indense_sufficient:
                 _verdict = (
-                    f"{_lead}{_now:.0%} to {_with:.0%} of the limit \u2014 inDENSE alone restores headroom."
+                    f"{_lead}{_now:.0%} to {_with:.0%} of the limit \u2014 inDENSE alone restores headroom." + _pot
                 )
             else:
                 _verdict = (
                     f"{_lead}{_now:.0%} to {_with:.0%} of the limit \u2014 inDENSE alone does not clear the "
                     "overload; combine it with additional clarifier area, peak flow attenuation "
-                    "or a storm operating mode."
+                    "or a storm operating mode." + _pot
                 )
         else:
             _verdict = (
                 f"Clarifier stress is flagged but not quantified \u2014 supply clarifier area, MLSS "
                 f"and RAS ratio to test the {_x:.1f}\u00d7 capacity factor against the actual loading."
             )
+        _avg_over = (mabr.clarifier_slr_basis == SLR_BASIS_SVI and mabr.clarifier_max_mlss_avg_mgL
+                     and (getattr(wp, "mlss_mgL", None) or 0) > mabr.clarifier_max_mlss_avg_mgL)
         medium.append(
-            "Evaluate inDENSE (hydrocyclone sludge densification) to relieve the secondary "
-            "clarifier before adding clarifier area \u2014 the hybrid MABR raises MLSS and the "
-            "clarifier, not the membrane, is limiting. " + _verdict
+            ("inDENSE (hydrocyclone sludge densification) or an equivalent settleability improvement is a "
+             f"precondition for this intensification, not an alternative to it: at the current SVI of "
+             f"{mabr.clarifier_svi_ml_g:.0f} mL/g the clarifier carries about "
+             f"{mabr.clarifier_max_mlss_avg_mgL:,.0f} mg/L at average flow, below the {wp.mlss_mgL:,.0f} mg/L "
+             "the hybrid needs. " if _avg_over else
+             "Evaluate inDENSE (hydrocyclone sludge densification) to relieve the secondary "
+             "clarifier before adding clarifier area \u2014 the hybrid MABR raises MLSS and the "
+             "clarifier, not the membrane, is limiting. ") + _verdict
         )
+        if mabr.clarifier_slr_basis == SLR_BASIS_SVI and mabr.clarifier_max_mlss_event_mgL:
+            medium.append(
+                f"MLSS is the storm lever: at {mabr.clarifier_sor_event_m_h:.2f} m/h the clarifier passes the "
+                f"flow peak only with feed solids below about {mabr.clarifier_max_mlss_event_mgL:,.0f} mg/L now and "
+                f"{mabr.clarifier_max_mlss_event_indense_mgL:,.0f} mg/L with inDENSE "
+                f"(operating MLSS {wp.mlss_mgL:,.0f} mg/L). A storm mode that holds solids back from the "
+                "clarifier (step feed, contact stabilisation or biomass transfer) closes that gap without "
+                "more clarifier area; confirm by dynamic simulation."
+            )
         if mabr.clarifier_slr_basis == SLR_BASIS_SVI and mabr.clarifier_event_flow_mld > (wp.average_flow_mld or 0) * 1.001:
             _sor  = mabr.clarifier_sor_event_m_h
             _lim, _limi = mabr.clarifier_event_sor_limit_m_h, mabr.clarifier_event_sor_limit_indense_m_h
@@ -1037,8 +1111,9 @@ def generate_mabr_decisions(
                 )
             medium.append("Storm RAS strategy: " + _ras)
         medium.append(
-            "inDENSE checks: gain is a steady-state settleability improvement (SVI typically "
-            ">150 to 50\u201380 mL/g over 4\u20138 weeks), not instantaneous storm protection; "
+            "inDENSE checks: gain is a steady-state settleability improvement (published results reach "
+            "50\u201380 mL/g over 4\u20138 weeks; plan on about 125 mL/g until site data confirm better), "
+            "not instantaneous storm protection; "
             "confirm current SVI and solids flux by settling tests, and confirm an anaerobic "
             "selector zone is available for sustained densification."
         )

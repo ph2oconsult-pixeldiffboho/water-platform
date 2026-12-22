@@ -22,6 +22,13 @@ mu_max and the half-saturation values should be confirmed against the source or
 site data before detailed design — mu_max in particular varies widely between
 plants. All are overridable through NitrifierKinetics.
 
+The check treats the aerobic zone as one mixed tank at the effluent ammonia. A
+staged (plug-flow) aerobic zone holds higher ammonia in its first tanks, so it
+nitrifies at a somewhat shorter sludge age than this predicts. Cross-check,
+December 2026: an ASM1 simulation of a seven-zone MLE with a layered settler
+(Breakpoint Core, BSM1 kinetics, 15 °C) reached 1.8 mg/L at 4.8 d aerobic and
+0.9 mg/L at 5.3 d, against the 5.2 d minimum this module gives for 1 mg/L.
+
 A design safety factor of 1.5 (peak-to-average TKN load) is the conventional
 minimum; below 1.0 suspended-growth nitrifiers wash out.
 

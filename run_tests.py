@@ -79,7 +79,7 @@ def main():
         (ROOT / "tests/test_mabr_stress_scaling.py",
          "MABR stress engine — load-based membrane utilisation (8 tests)", False),
         (ROOT / "tests/test_mabr_clarifier_loading.py",
-         "MABR stress engine — clarifier loading, SVI flux limit, inDENSE (19 tests)", False),
+         "MABR stress engine — clarifier loading, SVI flux limit, inDENSE (20 tests)", False),
         (ROOT / "tests/test_nitrification_srt.py",
          "Nitrification sludge-age check (9 tests)", False),
         (ROOT / "tests/test_intensification_factors.py",
