@@ -35,7 +35,8 @@ Clarifier loading (hybrid mode):
 Settleability:
   - With wp.svi_mLg supplied, the solids loading limit comes from solids flux
     theory (Daigger 1995 SVI correlation, state point analysis, 0.80 flux rating)
-    and inDENSE is modelled as an SVI reduction to 80 mL/g. Without it, fixed
+    and inDENSE is modelled as an SVI reduction to 80 mL/g, or to a site value
+    given in wp.indense_target_svi_mLg. Without it, fixed
     typical limits and the flat 1.3x inDENSE factor are used.
 
 inDENSE screening:
@@ -169,6 +170,7 @@ class MABRStressResult:
     clarifier_flux_limit_kg_m2_h: float = 0.0   # rated limiting flux (SVI basis only)
     clarifier_settling_velocity_m_h: float = 0.0  # Vs at the feed MLSS (SVI basis only)
     indense_basis:        str   = ""    # how the inDENSE case was derived
+    indense_target_svi_ml_g: float = 0.0   # SVI assumed with inDENSE (SVI basis only)
     # SVI basis only — the overflow criterion, which no RAS rate can overcome:
     # the event overflow rate must stay below the settling velocity at the feed MLSS.
     clarifier_settling_velocity_indense_m_h: float = 0.0
@@ -428,7 +430,10 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                     result.clarifier_svi_ml_g              = round(_svi, 1)
                     result.clarifier_flux_limit_kg_m2_h    = round(_flux_lim, 2)
                     result.clarifier_settling_velocity_m_h = round(settling_velocity_m_h(_svi, x_kg_m3), 2)
-                    _svi_ind  = min(_svi, _INDENSE_TARGET_SVI)
+                    _ind_target = getattr(wp, "indense_target_svi_mLg", None)
+                    if not _ind_target or _ind_target <= 0:
+                        _ind_target = _INDENSE_TARGET_SVI
+                    _svi_ind  = min(_svi, _ind_target)
                     _flux_ind = _FLUX_RATING * limiting_solids_flux(_svi_ind, x_kg_m3, _u)[0]
                     # Overflow criterion (unrated): if the event overflow rate exceeds the
                     # settling velocity at the feed MLSS, no RAS rate makes it safe.
@@ -477,15 +482,16 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                     _with = max(_sor_worst, result.clarifier_slr_event_kg_m2_h / _flux_ind
                                 if result.clarifier_slr_event_kg_m2_h else slr_avg / _flux_ind)
                     _with = max(_with, slr_avg / _flux_ind)
-                    if result.clarifier_svi_ml_g <= _INDENSE_TARGET_SVI:
+                    result.indense_target_svi_ml_g = round(_ind_target, 1)
+                    if result.clarifier_svi_ml_g <= _ind_target:
                         result.indense_basis = (
                             f"SVI is already {result.clarifier_svi_ml_g:.0f} mL/g, at or below the "
-                            f"{_INDENSE_TARGET_SVI:.0f} mL/g inDENSE target \u2014 little further gain expected"
+                            f"{_ind_target:.0f} mL/g inDENSE target \u2014 little further gain expected"
                         )
                     else:
                         result.indense_basis = (
                             f"SVI reduced from {result.clarifier_svi_ml_g:.0f} to "
-                            f"{_INDENSE_TARGET_SVI:.0f} mL/g; flux limit "
+                            f"{_ind_target:.0f} mL/g; flux limit "
                             f"{result.clarifier_flux_limit_kg_m2_h:.1f} \u2192 {_flux_ind:.1f} kg/m\u00b2\u00b7h"
                             + ("; overflow rate then governs" if _sor_worst >= _with - 1e-9 else "")
                         )

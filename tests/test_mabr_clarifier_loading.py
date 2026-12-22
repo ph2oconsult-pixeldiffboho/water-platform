@@ -239,6 +239,17 @@ def test_indense_modelled_as_svi_reduction():
     assert "little further gain" in medium80[0]
 
 
+def test_indense_site_target_svi():
+    # Rosedale: SVI with inDENSE is 125 mL/g, not the generic 80.
+    generic = calculate_mabr_stress(_wp(svi_mLg=160.0))
+    site    = calculate_mabr_stress(_wp(svi_mLg=160.0, indense_target_svi_mLg=125.0))
+    assert generic.indense_target_svi_ml_g == 80.0 and site.indense_target_svi_ml_g == 125.0
+    assert site.clarifier_util_with_indense > generic.clarifier_util_with_indense
+    as_is = calculate_mabr_stress(_wp(svi_mLg=125.0))
+    assert _close(site.clarifier_util_with_indense, as_is.clarifier_util, 0.002)
+    assert "to 125 mL/g" in site.indense_basis
+
+
 def test_overflow_versus_settling_velocity():
     # one clarifier, 3× ADWF: overflow 1.73 m/h beats Vs now (1.10) and with inDENSE (1.51)
     m, medium = _medium(_wp(svi_mLg=120.0, flow_mult=3.0))
