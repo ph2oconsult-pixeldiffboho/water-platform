@@ -197,6 +197,13 @@ class MABRStressResult:
     clarifier_flux_limit_kg_m2_h: float = 0.0   # rated limiting flux (SVI basis only)
     clarifier_settling_velocity_m_h: float = 0.0  # Vs at the feed MLSS (SVI basis only)
     indense_basis:        str   = ""    # how the inDENSE case was derived
+    # Suspended-growth nitrification sludge age (biofilm not credited)
+    nit_checked:            bool  = False
+    nit_aerobic_srt_days:   float = 0.0
+    nit_min_aerobic_srt_days: float = 0.0
+    nit_safety_factor:      float = 0.0
+    nit_status:             str   = ""
+    nit_message:            str   = ""
     indense_target_svi_ml_g: float = 0.0   # SVI assumed with inDENSE (SVI basis only)
     # SVI basis only. A flow peak is tested against the overflow criterion — the
     # overflow rate must stay below the rated settling velocity at the feed MLSS,
@@ -592,6 +599,24 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
         (f"ext_carbon={ext_carbon:.0f} L/d" if ext_carbon > 0 else "COD balance inferred"),
     ))
 
+    # ── Suspended-growth nitrification sludge age (reported, not a stress domain) ─
+    # In a hybrid the biofilm nitrifies independently of sludge age and seeds the
+    # mixed liquor, so a short sludge age is a dependency on the membrane rather
+    # than a capacity exceedance. It is surfaced as a failure mode and action.
+    try:
+        from apps.wastewater_app.waterpoint_engine import nitrification_check
+        _nit = nitrification_check(wp)
+    except Exception:
+        _nit = None
+    if _nit is not None:
+        result.nit_checked              = True
+        result.nit_aerobic_srt_days     = round(_nit.aerobic_srt_days, 1)
+        result.nit_min_aerobic_srt_days = (round(_nit.min_aerobic_srt_days, 1)
+                                           if _nit.min_aerobic_srt_days != float("inf") else 0.0)
+        result.nit_safety_factor        = round(_nit.safety_factor, 2)
+        result.nit_status               = _nit.status
+        result.nit_message              = _nit.message
+
     # ── Pick most constrained domain ──────────────────────────────────────────
     if not result.domains:
         result.state     = "Unknown"
@@ -762,6 +787,22 @@ def detect_mabr_failure_modes(wp, mabr: MABRStressResult) -> List[MABRFailureMod
                 "recycle limitations are reducing the effective benefit of installed MABR capacity."
             ),
             severity="High" if mabr.state == "Failure Risk" else "Medium",
+        ))
+
+    # 4b. Nitrification depends on the membrane biofilm
+    if getattr(mabr, "nit_checked", False) and mabr.nit_safety_factor < 1.5:
+        _both_short = mabr.nit_safety_factor < 1.0 and mu >= _MBR_FRAGILE
+        modes.append(MABRFailureMode(
+            title="Nitrification depends on the membrane biofilm",
+            description=(
+                "Suspended growth alone does not hold nitrification with a design margin: "
+                + mabr.nit_message
+                + " The biofilm is not credited in that figure, so ammonia compliance relies on "
+                "the membrane staying in service \u2014 loss of membrane air, fouling or a module "
+                "outage removes the margin."
+                + (" Membrane oxygen delivery is also at or beyond capacity." if _both_short else "")
+            ),
+            severity="High" if _both_short else "Medium",
         ))
 
     # 5. Carbon-limited denitrification
@@ -1000,6 +1041,15 @@ def generate_mabr_decisions(
             ">150 to 50\u201380 mL/g over 4\u20138 weeks), not instantaneous storm protection; "
             "confirm current SVI and solids flux by settling tests, and confirm an anaerobic "
             "selector zone is available for sustained densification."
+        )
+
+    if getattr(mabr, "nit_checked", False) and mabr.nit_safety_factor < 1.5:
+        medium.append(
+            f"Nitrification resilience: suspended-growth sludge age gives a safety factor of "
+            f"{mabr.nit_safety_factor:.2f} ({mabr.nit_aerobic_srt_days:.1f} d aerobic vs "
+            f"{mabr.nit_min_aerobic_srt_days:.1f} d minimum), so nitrification depends on the membrane "
+            "biofilm. Size membrane redundancy and blower standby for an outage, and ask the "
+            "supplier for a module-out-of-service case."
         )
 
     # ── Medium-term — MABR-first optimisation before civil expansion ───────────

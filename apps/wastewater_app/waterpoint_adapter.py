@@ -106,6 +106,12 @@ class WaterPointInput:
     mlss_mgL:                   Optional[float] = None
     svi_mLg:                    Optional[float] = None   # unstirred SVI; enables flux-based clarifier limit
     indense_target_svi_mLg:     Optional[float] = None   # site SVI with inDENSE (default 80 mL/g)
+    # Nitrification sludge-age check (core/engineering/nitrification.py)
+    aerobic_srt_days:           Optional[float] = None   # direct, or derived from the fields below
+    aerobic_volume_m3:          Optional[float] = None
+    aerobic_fraction:           Optional[float] = None
+    temperature_c:              Optional[float] = None
+    do_setpoint_mgL:            Optional[float] = None
     clarifier_available:        bool           = True
     clarifier_stress_flag:      bool           = False
     ras_ratio:                  Optional[float] = None
@@ -266,6 +272,10 @@ def build_waterpoint_input(
     inp.sludge_kgds_day   = _g(tp_sc, "sludge_production_kgds_day") or _g(eng, "total_sludge_kgds_day")
     inp.reactor_volume_m3 = _g(tp_sc, "reactor_volume_m3")
     inp.clarifier_area_m2 = _g(tp_sc, "clarifier_area_m2")
+    inp.aerobic_srt_days  = _g(tp_sc, "aerobic_srt_days")
+    inp.temperature_c     = (_g(ea, "influent_temperature_celsius")
+                             or _g(di, "influent_temperature_celsius"))
+    inp.do_setpoint_mgL   = _g(di, "do_setpoint_mg_l")
 
     # ── Missing fields audit ──────────────────────────────────────────────
     if not inp.average_flow_mld:  missing.append("design_flow_mld")
