@@ -27,6 +27,11 @@ Membrane utilisation:
     Design share defaults to 30%; override with wp.mabr_design_nh4_fraction.
   - Legacy module-count proxy (Kawana, 4 modules) only when no nitrogen load exists.
 
+Clarifier loading (hybrid mode):
+  - Calculated when clarifier area is supplied: SOR and solids loading at average
+    flow and at the event flow, each against its own limit. Otherwise the manual
+    clarifier_stress_flag and a flow-ratio heuristic are used.
+
 Key distinction enforced:
   - OxyFAS = hybrid (MLSS + clarifier + recycle still matter)
   - OxyFILM = pure biofilm, no MLSS (V1 stub only)
@@ -51,6 +56,19 @@ _O2_PER_N_NITRIFIED        = 4.57    # kg O2 / kg NH4-N nitrified (stoichiometri
 _MABR_DESIGN_NH4_FRACTION  = 0.30    # default share of NH4 load carried by the membrane
                                      # (matches domains/wastewater/technologies/mabr_bnr.py)
 _NH4_OF_TN_FALLBACK        = 0.70    # NH4-N / TN when only a TN load is supplied
+
+# Secondary clarifier loading limits (hybrid OxyFAS still depends on the clarifier).
+# SOR limits match waterpoint_engine (_SOR_WARN_M_HR / _SOR_LIMIT_M_HR).
+# SLR limits: Metcalf & Eddy 5th Ed., secondary clarifiers after air activated
+# sludge — average 4–6 kg/m²·h, peak 8 kg/m²·h.
+_CLAR_SOR_AVG_LIMIT_M_H    = 1.0
+_CLAR_SOR_PEAK_LIMIT_M_H   = 1.5
+_CLAR_SLR_AVG_LIMIT_KG_M2H = 6.0
+_CLAR_SLR_PEAK_LIMIT_KG_M2H = 8.0
+_CLAR_RAS_RATIO_DEFAULT    = 1.0     # RAS / average flow when not supplied
+
+CLAR_BASIS_CALC = "calculated"       # SOR / SLR from area, flow, MLSS and RAS
+CLAR_BASIS_FLAG = "flag"             # clarifier_stress_flag only — no area supplied
 
 UTIL_BASIS_LOAD   = "load"           # required O2 from NH4 load vs installed O2 capacity
 UTIL_BASIS_LEGACY = "legacy_proxy"   # module-count proxy (Kawana, 4 modules) — not scale-aware
@@ -80,6 +98,16 @@ class MABRStressResult:
     membrane_nh4_capacity_kgd: float = 0.0   # NH4-N the installed O2 capacity can nitrify
     membrane_share_supported_pct: float = 0.0  # capacity as % of the NH4 load
     design_nh4_fraction:  float = 0.0   # share of NH4 load assigned to the membrane
+    # Secondary clarifier loading (hybrid mode)
+    clarifier_basis:      str   = CLAR_BASIS_FLAG
+    clarifier_util:       float = 0.0   # worst loading / limit (0 when not calculated)
+    clarifier_governing:  str   = ""    # which check governs
+    clarifier_sor_avg_m_h:        float = 0.0
+    clarifier_sor_event_m_h:      float = 0.0
+    clarifier_slr_avg_kg_m2_h:    float = 0.0
+    clarifier_slr_event_kg_m2_h:  float = 0.0
+    clarifier_event_flow_mld:     float = 0.0
+    clarifier_overloaded: bool  = False
     fouling_risk:         bool  = False
     mixing_adequate:      bool  = True
     hybrid_constrained:   bool  = False # clarifier/MLSS limiting
@@ -277,14 +305,79 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
         if clar_stress:             hybrid_util = max(hybrid_util, 0.80)
         if not clar_avail:          hybrid_util = max(hybrid_util, 0.90)
         if mlss and mlss > 6500:    hybrid_util = max(hybrid_util, 0.70)
-        if flow_ratio > 1.5:        hybrid_util = min(1.2, hybrid_util + (flow_ratio - 1.5) * 0.15)
-        result.hybrid_constrained = hybrid_util > 0.65
+
+        # Clarifier loading — calculated when the clarifier area is known.
+        #   SOR = Q / A                      (m/h)
+        #   SLR = (Q + Q_RAS) × MLSS / A     (kg/m²·h), RAS held at ratio × average flow
+        # Checked at average flow and at the event flow (the larger of the
+        # scenario flow and the design peak flow), each against its own limit.
+        _limits   = getattr(wp, "process_limits", None)
+        clar_area = (getattr(wp, "clarifier_area_m2", None)
+                     or (getattr(_limits, "clarifier_capacity_m2", None) if _limits else None))
+        _avg_flow = wp.average_flow_mld
+        _clar_detail = ""
+        if clar_area and clar_area > 0 and _avg_flow and _avg_flow > 0:
+            q_avg_m3h   = _avg_flow * 1000.0 / 24.0
+            _event_mld  = max(adj_flow, getattr(wp, "peak_flow_mld", None) or 0.0, _avg_flow)
+            q_evt_m3h   = _event_mld * 1000.0 / 24.0
+            sor_avg     = q_avg_m3h / clar_area
+            sor_evt     = q_evt_m3h / clar_area
+            checks = [("SOR at average flow", sor_avg / _CLAR_SOR_AVG_LIMIT_M_H,
+                       f"{sor_avg:.2f} m/h vs {_CLAR_SOR_AVG_LIMIT_M_H:.1f}")]
+            if _event_mld > _avg_flow * 1.001:
+                checks.append((f"SOR at {_event_mld / _avg_flow:.1f}\u00d7 ADWF",
+                               sor_evt / _CLAR_SOR_PEAK_LIMIT_M_H,
+                               f"{sor_evt:.2f} m/h vs {_CLAR_SOR_PEAK_LIMIT_M_H:.1f}"))
+            _ras_note = ""
+            if mlss and mlss > 0:
+                _ras = ras_ratio if (ras_ratio is not None and ras_ratio >= 0) else _CLAR_RAS_RATIO_DEFAULT
+                if ras_ratio is None:
+                    _ras_note = f", RAS {_ras:.0%} assumed"
+                q_ras_m3h = q_avg_m3h * _ras
+                x_kg_m3   = mlss / 1000.0
+                slr_avg   = (q_avg_m3h + q_ras_m3h) * x_kg_m3 / clar_area
+                slr_evt   = (q_evt_m3h + q_ras_m3h) * x_kg_m3 / clar_area
+                checks.append(("solids loading at average flow", slr_avg / _CLAR_SLR_AVG_LIMIT_KG_M2H,
+                               f"{slr_avg:.1f} kg/m\u00b2\u00b7h vs {_CLAR_SLR_AVG_LIMIT_KG_M2H:.0f}"))
+                if _event_mld > _avg_flow * 1.001:
+                    checks.append((f"solids loading at {_event_mld / _avg_flow:.1f}\u00d7 ADWF",
+                                   slr_evt / _CLAR_SLR_PEAK_LIMIT_KG_M2H,
+                                   f"{slr_evt:.1f} kg/m\u00b2\u00b7h vs {_CLAR_SLR_PEAK_LIMIT_KG_M2H:.0f}"))
+                result.clarifier_slr_avg_kg_m2_h   = round(slr_avg, 2)
+                result.clarifier_slr_event_kg_m2_h = round(slr_evt, 2)
+            else:
+                _ras_note = ", MLSS not supplied \u2014 SOR only"
+            _gov_name, clar_util, _gov_val = max(checks, key=lambda c: c[1])
+            result.clarifier_basis          = CLAR_BASIS_CALC
+            result.clarifier_util           = round(clar_util, 3)
+            result.clarifier_governing      = f"{_gov_name}: {_gov_val} limit"
+            result.clarifier_sor_avg_m_h    = round(sor_avg, 2)
+            result.clarifier_sor_event_m_h  = round(sor_evt, 2)
+            result.clarifier_event_flow_mld = round(_event_mld, 2)
+            result.clarifier_overloaded     = clar_util >= 1.0
+            hybrid_util = max(hybrid_util, clar_util)
+            _clar_detail = (
+                f"clarifier {clar_area:.0f} m\u00b2 at {clar_util:.0%} of limit \u2014 "
+                f"{_gov_name} {_gov_val}{_ras_note}"
+            )
+            # A calculated clarifier is constraining once it reaches the tightening band;
+            # the manual flag and MLSS heuristics keep their original trigger.
+            result.hybrid_constrained = (
+                clar_util >= _MBR_TIGHTEN or clar_stress or not clar_avail
+                or bool(mlss and mlss > 6500)
+            )
+        else:
+            # No clarifier area: flags and a flow-ratio heuristic only.
+            if flow_ratio > 1.5:    hybrid_util = min(1.2, hybrid_util + (flow_ratio - 1.5) * 0.15)
+            result.hybrid_constrained = hybrid_util > 0.65
         result.domains.append((
             "Hybrid AS integration",
             hybrid_util,
-            f"MLSS={mlss:.0f} mg/L" if mlss else
-            f"clarifier={'ok' if clar_avail else 'unavailable'} | "
-            f"flow {flow_ratio:.1f}\u00d7 ADWF",
+            _clar_detail or (
+                f"MLSS={mlss:.0f} mg/L" if mlss else
+                f"clarifier={'ok' if clar_avail else 'unavailable'} | "
+                f"flow {flow_ratio:.1f}\u00d7 ADWF"
+            ),
         ))
 
     # ── Domain E: Carbon / denitrification ────────────────────────────────────
@@ -502,15 +595,25 @@ def detect_mabr_failure_modes(wp, mabr: MABRStressResult) -> List[MABRFailureMod
     # 6. Clarifier limitation in hybrid mode
     clar_dep = getattr(wp, "mabr_clarifier_dependent", True)
     clar_str = getattr(wp, "clarifier_stress_flag", False)
-    if clar_dep and clar_str:
+    clar_over = getattr(mabr, "clarifier_overloaded", False)
+    clar_tight = (getattr(mabr, "clarifier_basis", "") == CLAR_BASIS_CALC
+                  and mabr.clarifier_util >= _MBR_TIGHTEN)
+    if clar_dep and (clar_str or clar_over or clar_tight):
+        _calc = ""
+        if getattr(mabr, "clarifier_basis", "") == CLAR_BASIS_CALC:
+            _calc = (
+                f" Calculated loading is {mabr.clarifier_util:.0%} of the limit "
+                f"({mabr.clarifier_governing})."
+            )
         modes.append(MABRFailureMode(
             title="Clarifier limitation in hybrid mode",
             description=(
                 "Hybrid MABR operation is being limited by downstream solids separation. "
                 "Elevated MLSS from intensified biological operation may be increasing "
                 "clarifier loading beyond its design SOR, risking solids carryover."
+                + _calc
             ),
-            severity="High",
+            severity="High" if (clar_str or clar_over) else "Medium",
         ))
 
     # 7. Air distribution / module imbalance

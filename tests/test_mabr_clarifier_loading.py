@@ -1,0 +1,166 @@
+"""
+tests/test_mabr_clarifier_loading.py
+
+MABR stress engine — calculated secondary clarifier loading
+===========================================================
+
+In hybrid (OxyFAS) mode the clarifier used to be represented only by a manual
+clarifier_stress_flag plus a flow-ratio heuristic. When a clarifier area is
+supplied the engine now calculates:
+
+    SOR = Q / A                       limit 1.0 m/h average, 1.5 m/h event
+    SLR = (Q + Q_RAS) × MLSS / A      limit 6 kg/m²·h average, 8 kg/m²·h event
+
+with RAS held at ratio × average flow. The worst ratio becomes the hybrid
+domain utilisation.
+
+Cases:
+  1. Arithmetic — SOR and SLR at average and event flow
+  2. Rosedale train on DuPont's basis: tight at average, overloaded at 3× ADWF
+  3. More clarifier area relieves the constraint
+  4. Design peak flow governs even in a dry-weather scenario
+  5. MLSS missing → SOR only; RAS missing → 100% assumed and said so
+  6. Area from process_limits is used when clarifier_area_m2 is absent
+  7. No area → original flag / heuristic behaviour unchanged
+  8. Failure mode raised from the calculation without the manual flag
+"""
+from __future__ import annotations
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from apps.wastewater_app.waterpoint_adapter import (  # noqa: E402
+    WaterPointInput, WPLoad, WPProcessLimits,
+)
+from apps.wastewater_app.waterpoint_mabr import (  # noqa: E402
+    calculate_mabr_stress, detect_mabr_failure_modes, CLAR_BASIS_CALC, CLAR_BASIS_FLAG,
+)
+
+# Rosedale train, DuPont OxyMem design summary rev 1 (18/12/26)
+Q, AREA, MLSS = 22.0, 1589.0, 5000.0
+
+
+def _wp(flow_mult=1.0, area=AREA, mlss=MLSS, ras=1.0, **kw) -> WaterPointInput:
+    base = dict(
+        average_flow_mld=Q, technology_code="mabr_oxyfas",
+        current_load=WPLoad(nh4_kg_d=1126.4, bod_kg_d=7559.9),
+        flow_adjusted_flow_mld=Q * flow_mult, flow_adjusted_bod_kg_d=7559.9,
+        mabr_enabled=True, mabr_mode="oxyfas", mabr_module_count=80,
+        mabr_membrane_area_m2=128000.0, mabr_design_nh4_fraction=0.239,
+        mabr_mixing_mode="airlift", clarifier_area_m2=area, mlss_mgL=mlss, ras_ratio=ras,
+        cod_to_n_ratio=10.2, internal_recycle_ratio=2.0,
+    )
+    base.update(kw)
+    return WaterPointInput(**base)
+
+
+def _close(a, b, tol=0.02):
+    return abs(a - b) <= tol * max(1.0, abs(b))
+
+
+def test_arithmetic():
+    r = calculate_mabr_stress(_wp(flow_mult=3.0))
+    q = Q * 1000 / 24
+    assert r.clarifier_basis == CLAR_BASIS_CALC
+    assert _close(r.clarifier_sor_avg_m_h, q / AREA)
+    assert _close(r.clarifier_sor_event_m_h, 3 * q / AREA)
+    assert _close(r.clarifier_slr_avg_kg_m2_h, (q + q) * 5.0 / AREA)
+    assert _close(r.clarifier_slr_event_kg_m2_h, (3 * q + q) * 5.0 / AREA)
+    assert _close(r.clarifier_event_flow_mld, 66.0)
+
+
+def test_rosedale_average_is_tight_and_peak_is_overloaded():
+    avg = calculate_mabr_stress(_wp())
+    assert _close(avg.clarifier_slr_avg_kg_m2_h, 5.77)       # DuPont sheet: 135 kg/m²·d
+    assert _close(avg.clarifier_util, 0.96), avg.clarifier_util
+    assert "solids loading at average flow" in avg.clarifier_governing
+    assert avg.hybrid_constrained and not avg.clarifier_overloaded
+    assert avg.state == "Fragile", avg.state
+
+    peak = calculate_mabr_stress(_wp(flow_mult=3.0))
+    assert _close(peak.clarifier_slr_event_kg_m2_h, 11.54)
+    assert _close(peak.clarifier_util, 1.44), peak.clarifier_util
+    assert "solids loading at 3.0" in peak.clarifier_governing
+    assert peak.clarifier_overloaded
+    assert peak.primary_constraint.startswith("Hybrid AS integration")
+    worse = calculate_mabr_stress(_wp(flow_mult=4.0))
+    assert worse.clarifier_util > peak.clarifier_util
+
+
+def test_more_area_relieves_the_constraint():
+    one = calculate_mabr_stress(_wp())
+    more = calculate_mabr_stress(_wp(area=AREA * 1.5))      # clarifiers 5 and 6 shared over 4 trains
+    assert _close(more.clarifier_util, one.clarifier_util / 1.5)
+    assert not more.hybrid_constrained
+    assert more.state != "Fragile"
+
+
+def test_design_peak_governs_in_dry_weather():
+    r = calculate_mabr_stress(_wp(peak_flow_mld=Q * 3.0))
+    assert _close(r.clarifier_event_flow_mld, 66.0)
+    assert r.clarifier_overloaded
+
+
+def test_missing_mlss_and_ras():
+    sor_only = calculate_mabr_stress(_wp(flow_mult=3.0, mlss=None))
+    assert sor_only.clarifier_slr_event_kg_m2_h == 0.0
+    assert _close(sor_only.clarifier_util, (3 * Q * 1000 / 24 / AREA) / 1.5)
+    assert "SOR only" in sor_only.domains[3][2]
+    no_ras = calculate_mabr_stress(_wp(ras=None))
+    assert _close(no_ras.clarifier_slr_avg_kg_m2_h, 5.77)
+    assert "assumed" in no_ras.domains[3][2]
+
+
+def test_area_from_process_limits():
+    r = calculate_mabr_stress(_wp(clarifier_area_m2=None,
+                                  process_limits=WPProcessLimits(clarifier_capacity_m2=AREA)))
+    assert r.clarifier_basis == CLAR_BASIS_CALC
+    assert _close(r.clarifier_util, 0.96)
+
+
+def test_no_area_keeps_flag_behaviour():
+    quiet = calculate_mabr_stress(_wp(clarifier_area_m2=None))
+    assert quiet.clarifier_basis == CLAR_BASIS_FLAG and quiet.clarifier_util == 0.0
+    assert not quiet.hybrid_constrained
+    flagged = calculate_mabr_stress(_wp(clarifier_area_m2=None, clarifier_stress_flag=True))
+    assert flagged.hybrid_constrained and flagged.state == "Fragile"
+    # flow-ratio heuristic still applies without an area: 0.30 + (3.0 - 1.5) × 0.15
+    wet = calculate_mabr_stress(_wp(clarifier_area_m2=None, flow_mult=3.0))
+    assert _close(dict((d[0], d[1]) for d in wet.domains)["Hybrid AS integration"], 0.525)
+
+
+def test_failure_mode_from_calculation():
+    wp = _wp(flow_mult=3.0)
+    m = calculate_mabr_stress(wp)
+    modes = {x.title: x for x in detect_mabr_failure_modes(wp, m)}
+    clar = modes["Clarifier limitation in hybrid mode"]
+    assert clar.severity == "High"
+    assert "144%" in clar.description
+    wp2 = _wp(area=AREA * 3)
+    assert "Clarifier limitation in hybrid mode" not in {
+        x.title for x in detect_mabr_failure_modes(wp2, calculate_mabr_stress(wp2))}
+
+
+def _run_all():
+    tests = [v for k, v in sorted(globals().items())
+             if k.startswith("test_") and callable(v)]
+    passed = failed = 0
+    print("\nMABR Clarifier Loading — Test Suite")
+    print("=" * 55)
+    for fn in tests:
+        try:
+            fn()
+            print(f"  PASS  {fn.__name__}")
+            passed += 1
+        except Exception as exc:
+            print(f"  FAIL  {fn.__name__}: {exc!r}")
+            failed += 1
+    print(f"\n  {passed} passed, {failed} failed")
+    print("  ✅ ALL MABR CLARIFIER TESTS PASSED" if failed == 0 else "  ❌ FAILURES DETECTED")
+    return failed == 0
+
+
+if __name__ == "__main__":
+    sys.exit(0 if _run_all() else 1)
