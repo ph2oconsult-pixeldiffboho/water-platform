@@ -116,22 +116,23 @@ Compliance is non-negotiable.
 | `confidence` | High / Moderate / Low with drivers and caveats |
 | `profiles` | Delivery model, constructability, staging, ops complexity, failure modes, regulatory |
 
-### Example: S2 Cold Climate Nitrification (12C)
+### Example: S2 Cold Climate Nitrification (10C, NH4 < 1 mg/L)
 
 ```
-Selection basis: Sole compliant option — compliance constraint forces selection
-Recommended: MABR + BNR
-Non-viable: BNR (NH4=6.0 > target 3.0), AGS (NH4=4.5, TP=1.5), IFAS (TN=14.4)
+Recommended: MABR + BNR  (only option meeting every target as modelled)
+Non-viable: BNR (NH4=1.4 > target 1.0, TN=12.0), AGS (NH4=4.0), IFAS (TN=14.4)
 
-Alternative pathway: BNR + thermal management (>=15C) + supplemental carbon
-  LCC: $1,324k/yr vs MABR $1,815k/yr  — $491k/yr cheaper
-  CAPEX increment: +$0.8M
+Alternative pathway: BNR + extended SRT (15-20 d) + thermal management (>=15C) + supplemental carbon
+  BNR as modelled: LCC $1,202k/yr, CAPEX $7.9M   vs   MABR: LCC $1,838k/yr, CAPEX $12.9M
+  CAPEX increment for the pathway: about +$1M
   Procurement: D&C viable
-  Regulatory: High confidence
 
 Recommendation confidence: Moderate
   Caveat: Alternative pathway available and cheaper — evaluate before committing to MABR
 ```
+
+BNR effluent ammonia follows nitrifier kinetics at its aerobic sludge age. A 12-day sludge age
+still nitrifies to about 1 mg/L at 12C; at 10C it holds about 1.4 mg/L, so a 1 mg/L limit fails.
 
 ---
 
@@ -171,7 +172,7 @@ Recommendation confidence: Moderate
 | ID | Scenario | Key constraint |
 |----|----------|----------------|
 | S1 | Medium municipal BNR baseline | Reference — all compliant |
-| S2 | Cold climate nitrification (12C) | Only MABR achieves NH4<3 |
+| S2 | Cold climate nitrification (10C, NH4<1) | Only MABR meets NH4<1; BNR needs longer SRT or heat |
 | S3 | Tight ammonia compliance (NH4<1) | All achievable at 18C |
 | S4 | Capacity expansion, footprint constrained | AGS footprint 32% less |
 | S5 | Carbon-limited denitrification (COD/TKN=5.3) | All fail TN without carbon |

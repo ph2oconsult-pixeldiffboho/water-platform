@@ -282,8 +282,8 @@ class TestBehaviour:
 
     def test_cold_bnr_effluent_nh4_increases(self, base_assumptions):
         """
-        Below 15°C nitrification rate drops. At 12°C the model applies
-        a ×4 penalty on achievable effluent NH4.
+        Nitrification rate falls with temperature. At 8°C a 12-day sludge age no
+        longer holds the default ammonia target on nitrifier kinetics (it still does at 12°C).
         Ref: Metcalf & Eddy Eq. 7-98 — temperature correction for nitrification.
         """
         a = base_assumptions
@@ -294,7 +294,7 @@ class TestBehaviour:
         r_warm = iface.run_scenario(WastewaterInputs(**base_inp,
             influent_temperature_celsius=20), ["bnr"], {})
         r_cold = iface.run_scenario(WastewaterInputs(**base_inp,
-            influent_temperature_celsius=12), ["bnr"], {})
+            influent_temperature_celsius=8), ["bnr"], {})
 
         nh4_warm = extract_metrics(r_warm, "bnr")["eff_nh4"]
         nh4_cold = extract_metrics(r_cold, "bnr")["eff_nh4"]

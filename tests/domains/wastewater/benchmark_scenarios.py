@@ -212,7 +212,7 @@ BENCHMARK_SCENARIOS: List[BenchmarkScenario] = [
                 "capex_m":    ExpectedRange(6.0, 12.0,  "AGS: no secondary clarifiers"),
             },
             "bnr_mbr": {
-                "footprint_m2": ExpectedRange(1000, 3000, "MBR: highest density, no clarifiers"),
+                "footprint_m2": ExpectedRange(1000, 3600, "MBR: no clarifiers; bioreactor zone at 4,000 mg/L incl. inert solids"),
                 "capex_m":    ExpectedRange(15.0, 32.0,  "MBR membrane premium"),
                 "kwh_ml":     ExpectedRange(400, 700,   "MBR: high aeration + membrane scour"),
             },

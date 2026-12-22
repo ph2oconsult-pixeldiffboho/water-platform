@@ -1113,7 +1113,7 @@ def _build_recommendation_confidence(
             ]
             caveats = [
                 "Limited full-scale AUS precedent for MABR (<5 plants, 2024)",
-                "Biofilm performance at 12°C extrapolated from limited cold-climate data",
+                "Biofilm performance at low temperature extrapolated from limited cold-climate data",
                 "Alternative pathway (BNR+thermal) is viable and cheaper — client should "
                 "evaluate both before committing to MABR procurement",
             ]

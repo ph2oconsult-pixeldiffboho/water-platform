@@ -195,7 +195,9 @@ class BNRMBRTechnology(BaseTechnology):
         tss_prod = vss_prod / vss_tss
 
         # Reactor volume from BNR MLSS target
-        bnr_reactor_m3 = (vss_prod * inputs.srt_days * 1000.0) / (inputs.mlss_bnr_mg_l * vss_tss)
+        # mixed liquor inventory = sludge age × (biological + inert influent solids)
+        _inert_tss     = flow * inf["tss_mg_l"] * (1.0 - vss_tss) / 1000.0
+        bnr_reactor_m3 = ((vss_prod / vss_tss + _inert_tss) * inputs.srt_days * 1000.0) / inputs.mlss_bnr_mg_l
         bnr_anoxic = bnr_reactor_m3 * inputs.anoxic_fraction
         bnr_aerobic = bnr_reactor_m3 * (1 - inputs.anoxic_fraction)
 
