@@ -34,8 +34,10 @@ Clarifier loading (hybrid mode):
 
 Settleability:
   - With wp.svi_mLg supplied, the solids loading limit comes from solids flux
-    theory (Daigger 1995 SVI correlation, state point analysis, 0.80 flux rating)
-    and inDENSE is modelled as an SVI reduction to 80 mL/g, or to a site value
+    theory (Daigger 1995 SVI correlation, state point analysis, 0.80 rating on
+    settling velocity). Average flow is checked for thickening at the current RAS;
+    a flow peak is checked against the overflow criterion, with the RAS rate needed
+    to thicken reported alongside. inDENSE is modelled as an SVI reduction to 80 mL/g, or to a site value
     given in wp.indense_target_svi_mLg. Without it, fixed
     typical limits and the flat 1.3x inDENSE factor are used.
 
@@ -86,8 +88,11 @@ _INDENSE_CLARIFIER_FACTOR  = 1.3
 # SVI-based solids flux limit (state point analysis), used when an SVI is supplied.
 #   Settling velocity: Vs = V0 × exp(−(k1 + k2 × SVI) × X)   [m/h, X in g/L, SVI in mL/g]
 #   Daigger (1995), Water Environment Research 67(1): ln V0 = 1.871, k1 = 0.1646, k2 = 0.001586
-#   Limiting flux = minimum of X × Vs(X) + u × X for X >= feed MLSS, u = Q_RAS / A.
-#   Flux rating 0.80 on the 1-D theory, after Ekama & Marais (2004).
+#   Limiting flux = minimum of X × r × Vs(X) + u × X for X >= feed MLSS, u = Q_RAS / A.
+#   r = 0.80 rating on settling velocity (1-D theory over-predicts capacity; after
+#   Ekama & Marais 2004 — value to be confirmed).
+#   A flow peak is judged on the overflow criterion SOR <= r × Vs(feed MLSS), which is
+#   RAS-independent; holding RAS constant through a peak fails thickening by construction.
 _DAIGGER_LN_V0             = 1.871
 _DAIGGER_K1                = 0.1646
 _DAIGGER_K2                = 0.001586
@@ -119,24 +124,46 @@ def settling_velocity_m_h(svi_ml_g: float, x_g_l: float) -> float:
     return math.exp(_DAIGGER_LN_V0 - (_DAIGGER_K1 + _DAIGGER_K2 * svi_ml_g) * x_g_l)
 
 
-def limiting_solids_flux(svi_ml_g: float, feed_x_g_l: float, underflow_m_h: float) -> Tuple[float, float]:
+def limiting_solids_flux(svi_ml_g: float, feed_x_g_l: float, underflow_m_h: float,
+                         rating: float = 1.0) -> Tuple[float, float]:
     """
     State point analysis. Returns (limiting flux kg/m²·h, concentration g/L where it occurs).
 
-    The total flux curve is G(X) = X·Vs(X) + u·X. The clarifier is safe when the
-    applied flux does not exceed the minimum of G for X >= feed concentration.
+    The total flux curve is G(X) = X·rating·Vs(X) + u·X. The clarifier is safe when
+    the applied flux does not exceed the minimum of G for X >= feed concentration.
     A minimum at the feed concentration itself is the overflow criterion
-    (Q/A <= Vs at the feed MLSS); a minimum above it is the thickening criterion.
-    Unrated — apply _FLUX_RATING to the result.
+    (Q/A <= rating·Vs at the feed MLSS); a minimum above it is the thickening criterion.
+
+    The rating derates the settling velocity, not the bulk underflow transport, so
+    the two criteria stay consistent: with enough RAS the limit tends to the
+    overflow criterion and no further.
     """
     best_g, best_x = float("inf"), feed_x_g_l
     x = feed_x_g_l
     while x <= 40.0:
-        g = x * settling_velocity_m_h(svi_ml_g, x) + underflow_m_h * x
+        g = x * rating * settling_velocity_m_h(svi_ml_g, x) + underflow_m_h * x
         if g < best_g:
             best_g, best_x = g, x
         x += 0.01
     return best_g, best_x
+
+
+def required_ras_ratio(svi_ml_g: float, feed_x_g_l: float, overflow_m_h: float,
+                       avg_overflow_m_h: float, rating: float = 1.0) -> Optional[float]:
+    """
+    Smallest RAS flow, as a ratio of average flow, at which the clarifier carries
+    the given overflow rate at the feed MLSS. None when the overflow criterion
+    fails (no RAS rate is enough) or more than 5× average flow would be needed.
+    """
+    if overflow_m_h >= rating * settling_velocity_m_h(svi_ml_g, feed_x_g_l):
+        return None
+    k = 0.0
+    while k <= 5.0001:
+        u = k * avg_overflow_m_h
+        if (overflow_m_h + u) * feed_x_g_l <= limiting_solids_flux(svi_ml_g, feed_x_g_l, u, rating)[0] + 1e-9:
+            return round(k, 2)
+        k += 0.05
+    return None
 
 
 # ── Result dataclass ───────────────────────────────────────────────────────────
@@ -171,11 +198,20 @@ class MABRStressResult:
     clarifier_settling_velocity_m_h: float = 0.0  # Vs at the feed MLSS (SVI basis only)
     indense_basis:        str   = ""    # how the inDENSE case was derived
     indense_target_svi_ml_g: float = 0.0   # SVI assumed with inDENSE (SVI basis only)
-    # SVI basis only — the overflow criterion, which no RAS rate can overcome:
-    # the event overflow rate must stay below the settling velocity at the feed MLSS.
+    # SVI basis only. A flow peak is tested against the overflow criterion — the
+    # overflow rate must stay below the rated settling velocity at the feed MLSS,
+    # which no RAS rate can overcome — and the RAS rate needed to thicken is reported.
+    # (At a fixed RAS a multiple-of-ADWF peak always fails the thickening check,
+    # so that figure is reported for information only.)
     clarifier_settling_velocity_indense_m_h: float = 0.0
+    clarifier_event_sor_limit_m_h:           float = 0.0   # rating × Vs at feed MLSS
+    clarifier_event_sor_limit_indense_m_h:   float = 0.0
     event_sor_exceeds_settling:          bool = False
     event_sor_exceeds_settling_indense:  bool = False
+    event_ras_current_ratio:             float = 0.0   # RAS / average flow as supplied
+    event_ras_required_ratio:            float = 0.0   # 0 when not achievable or no event
+    event_ras_required_ratio_indense:    float = 0.0
+    clarifier_util_event_constant_ras:   float = 0.0   # information only
     # inDENSE screening — set when the clarifier is constraining
     indense_candidate:           bool  = False
     clarifier_util_with_indense: float = 0.0   # clarifier_util / 1.3 (0 when not calculated)
@@ -412,36 +448,50 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                 _svi = getattr(wp, "svi_mLg", None)
                 _flux_ind = None      # rated flux limit with inDENSE (SVI basis only)
                 if _svi and _svi > 0:
-                    # Solids flux limit from SVI — one limit for average and event flow,
-                    # because RAS (and so the underflow velocity) is held constant.
+                    # Solids flux limit from SVI (state point analysis, rated settling velocity).
+                    #   Average flow: applied flux vs limiting flux at the current RAS rate.
+                    #   Event flow:   overflow rate vs rated settling velocity at the feed MLSS
+                    #                 (RAS-independent), plus the RAS rate needed to thicken.
+                    _r        = _FLUX_RATING
                     _u        = q_ras_m3h / clar_area
-                    _gl, _    = limiting_solids_flux(_svi, x_kg_m3, _u)
-                    _flux_lim = _FLUX_RATING * _gl
-                    _svi_note = f" (SVI {_svi:.0f} mL/g flux limit)"
+                    _flux_lim = limiting_solids_flux(_svi, x_kg_m3, _u, _r)[0]
+                    _vs       = settling_velocity_m_h(_svi, x_kg_m3)
+                    _sor_lim  = _r * _vs
+                    _svi_note = f" (SVI {_svi:.0f} mL/g"
                     if not (_SVI_VALID_RANGE[0] <= _svi <= _SVI_VALID_RANGE[1]):
-                        _svi_note = f" (SVI {_svi:.0f} mL/g flux limit, outside correlation range)"
+                        _svi_note += ", outside correlation range"
+                    _svi_note += ")"
                     checks.append(("solids flux at average flow", slr_avg / _flux_lim,
                                    f"{slr_avg:.1f} kg/m\u00b2\u00b7h vs {_flux_lim:.1f}{_svi_note}"))
-                    if _event_mld > _avg_flow * 1.001:
-                        checks.append((f"solids flux at {_event_mld / _avg_flow:.1f}\u00d7 ADWF",
-                                       slr_evt / _flux_lim,
-                                       f"{slr_evt:.1f} kg/m\u00b2\u00b7h vs {_flux_lim:.1f}{_svi_note}"))
-                    result.clarifier_slr_basis             = SLR_BASIS_SVI
-                    result.clarifier_svi_ml_g              = round(_svi, 1)
-                    result.clarifier_flux_limit_kg_m2_h    = round(_flux_lim, 2)
-                    result.clarifier_settling_velocity_m_h = round(settling_velocity_m_h(_svi, x_kg_m3), 2)
                     _ind_target = getattr(wp, "indense_target_svi_mLg", None)
                     if not _ind_target or _ind_target <= 0:
                         _ind_target = _INDENSE_TARGET_SVI
-                    _svi_ind  = min(_svi, _ind_target)
-                    _flux_ind = _FLUX_RATING * limiting_solids_flux(_svi_ind, x_kg_m3, _u)[0]
-                    # Overflow criterion (unrated): if the event overflow rate exceeds the
-                    # settling velocity at the feed MLSS, no RAS rate makes it safe.
-                    _vs     = settling_velocity_m_h(_svi, x_kg_m3)
-                    _vs_ind = settling_velocity_m_h(_svi_ind, x_kg_m3)
+                    _svi_ind     = min(_svi, _ind_target)
+                    _flux_ind    = limiting_solids_flux(_svi_ind, x_kg_m3, _u, _r)[0]
+                    _vs_ind      = settling_velocity_m_h(_svi_ind, x_kg_m3)
+                    _sor_lim_ind = _r * _vs_ind
+                    _is_event    = _event_mld > _avg_flow * 1.001
+                    if _is_event:
+                        checks.append((f"overflow rate vs settling velocity at {_event_mld / _avg_flow:.1f}\u00d7 ADWF",
+                                       sor_evt / _sor_lim,
+                                       f"{sor_evt:.2f} m/h vs {_sor_lim:.2f}{_svi_note}"))
+                        _req     = required_ras_ratio(_svi, x_kg_m3, sor_evt, sor_avg, _r)
+                        _req_ind = required_ras_ratio(_svi_ind, x_kg_m3, sor_evt, sor_avg, _r)
+                        result.event_ras_required_ratio         = _req or 0.0
+                        result.event_ras_required_ratio_indense = _req_ind or 0.0
+                        result.clarifier_util_event_constant_ras = round(slr_evt / _flux_lim, 3)
+                        if _req and _req > _ras + 1e-9:
+                            _ras_note += f", event RAS needed {_req:.0%} of ADWF (current {_ras:.0%})"
+                    result.clarifier_slr_basis             = SLR_BASIS_SVI
+                    result.clarifier_svi_ml_g              = round(_svi, 1)
+                    result.clarifier_flux_limit_kg_m2_h    = round(_flux_lim, 2)
+                    result.clarifier_settling_velocity_m_h = round(_vs, 2)
                     result.clarifier_settling_velocity_indense_m_h = round(_vs_ind, 2)
-                    result.event_sor_exceeds_settling         = sor_evt > _vs
-                    result.event_sor_exceeds_settling_indense = sor_evt > _vs_ind
+                    result.clarifier_event_sor_limit_m_h         = round(_sor_lim, 2)
+                    result.clarifier_event_sor_limit_indense_m_h = round(_sor_lim_ind, 2)
+                    result.event_ras_current_ratio            = round(_ras, 2)
+                    result.event_sor_exceeds_settling         = _is_event and sor_evt >= _sor_lim
+                    result.event_sor_exceeds_settling_indense = _is_event and sor_evt >= _sor_lim_ind
                 else:
                     checks.append(("solids loading at average flow", slr_avg / _CLAR_SLR_AVG_LIMIT_KG_M2H,
                                    f"{slr_avg:.1f} kg/m\u00b2\u00b7h vs {_CLAR_SLR_AVG_LIMIT_KG_M2H:.0f}"))
@@ -479,9 +529,8 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                     # Model inDENSE as an SVI reduction to the target; overflow-rate
                     # checks are unchanged because their limits are fixed.
                     _sor_worst = max(c[1] for c in checks if c[0].startswith("SOR"))
-                    _with = max(_sor_worst, result.clarifier_slr_event_kg_m2_h / _flux_ind
-                                if result.clarifier_slr_event_kg_m2_h else slr_avg / _flux_ind)
-                    _with = max(_with, slr_avg / _flux_ind)
+                    _with = max(_sor_worst, slr_avg / _flux_ind,
+                                (sor_evt / _sor_lim_ind) if _is_event else 0.0)
                     result.indense_target_svi_ml_g = round(_ind_target, 1)
                     if result.clarifier_svi_ml_g <= _ind_target:
                         result.indense_basis = (
@@ -491,9 +540,9 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
                     else:
                         result.indense_basis = (
                             f"SVI reduced from {result.clarifier_svi_ml_g:.0f} to "
-                            f"{_ind_target:.0f} mL/g; flux limit "
-                            f"{result.clarifier_flux_limit_kg_m2_h:.1f} \u2192 {_flux_ind:.1f} kg/m\u00b2\u00b7h"
-                            + ("; overflow rate then governs" if _sor_worst >= _with - 1e-9 else "")
+                            f"{_ind_target:.0f} mL/g; allowable overflow rate at this MLSS "
+                            f"{_sor_lim:.2f} \u2192 {_sor_lim_ind:.2f} m/h"
+                            + ("; fixed overflow-rate limit then governs" if _sor_worst >= _with - 1e-9 else "")
                         )
                 else:
                     _with = clar_util / _INDENSE_CLARIFIER_FACTOR
@@ -916,29 +965,36 @@ def generate_mabr_decisions(
             "clarifier before adding clarifier area \u2014 the hybrid MABR raises MLSS and the "
             "clarifier, not the membrane, is limiting. " + _verdict
         )
-        if mabr.clarifier_slr_basis == SLR_BASIS_SVI and not mabr.indense_sufficient:
-            _sor, _vs, _vsi = (mabr.clarifier_sor_event_m_h, mabr.clarifier_settling_velocity_m_h,
-                               mabr.clarifier_settling_velocity_indense_m_h)
+        if mabr.clarifier_slr_basis == SLR_BASIS_SVI and mabr.clarifier_event_flow_mld > (wp.average_flow_mld or 0) * 1.001:
+            _sor  = mabr.clarifier_sor_event_m_h
+            _lim, _limi = mabr.clarifier_event_sor_limit_m_h, mabr.clarifier_event_sor_limit_indense_m_h
+            _cur  = mabr.event_ras_current_ratio
             if mabr.event_sor_exceeds_settling_indense:
                 _ras = (
-                    f"event overflow rate {_sor:.2f} m/h exceeds the sludge settling velocity at the "
-                    f"feed MLSS both now ({_vs:.2f} m/h) and with inDENSE ({_vsi:.2f} m/h), so no "
-                    "RAS rate makes this condition safe \u2014 it needs lower MLSS to the clarifier "
-                    "(step feed / storm mode), more clarifier area or peak flow attenuation."
+                    f"event overflow rate {_sor:.2f} m/h exceeds the allowable rate at this MLSS both now "
+                    f"({_lim:.2f} m/h) and with inDENSE ({_limi:.2f} m/h), so no RAS rate makes this "
+                    "condition safe \u2014 it needs lower MLSS to the clarifier (step feed / storm mode), "
+                    "more clarifier area or peak flow attenuation."
                 )
             elif mabr.event_sor_exceeds_settling:
+                _need = mabr.event_ras_required_ratio_indense
                 _ras = (
-                    f"event overflow rate {_sor:.2f} m/h exceeds the settling velocity at the feed MLSS "
-                    f"now ({_vs:.2f} m/h) but not with inDENSE ({_vsi:.2f} m/h) \u2014 inDENSE plus a "
-                    "higher event RAS rate could carry it; confirm RAS pumping capacity."
+                    f"event overflow rate {_sor:.2f} m/h exceeds the allowable rate at this MLSS now "
+                    f"({_lim:.2f} m/h) but not with inDENSE ({_limi:.2f} m/h)"
+                    + (f"; with inDENSE the event needs RAS of about {_need:.0%} of ADWF (current {_cur:.0%})"
+                       if _need else "; with inDENSE the RAS rate needed exceeds 500% of ADWF")
+                    + " \u2014 confirm RAS pumping capacity."
                 )
             else:
+                _need = mabr.event_ras_required_ratio
                 _ras = (
-                    f"event overflow rate {_sor:.2f} m/h is below the settling velocity at the feed MLSS "
-                    f"({_vs:.2f} m/h), so the overload is a thickening limit \u2014 a higher event RAS "
-                    "rate raises the flux limit; confirm RAS pumping capacity."
+                    f"event overflow rate {_sor:.2f} m/h is within the allowable rate at this MLSS "
+                    f"({_lim:.2f} m/h)"
+                    + (f"; the event needs RAS of about {_need:.0%} of ADWF (current {_cur:.0%})"
+                       if _need else "; the RAS rate needed exceeds 500% of ADWF")
+                    + " \u2014 confirm RAS pumping capacity."
                 )
-            medium.append("RAS strategy (figures above hold RAS at its current rate): " + _ras)
+            medium.append("Storm RAS strategy: " + _ras)
         medium.append(
             "inDENSE checks: gain is a steady-state settleability improvement (SVI typically "
             ">150 to 50\u201380 mL/g over 4\u20138 weeks), not instantaneous storm protection; "
