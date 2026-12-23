@@ -17,6 +17,10 @@ class EffluentInputs:
     target_classes: List[str] = field(default_factory=lambda: ["C", "A", "A+", "PRW"])
     notes: str = ""
 
+    # flow basis for the bill of quantities (the reasoning engine does not use it)
+    product_flow_mld: float = 10.0
+    peak_factor: float = 1.2
+
     turb_med: float = 2.0
     turb_p95: float = 6.0
     turb_p99: float = 12.0
@@ -62,6 +66,8 @@ class ClassResult:
     train: dict = field(default_factory=dict)
     chem_matrix: dict = field(default_factory=dict)
     failure_modes: dict = field(default_factory=dict)
+    boq: Optional[object] = None          # core.boq.BillOfQuantities for this class's train
+    boq_error: str = ""
 
 
 @dataclass
@@ -112,6 +118,21 @@ def run_reasoning_engine(inputs: EffluentInputs) -> PurePointResult:
             lrv_penalty_note=lrv.get("penalty_note", ""),
             warnings=warnings, train=train, chem_matrix=chem, failure_modes=fm,
         )
+
+    try:
+        from ..boq import build_prw_boq
+    except Exception as e:                                   # the BoQ must never stop the assessment
+        build_prw_boq = None
+        _boq_import_error = str(e)
+    for cls, cr in result.classes.items():
+        if build_prw_boq is None:
+            cr.boq_error = _boq_import_error
+            continue
+        try:
+            cr.boq = build_prw_boq(inputs, cls)
+            cr.boq.warnings.extend(cr.train.get("annotations", []) or [])
+        except Exception as e:
+            cr.boq_error = str(e)
 
     result.ccp_table = build_ccp_table(inputs)
     result.wp_sensitivities = build_wp_sensitivities(inputs)

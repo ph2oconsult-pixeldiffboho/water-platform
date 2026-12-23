@@ -4,6 +4,56 @@ from ..ui_helpers import section_header, info_box, warning_box, class_header_bar
 from ..engine import CLASS_COLOURS, CCP_FRAMEWORK
 
 
+def _qty(q):
+    return "" if q is None else f"{q:,.0f}" if abs(q) >= 100 else f"{q:,.1f}" if abs(q) >= 10 else f"{q:,.2f}"
+
+
+def _render_boq(cls, cr):
+    """Unpriced bill of quantities for one class's train."""
+    import pandas as pd
+    from core.boq import boq_to_csv, SECTION_TITLES
+    boq = getattr(cr, "boq", None)
+    with st.expander(f"Bill of quantities — Class {cls}", expanded=False):
+        if boq is None:
+            st.error(f"Bill of quantities could not be built: {getattr(cr, 'boq_error', '') or 'no result'}")
+            return
+        st.caption("PurePoint does not estimate cost. The train is sized for the product water flow on the Project Setup "
+                   "page from stated design rates, and listed as unpriced quantities for an estimator with local market "
+                   "and project knowledge. The rates are generic concept-stage values. Not for construction.")
+        st.download_button(f"⬇ Download BoQ, Class {cls} (CSV)", boq_to_csv(boq).encode("utf-8-sig"),
+                           file_name=f"PurePoint BoQ Class {cls.replace('+', ' plus')}.csv", mime="text/csv",
+                           key=f"pp_boq_csv_{cls}")
+        for w in boq.warnings:
+            st.warning(w)
+        for letter, heading in SECTION_TITLES.items():
+            rows = boq.section(letter)
+            if not rows:
+                continue
+            st.markdown(f"**{letter}. {heading}** ({len(rows)} lines)")
+            st.dataframe(pd.DataFrame([{"Ref": i.ref, "Description": i.description, "Quantity": _qty(i.quantity),
+                                        "Unit": i.unit, "Basis": i.basis} for i in rows]),
+                         use_container_width=True, hide_index=True)
+        st.markdown("**Sizing basis**")
+        for n in boq.process_assumptions + boq.me_basis_notes + boq.civil_basis_notes:
+            st.markdown(f"- {n}")
+
+
+def _render_boq_workbook(result):
+    """One workbook with a sheet per class."""
+    import os, tempfile
+    from core.boq import boqs_to_xlsx
+    boqs = [cr.boq for cr in result.classes.values() if getattr(cr, "boq", None) is not None]
+    if not boqs:
+        return
+    st.markdown("---")
+    with tempfile.TemporaryDirectory() as d:
+        path = boqs_to_xlsx(boqs, os.path.join(d, "boq.xlsx"))
+        with open(path, "rb") as fh:
+            data = fh.read()
+    st.download_button("⬇ Download BoQ, all classes (Excel)", data, file_name="PurePoint BoQ all classes.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="pp_boq_xlsx")
+
+
 def render_treatment_trains():
     result = st.session_state.get("purepoint_result")
     if result is None:
@@ -58,6 +108,10 @@ def render_treatment_trains():
         # Annotations
         for ann in train.get("annotations", []):
             warning_box(ann)
+
+        _render_boq(cls, cr)
+
+    _render_boq_workbook(result)
 
     # CCP framework
     st.markdown("---")

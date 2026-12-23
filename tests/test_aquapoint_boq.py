@@ -133,7 +133,8 @@ def test_civil_total_is_the_sum_of_its_lines():
 def test_membrane_sizing():
     _, _, boq = _case(techs=["screening", "mf_uf", "ro", "chlorination", "brine_management"], tds_mg_l=3000)
     uf = _q(boq, "MF/UF membrane area installed", "C")
-    req = 15e6 / 24 / 60 / 0.95                                                        # 10,965 m²
+    req = 15e6 / 24 / 60 / 0.95 / 0.75                                                 # UF feeds the RO: 14,620 m²
+    assert abs(_q(boq, "Feed water required at design flow", "A") - 15 / 0.75 / 0.95) < 0.01
     item = boq.find("MF/UF membrane area installed", "C")
     n = int(re.search(r"(\d+) trains of", item.basis).group(1))
     assert abs(uf - req * n / (n - 1)) < 1.0
@@ -144,6 +145,20 @@ def test_membrane_sizing():
     assert elements == vessels * 7
     assert elements * 37.0 >= 15e6 / 24 / 20                                           # ≥ 31,250 m²
     assert abs(_q(boq, "Concentrate to brine management", "B") - 10000 * (1 / 0.75 - 1)) < 0.5
+
+
+def test_units_upstream_of_a_membrane_are_sized_for_its_feed():
+    from apps.drinking_water_app.engine.boq import flow_factors
+    f = flow_factors(["coagulation_flocculation", "rapid_gravity_filtration", "ro", "chlorination"], DWBasis())
+    assert f["chlorination"] == 1.0 and f["ro"] == 1.0
+    assert abs(f["rapid_gravity_filtration"] - 1 / 0.75) < 1e-9
+    _, _, with_ro = _case(techs=["coagulation_flocculation", "rapid_gravity_filtration", "ro", "chlorination"], tds_mg_l=3000)
+    _, _, without = _case(techs=["coagulation_flocculation", "rapid_gravity_filtration", "chlorination"])
+    a = _q(with_ro, "Rapid gravity filters: filtering area installed", "B")
+    b = _q(without, "Rapid gravity filters: filtering area installed", "B")
+    assert abs(a / b - 1 / 0.75) < 0.01
+    # downstream of the membrane nothing changes
+    assert _q(with_ro, "Chlorine contact tank", "B") == _q(without, "Chlorine contact tank", "B")
 
 
 def test_every_technology_sizes_without_error():
