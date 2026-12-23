@@ -66,6 +66,8 @@ def main():
          "AquaPoint bill of quantities: unit sizing, electrical, civil, exports (14 tests)", False),
         (ROOT / "tests/test_biopoint_costs_off.py",
          "BioPoint costs off: non-cost ranking, quantities, no currency on pages or in reports (10 tests)", False),
+        (ROOT / "tests/test_biopoint_boq.py",
+         "BioPoint bill of quantities per pathway: package duties, storage, electrical, civil (12 tests)", False),
         (ROOT / "tests/test_cost_wording.py",
          "Cost wording removed from displayed advisory text (8 tests)", False),
         (ROOT / "tests/test_boq.py",
