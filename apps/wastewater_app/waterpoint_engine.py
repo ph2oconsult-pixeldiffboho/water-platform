@@ -333,6 +333,27 @@ def _analyse_nereda(wp: WaterPointInput) -> WaterPointResult:
 
 # ── 1. System stress ──────────────────────────────────────────────────────────
 
+def nitrification_check(wp: WaterPointInput):
+    """
+    Nitrification sludge-age check for the scenario, or None when the aerobic
+    sludge age, temperature or ammonia target is not available.
+    Applies to suspended-growth nitrification only.
+    """
+    from core.engineering.nitrification import (
+        assess_nitrification_srt, aerobic_srt_from_inventory,
+    )
+    aer = getattr(wp, "aerobic_srt_days", None) or aerobic_srt_from_inventory(
+        getattr(wp, "reactor_volume_m3", None), getattr(wp, "mlss_mgL", None),
+        getattr(wp, "sludge_kgds_day", None),
+        getattr(wp, "aerobic_volume_m3", None), getattr(wp, "aerobic_fraction", None),
+    )
+    temp   = getattr(wp, "temperature_c", None)
+    target = getattr(wp, "nh4_target_mg_l", None)
+    if not aer or temp is None or not target:
+        return None
+    return assess_nitrification_srt(aer, temp, target, getattr(wp, "do_setpoint_mgL", None) or 2.0)
+
+
 def calculate_system_stress(wp: WaterPointInput) -> SystemStress:
     """
     Evaluate the most-constrained capacity domain and characterise system stress.
@@ -364,6 +385,20 @@ def calculate_system_stress(wp: WaterPointInput) -> SystemStress:
             # (exactly at limit is the design point, not a stress signal)
             if sor > _SOR_LIMIT_M_HR:
                 domains.append(("Clarifier capacity", sor_util, f"SOR {sor:.2f} m/hr at peak"))
+
+    # ── Nitrification sludge age ──────────────────────────────────────────
+    # Utilisation = minimum aerobic SRT / actual aerobic SRT (1.0 = washout).
+    # Only raised as a stress domain below the 1.5 design safety factor.
+    _nit = nitrification_check(wp)
+    if _nit is not None and _nit.safety_factor < _nit.design_safety_factor:
+        domains.append((
+            "Nitrification sludge age",
+            min(_nit.utilisation, 2.0),
+            f"aerobic SRT {_nit.aerobic_srt_days:.1f} d vs {_nit.min_aerobic_srt_days:.1f} d minimum "
+            f"at {_nit.temperature_c:g}\u00b0C (safety factor {_nit.safety_factor:.2f})"
+            if _nit.min_aerobic_srt_days != float("inf") else
+            f"ammonia target not achievable by suspended growth at {_nit.temperature_c:g}\u00b0C",
+        ))
 
     # ── Solids / biosolids loading ────────────────────────────────────────
     # Omitted from stress domains: the adapter sets solids_kg_d from the same
@@ -587,6 +622,15 @@ def _fallback_stress() -> SystemStress:
 
 def detect_failure_modes(wp: WaterPointInput, stress: SystemStress) -> FailureModes:
     modes: List[FailureMode] = []
+
+    # Nitrification sludge age below the design margin
+    _nit = nitrification_check(wp)
+    if _nit is not None and _nit.safety_factor < _nit.design_safety_factor:
+        modes.append(FailureMode(
+            title="Nitrification sludge age below design margin",
+            description=_nit.message,
+            severity="High" if _nit.safety_factor < 1.0 else "Medium",
+        ))
 
     prox  = stress.proximity_percent
     state = stress.state

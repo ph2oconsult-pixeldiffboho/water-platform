@@ -487,6 +487,30 @@ class BNRTechnology(BaseTechnology):
         r.performance.effluent_tn_mg_l  = round(eff_tn_actual, 2)
         r.performance.effluent_tp_mg_l  = eff_tp if inputs.chemical_p_removal else min(eff_tp + 0.3, 1.0)
 
+        # ── 9b. Nitrification sludge-age check ────────────────────────────
+        # Kinetic check on the aerobic sludge age. Reported alongside the
+        # temperature/SRT rule above; it does not change the modelled effluent.
+        from core.engineering.nitrification import (
+            assess_nitrification_srt, NIT_ADEQUATE,
+        )
+        _nit = assess_nitrification_srt(
+            aerobic_srt_days  = design_srt * aerobic_frac,
+            temperature_c     = T,
+            effluent_nh4_mg_l = eff_nh4,
+            do_mg_l           = inputs.do_aerobic_mg_l,
+        )
+        r.performance.additional.update({
+            "aerobic_srt_days":         round(_nit.aerobic_srt_days, 1),
+            "nit_min_aerobic_srt_days": (round(_nit.min_aerobic_srt_days, 1)
+                                         if _nit.min_aerobic_srt_days != float("inf") else None),
+            "nit_srt_safety_factor":    round(_nit.safety_factor, 2),
+            "nit_srt_status":           _nit.status,
+        })
+        if _nit.status == NIT_ADEQUATE:
+            r.notes.add_assumption("Nitrification sludge age: " + _nit.message)
+        else:
+            r.notes.warn("⚠️ Nitrification sludge age: " + _nit.message)
+
         # ── 10. Scope 1 carbon ────────────────────────────────────────────
         n2o_ef  = self._get_eng("n2o_emission_factor_g_n2o_per_g_n_removed", 0.016)
         n2o_gwp = self._get_eng("n2o_gwp", 273)

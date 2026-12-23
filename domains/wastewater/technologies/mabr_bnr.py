@@ -352,6 +352,36 @@ class MABRBNRTechnology(BaseTechnology):
         r.performance.effluent_bod_mg_l = eff_bod
         r.performance.effluent_tss_mg_l = eff_tss
         r.performance.effluent_nh4_mg_l = eff_nh4
+
+        # ── Nitrification sludge-age check (suspended growth only) ────────
+        # The membrane biofilm nitrifies independently of sludge age and seeds
+        # nitrifiers into the mixed liquor; neither effect is credited here, so
+        # a low safety factor shows how far the design depends on the biofilm.
+        from core.engineering.nitrification import (
+            assess_nitrification_srt, NIT_ADEQUATE,
+        )
+        _T_nit = self._get_eng("influent_temperature_celsius", 20.0)
+        _nit = assess_nitrification_srt(
+            aerobic_srt_days  = inputs.srt_days * v_aerobic / total_reactor,
+            temperature_c     = _T_nit,
+            effluent_nh4_mg_l = eff_nh4,
+        )
+        _nit_outputs = {
+            "aerobic_srt_days":         round(_nit.aerobic_srt_days, 1),
+            "nit_min_aerobic_srt_days": (round(_nit.min_aerobic_srt_days, 1)
+                                         if _nit.min_aerobic_srt_days != float("inf") else None),
+            "nit_srt_safety_factor":    round(_nit.safety_factor, 2),
+            "nit_srt_status":           _nit.status,
+        }
+        _nit_note = ("Suspended-growth nitrification sludge age (biofilm not credited): "
+                     + _nit.message)
+        if _nit.status == NIT_ADEQUATE:
+            r.notes.add_assumption(_nit_note)
+        else:
+            r.notes.warn(
+                "⚠️ " + _nit_note + f" The design relies on the MABR biofilm, which carries "
+                f"{mabr_nh4_frac*100:.0f}% of the ammonia load independently of sludge age."
+            )
         r.performance.effluent_tn_mg_l  = eff_tn
         r.performance.effluent_tp_mg_l  = eff_tp if inputs.chemical_p_removal else min(eff_tp + 0.2, 0.7)
 
@@ -378,6 +408,7 @@ class MABRBNRTechnology(BaseTechnology):
             "v_aerobic_reduced_m3":       round(v_aerobic, 0),
             "kwh_per_kg_nh4_removed":     round(mabr_aer_kwh / max(nh4_load_kg * 0.90, 0.001), 1),
             "mode":                       inputs.mode,
+            **_nit_outputs,
         })
 
         # ── 7. Scope 1 ─────────────────────────────────────────────────────
