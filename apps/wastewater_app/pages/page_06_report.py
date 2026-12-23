@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 import pandas as pd
 
 from apps.ui.session_state import require_project, get_current_project
@@ -106,6 +107,8 @@ def render() -> None:
                 {"Parameter": "Electricity price","Value": f"${inp.get('electricity_price_per_kwh','—')}/kWh"},
                 {"Parameter": "Carbon price","Value": f"${inp.get('carbon_price_per_tonne','—')}/t CO₂e"},
             ]
+            if not costs_enabled():
+                rows = [r for r in rows if "price" not in r["Parameter"].lower()]
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
     # ── 3. Treatment Pathway Description ──────────────────────────────────
@@ -141,7 +144,7 @@ def render() -> None:
                         st.dataframe(pd.DataFrame(perf_rows), use_container_width=True, hide_index=True)
 
     # ── 5. Lifecycle Cost Comparison ───────────────────────────────────────
-    with st.expander("5. Lifecycle Cost Comparison", expanded=False):
+    with st.expander(("5. Lifecycle Cost Comparison" if costs_enabled() else "5. Option Comparison"), expanded=False):
         if report.cost_table:
             _render_table(report.cost_table)
         if report.comparison_table:
@@ -237,7 +240,7 @@ def render() -> None:
     c1, c2 = st.columns(2)
     with c1:
         st.markdown("**📋 Executive Summary** (1–2 pages)")
-        st.caption("Key metrics, comparison table, cost and carbon summary")
+        st.caption(("Key metrics, comparison table, cost and carbon summary" if costs_enabled() else "Key metrics, comparison table and carbon summary"))
         col_a, col_b = st.columns(2)
         with col_a:
             try:

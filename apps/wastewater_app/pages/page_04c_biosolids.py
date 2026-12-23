@@ -8,6 +8,7 @@ Covers sludge mass balance, digestion, methane recovery, and whole-plant carbon.
 
 from __future__ import annotations
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 import plotly.graph_objects as go
 import plotly.express as px
 import pandas as pd
@@ -109,7 +110,8 @@ def render() -> None:
     c1.metric("Wet Cake",    f"{bio_result.sludge.cake_wet_t_yr:,.0f} t/yr")
     c2.metric("Methane Gen", f"{bio_result.digestion.biogas.ch4_m3_yr/1000:.0f}k m³/yr")
     c3.metric("CHP Output",  f"{bio_result.digestion.energy_recovery.electricity_kwh_yr/1000:.0f} MWh/yr")
-    c4.metric("Sludge Cost", f"${bio_result.sludge.total_sludge_cost_yr/1000:.0f}k/yr")
+    if costs_enabled():
+        c4.metric("Sludge Cost", f"${bio_result.sludge.total_sludge_cost_yr/1000:.0f}k/yr")
     c5.metric("Net Solids Carbon", f"{bio_result.carbon.net_tco2e_yr:.0f} tCO₂e/yr")
 
     # ── Tabs ──────────────────────────────────────────────────────────────
@@ -172,9 +174,9 @@ def _render_mass_balance(r) -> None:
     c3, c4 = st.columns(2)
     with c3:
         cost_df = pd.DataFrame([
-            {"Item": "Disposal cost",    "Value": f"${sl.disposal_cost_yr:,.0f}/yr"},
+            *([{"Item": "Disposal cost",    "Value": f"${sl.disposal_cost_yr:,.0f}/yr"},
             {"Item": "Transport cost",   "Value": f"${sl.transport_cost_yr:,.0f}/yr"},
-            {"Item": "Total sludge cost","Value": f"${sl.total_sludge_cost_yr:,.0f}/yr"},
+            {"Item": "Total sludge cost","Value": f"${sl.total_sludge_cost_yr:,.0f}/yr"}] if costs_enabled() else []),
             {"Item": "Polymer use",      "Value": f"{sl.polymer_kg_yr/1000:.1f} t/yr"},
             {"Item": "Truck trips",      "Value": f"{sl.truck_trips_per_year:,.0f}/yr"},
         ])

@@ -74,6 +74,10 @@ def render_validation_banner(validation_result: ValidationResult) -> None:
 
 def render_cost_summary_card(cost_result: CostResult) -> None:
     """Display a cost summary metric card row."""
+    from core.costing.cost_mode import costs_enabled
+    if not costs_enabled():
+        st.info("WaterPoint does not estimate cost. Use the bill of quantities for pricing.")
+        return
     # Concept-level disclaimer
     st.caption(
         f"⚠️ **Concept-level estimate ({cost_result.cost_confidence})** — "
@@ -375,10 +379,11 @@ def render_comparison_table(comparison_data: List[Dict]) -> None:
     df = pd.DataFrame(comparison_data)
 
     # Select display columns
+    from core.costing.cost_mode import costs_enabled
+    _cost_cols = ("capex_total_m", "opex_annual_k", "lifecycle_cost_annual_k") if costs_enabled() else ()
     display_cols = [
         c for c in [
-            "scenario_name", "technologies",
-            "capex_total_m", "opex_annual_k", "lifecycle_cost_annual_k",
+            "scenario_name", "technologies", *_cost_cols,
             "net_tco2e_yr", "overall_risk_level", "overall_risk_score",
             "is_preferred",
         ]

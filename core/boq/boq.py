@@ -373,8 +373,9 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
             add("F", _CHEM_LABELS.get(base, base.replace("_", " ").capitalize()), v * 365.0, unit,
                 f"{t.technology_name}; as delivered product unless noted")
 
-        boq.process_assumptions.extend(f"{t.technology_name}: {a}" for a in (t.notes.assumptions or []))
-        boq.warnings.extend(f"{t.technology_name}: {w}" for w in (getattr(t.notes, "warnings", []) or []))
+        from core.costing.cost_mode import neutral_notes
+        boq.process_assumptions.extend(f"{t.technology_name}: {a}" for a in neutral_notes(t.notes.assumptions or []))
+        boq.warnings.extend(f"{t.technology_name}: {w}" for w in neutral_notes(getattr(t.notes, "warnings", []) or []))
 
     for desc, qty, unit, basis in electrical_scope(all_motors, all_counts, codes, mb):
         add("D", desc, qty, unit, basis)

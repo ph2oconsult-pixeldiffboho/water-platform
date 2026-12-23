@@ -20,6 +20,7 @@ Covers all 10 outputs required:
 """
 from __future__ import annotations
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 from apps.ui.session_state import require_project, get_current_project
 from apps.ui.ui_components import render_page_header
 from domains.wastewater.decision_engine import (
@@ -39,7 +40,8 @@ def render() -> None:
         subtitle="Investment decision content aligned with utility capital planning",
     )
 
-    project = require_project()
+    require_project()
+    project = get_current_project()
     if not project:
         return
 
@@ -96,7 +98,7 @@ def render() -> None:
                             f"🔧 **Redesign applied**: {_rem11_item.scenario_name} → "
                             f"**{_ms11.scenario_name}**  |  "
                             f"{_rem11_item.fix_description[:70]}  |  "
-                            f"LCC: ${_lcc11:.0f}k/yr  |  "
+                            f"{f'LCC: ${_lcc11:.0f}k/yr  |  ' if costs_enabled() else ''}"
                             f"[{_rem11_item.hydraulic_status_after}] after fix"
                         )
 
@@ -124,7 +126,7 @@ def render() -> None:
         "🎯 Fit Assessment",
         "🔀 Alternative Pathways",
         "🤝 Client Decision",
-        "💰 Financial Risk",
+        ("💰 Financial Risk" if costs_enabled() else "💰 Cost (not assessed)"),
         "⚖️ Weighted Scoring",
     ])
 
@@ -159,7 +161,10 @@ def render() -> None:
         _render_client_framing(decision)
 
     with tabs[10]:
-        _render_financial_risk(decision)
+        if costs_enabled():
+            _render_financial_risk(decision)
+        else:
+            st.info("WaterPoint does not estimate cost. Price the bill of quantities from the Results page for each shortlisted option.")
 
     with tabs[11]:
         _render_weighted_scoring(decision, calc)
@@ -317,10 +322,10 @@ def _render_weighted_scoring(decision, calc) -> None:
         score_winner = result.preferred.scenario_name
         if lcc_winner != score_winner:
             st.warning(
-                f"ℹ️ **Note:** The LCC-hierarchy recommendation ({lcc_winner}) differs "
+                f"ℹ️ **Note:** The {'LCC-hierarchy' if costs_enabled() else 'balanced-weights'} recommendation ({lcc_winner}) differs "
                 f"from the weighted-score recommendation ({score_winner}) under the "
                 f"**{result.weight_profile}** profile. "
-                f"This indicates a genuine tension between cost and other criteria. "
+                f"This indicates a genuine tension between {'cost and other criteria' if costs_enabled() else 'the weight sets'}. "
                 f"Review the weight set to reflect your utility's priorities."
             )
 
@@ -446,8 +451,9 @@ def _render_metrics_strip(calc):
             label = _TECH_LABELS.get(tc, tc)
             st.markdown(f"**{s.scenario_name}**")
             st.caption(label)
-            st.metric("LCC", f"${s.cost_result.lifecycle_cost_annual/1e3:.0f}k/yr")
-            st.metric("$/kL", f"${s.cost_result.specific_cost_per_kl:.3f}")
+            if costs_enabled():
+                st.metric("LCC", f"${s.cost_result.lifecycle_cost_annual/1e3:.0f}k/yr")
+                st.metric("$/kL", f"${s.cost_result.specific_cost_per_kl:.3f}")
             st.metric("Risk", f"{s.risk_result.overall_score:.0f}/100")
 
 
@@ -484,7 +490,7 @@ def _render_tradeoffs(decision: ScenarioDecision, calc):
 
     st.markdown("---")
     st.markdown("**Decision Matrix**")
-    st.caption("🟢 Best in this scenario  🟡 Mid  🔴 Highest cost/risk")
+    st.caption("🟢 Best in this scenario  🟡 Mid  🔴 Worst")
 
     rows = []
     # Precompute ranks for colouring
@@ -500,6 +506,8 @@ def _render_tradeoffs(decision: ScenarioDecision, calc):
         ).get("footprint_m2", 0) or 0) if s.domain_specific_outputs else 0), True),
         ("Risk score",             lambda s: s.risk_result.overall_score if s.risk_result else 0, True),
     ]
+    if not costs_enabled():
+        metrics_def = [m for m in metrics_def if "$" not in m[0] and "cost" not in m[0].lower()]
 
     import pandas as pd
 

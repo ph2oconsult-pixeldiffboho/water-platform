@@ -160,9 +160,12 @@ def run_release_checks():
         project, [sid for sid, s in project.scenarios.items() if s.cost_result], True)
     criteria = [r["Criterion"] for r in rep.comparison_table]
 
-    for must_have in ["Footprint", "Effluent TN", "Specific Cost", "Energy", "Sludge", "Risk"]:
+    for must_have in ["Footprint", "Effluent TN", "Energy", "Sludge", "Risk"]:
         ok = any(must_have in c for c in criteria)
         check("Comparison", f"'{must_have}' in comparison table", ok)
+    # Costs are switched off by default: no cost rows in the comparison table
+    check("Comparison", "no cost criteria in comparison table (costs off)",
+          not any("$" in c or "Cost" in c for c in criteria))
 
     # ── 8. Report generation ──────────────────────────────────────────────
     print("\n8. REPORT GENERATION")

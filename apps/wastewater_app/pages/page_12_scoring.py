@@ -24,6 +24,12 @@ from core.decision.scoring_engine import (
     CRITERION_LABELS, CRITERION_LOWER_IS_BETTER,
     DecisionResult, ScoredOption,
 )
+from core.costing.cost_mode import costs_enabled, non_cost_weights, COST_CRITERIA
+
+# Costs switched off: show and edit non-cost criteria only (the scoring engine applies the same rule).
+if not costs_enabled():
+    WEIGHT_PROFILES = {k: non_cost_weights(v) for k, v in WEIGHT_PROFILES.items()}
+    CRITERION_LABELS = {k: v for k, v in CRITERION_LABELS.items() if k not in COST_CRITERIA}
 
 
 # ── Colour helpers ────────────────────────────────────────────────────────────
@@ -517,7 +523,6 @@ def render() -> None:
             "Four-step pathway from initial scoring to final recommendation, "
             "incorporating feasibility checking, remediation, and confidence adjustment."
         )
-        import pandas as pd
         _dp_df = pd.DataFrame(_decision_path)[["step","title","outcome","status"]]
         _dp_df.columns = ["Step","Stage","Outcome","Confidence / Status"]
         st.dataframe(_dp_df, use_container_width=True, hide_index=True)
@@ -532,6 +537,6 @@ def render() -> None:
                 st.success(
                     f"🔧 **{_rem.scenario_name}** → **{_ms.scenario_name}**: "
                     f"{_rem.fix_description[:80]}. "
-                    f"LCC after fix: ${_lcc:.0f}k/yr. "
+                    f"{f'LCC after fix: ${_lcc:.0f}k/yr. ' if costs_enabled() else ''}"
                     f"Hydraulic status: [{_rem.hydraulic_status_after}]."
                 )

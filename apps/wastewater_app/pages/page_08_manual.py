@@ -30,6 +30,16 @@ def render() -> None:
     # TAB 1 — GETTING STARTED
     # ─────────────────────────────────────────────────────────────────────
     with tab_start:
+        from core.costing.cost_mode import costs_enabled
+        if not costs_enabled():
+            st.info(
+                "**Cost estimation is switched off.** WaterPoint no longer reports capital cost, operating cost "
+                "in dollars or lifecycle cost, and options are ranked on non-cost criteria. The Results page "
+                "gives an unpriced **bill of quantities** (process tankage, mechanical, electrical and control, "
+                "civil, and annual operating quantities) for an estimator with local market and project "
+                "knowledge to price. Passages in this manual that describe CAPEX, OPEX, lifecycle cost, "
+                "price inputs or cost charts describe the retained costing code and do not apply to current outputs."
+            )
         st.markdown("## What this platform does")
         st.markdown("""
 This is a **concept-stage planning tool** for wastewater treatment upgrade and new-build projects.

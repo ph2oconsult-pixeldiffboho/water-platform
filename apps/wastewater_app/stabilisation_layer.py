@@ -420,7 +420,7 @@ def _cod_option(pathway: UpgradePathway, ctx: Dict) -> StabilisationOption:
             "or a denitrification filter. Conduct by season (summer and winter minimum)."
         ),
         capital_class = cap_class,
-        estimated_cost= "Low (laboratory analysis + data review, typically < $15k)",
+        estimated_cost= "Low (laboratory analysis + data review)",
         time_to_result= "1\u20133 months (sampling + analysis + interpretation)",
     )
 
@@ -464,12 +464,12 @@ def _monitoring_option(pathway: UpgradePathway, ctx: Dict) -> StabilisationOptio
             "is less severe than modelled."
         ),
         when_to_use   = (
-            "When a major capital decision (> $1M) depends on an unconfirmed bottleneck, "
+            "When a major capital decision depends on an unconfirmed bottleneck, "
             "when N\u2082O carbon claims require on-site validation, or when process data is "
             "insufficient to confidently size the recommended technology."
         ),
         capital_class = CAP_OPS if not high_capex else CAP_DERISK,
-        estimated_cost= "Low\u2013Medium (instrumentation hire + data analysis, typically $10\u2013$50k)",
+        estimated_cost= "Low\u2013Medium (instrumentation hire + data analysis)",
         time_to_result= "3\u20136 months (events-based for wet weather; 4 weeks minimum for process audit)",
     )
 

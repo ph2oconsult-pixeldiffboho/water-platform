@@ -278,12 +278,16 @@ class SludgeModel:
 
         r.total_sludge_cost_yr = r.disposal_cost_yr + r.transport_cost_yr
 
-        r.notes.append(
-            f"Disposal ({inp.disposal_pathway}): "
-            f"${disposal_rate}/t DS | "
-            f"cost ${r.disposal_cost_yr:,.0f}/yr | "
-            f"transport ${r.transport_cost_yr:,.0f}/yr"
-        )
+        from core.costing.cost_mode import costs_enabled
+        if costs_enabled():
+            r.notes.append(
+                f"Disposal ({inp.disposal_pathway}): "
+                f"${disposal_rate}/t DS | "
+                f"cost ${r.disposal_cost_yr:,.0f}/yr | "
+                f"transport ${r.transport_cost_yr:,.0f}/yr"
+            )
+        else:
+            r.notes.append(f"Disposal pathway: {inp.disposal_pathway}")
 
         return r
 

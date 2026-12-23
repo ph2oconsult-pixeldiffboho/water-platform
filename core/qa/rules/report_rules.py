@@ -41,8 +41,9 @@ def run(report: Any, project: Any = None) -> QAResult:
 
     # ── R2: Required sections present ─────────────────────────────────────
     sections = [s.title for s in getattr(report, "sections", [])]
+    from core.costing.cost_mode import costs_enabled
     required_sections = [
-        "Cost Summary",
+        "Cost Summary" if costs_enabled() else "Bill of Quantities",
         "Risk Summary",
         "Scenario Definitions",
     ]
@@ -84,7 +85,14 @@ def run(report: Any, project: Any = None) -> QAResult:
 
     # ── R6: Cost table populated ───────────────────────────────────────────
     cost_table = getattr(report, "cost_table", None)
-    if not cost_table:
+    if not costs_enabled():
+        # Costs switched off: the report must carry an unpriced bill of quantities instead.
+        if not getattr(report, "boq_tables", None):
+            f("R6", Severity.FAIL,
+              "Bill of quantities is empty.",
+              metric="boq_tables",
+              rec="Run calculations before exporting")
+    elif not cost_table:
         f("R6", Severity.FAIL,
           "Cost summary table is empty — CAPEX/OPEX/LCC not populated.",
           metric="cost_table",

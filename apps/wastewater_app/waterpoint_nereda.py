@@ -11,6 +11,7 @@ Design anchors from Longwarry STP: 3–3.6 MLD ADWF, 500–750 m³ FBT,
 All functions are pure — no Streamlit, no I/O, no side effects.
 """
 from __future__ import annotations
+from core.costing.cost_mode import costs_enabled
 
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
@@ -666,7 +667,7 @@ def generate_nereda_decisions(
 
     # ── Capex ─────────────────────────────────────────────────────────────
     capex = ""
-    if wp.outputs and wp.outputs.capex_estimate:
+    if wp.outputs and wp.outputs.capex_estimate and costs_enabled():
         if state == "Stable":
             capex = "Incremental capital $0.1–0.5M for operational optimisation and balance tank controls."
         elif state == "Tightening":

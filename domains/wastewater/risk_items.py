@@ -256,8 +256,8 @@ def get_wastewater_risk_items(
     items.append(RiskItem(
         risk_id="ww_ops_03",
         category="operational",
-        name="Energy cost exposure",
-        description="Aeration is energy-intensive; electricity price rises increase OPEX.",
+        name="Energy price exposure",
+        description="Aeration is energy-intensive; the option is exposed to electricity price rises.",
         likelihood=3,
         consequence=2,
         mitigation="Energy efficiency programme, renewable energy procurement.",
@@ -267,10 +267,10 @@ def get_wastewater_risk_items(
         items.append(RiskItem(
             risk_id="ww_ops_04",
             category="operational",
-            name="Membrane replacement lifecycle cost",
+            name="Membrane replacement cycle",
             description=(
-                "MBR membranes require replacement every 8–12 years at significant cost, "
-                "creating uneven lifecycle OPEX profile."
+                "MBR membranes require replacement every 8–12 years, "
+                "a large periodic renewal rather than a steady operating item."
             ),
             likelihood=4,
             consequence=3,

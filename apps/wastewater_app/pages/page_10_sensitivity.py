@@ -9,6 +9,7 @@ Helps planners understand what drives the lifecycle cost decision.
 from __future__ import annotations
 import copy
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 import plotly.graph_objects as go
 import pandas as pd
 from apps.ui.session_state import require_project, get_current_project
@@ -36,10 +37,15 @@ SENSITIVITY_DRIVERS = [
 def render() -> None:
     render_page_header(
         "📈 Sensitivity Analysis",
-        subtitle="How key drivers affect lifecycle cost and option ranking",
+        subtitle=("How key drivers affect lifecycle cost and option ranking" if costs_enabled() else "Not available: cost is not estimated"),
     )
+    if not costs_enabled():
+        st.info("This page tested cost sensitivity, which WaterPoint no longer estimates. "
+                "Use the Weighted Scoring page to test how the ranking responds to the weight set.")
+        return
 
-    project = require_project()
+    require_project()
+    project = get_current_project()
     if not project:
         return
 

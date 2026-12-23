@@ -16,6 +16,7 @@ Usage:
 """
 from __future__ import annotations
 import io
+from core.costing.cost_mode import costs_enabled
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -366,6 +367,44 @@ def _render_dict_table(data: dict, styles, colours, W):
     return t
 
 
+def _render_boq_table(data: dict, styles, colours, W):
+    """Bill of quantities table: wide description column, white header text, shaded section rows."""
+    from reportlab.platypus import Table, Paragraph, TableStyle
+    from reportlab.lib import colors as _c
+    from reportlab.lib.styles import ParagraphStyle
+    hdrs, rows = data.get("headers", []), data.get("rows", [])
+    if not hdrs or not rows:
+        return None
+    body = styles.get("caption") or styles["body"]
+    head = ParagraphStyle("boq_head", parent=body, textColor=_c.white, fontName="Helvetica-Bold")
+    sect = ParagraphStyle("boq_sect", parent=body, fontName="Helvetica-Bold")
+    right = ParagraphStyle("boq_right", parent=body, alignment=2)
+    tbl = [[Paragraph(rl_safe(str(h)), head) for h in hdrs]]
+    section_rows = []
+    for n, r in enumerate(rows, start=1):
+        is_section = len(str(r.get("Ref", ""))) == 1
+        if is_section:
+            section_rows.append(n)
+        tbl.append([
+            Paragraph(rl_safe(str(r.get("Ref", ""))), sect if is_section else body),
+            Paragraph(rl_safe(str(r.get("Description", ""))), sect if is_section else body),
+            Paragraph(rl_safe(str(r.get("Quantity", ""))), right),
+            Paragraph(rl_safe(str(r.get("Unit", ""))), body),
+        ])
+    t = Table(tbl, colWidths=[W * 0.08, W * 0.60, W * 0.14, W * 0.18], repeatRows=1)
+    style = [
+        ("BACKGROUND", (0, 0), (-1, 0), colours["blue"]),
+        ("GRID", (0, 0), (-1, -1), 0.25, colours["lt"]),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+    ]
+    for n in section_rows:
+        style.append(("BACKGROUND", (0, n), (-1, n), colours["lt"]))
+    t.setStyle(TableStyle(style))
+    return t
+
+
 def _render_list_table(data: list, styles, colours, W, first_col_wide=True):
     """Render a list-of-dicts as a PDF Table (comparison style)."""
     from reportlab.platypus import Table, Paragraph
@@ -451,7 +490,7 @@ def _pdf_executive(report: ReportObject) -> bytes:
         f"This executive summary presents the results of a concept-stage treatment "
         f"technology comparison study for <b>{report.plant_name or 'the facility'}</b>. "
         f"A total of <b>{len(report.scenario_names)} treatment scenarios</b> were evaluated "
-        f"across capital cost, operating cost, lifecycle cost, energy consumption, carbon "
+        + (f"across capital cost, operating cost, lifecycle cost, energy consumption, carbon " if costs_enabled() else "across energy consumption, sludge production, carbon ") +
         f"footprint, and risk. All estimates are concept-level (±40%) and are intended for "
         f"comparative purposes only.",
         styles["body"]))
@@ -862,7 +901,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
     story.append(Spacer(1, 4))
     story.append(Paragraph(
         "The purpose of this study is to provide a structured, consistent basis for comparing "
-        "treatment technology options at concept stage. All cost estimates are ±40% and are "
+        "treatment technology options at concept stage. " + ("All cost estimates are ±40% and are " if costs_enabled() else "Results are concept-level and are ") +
         "not suitable for procurement, detailed feasibility, or funding approval without "
         "site-specific investigation by a qualified engineer.",
         styles["body"]))
@@ -890,6 +929,8 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
         "Biosolids production and sludge yield",
         "Technology risk — maturity, implementation, operational complexity, regulatory",
     ]
+    if not costs_enabled():
+        criteria = [c for c in criteria if "cost" not in c.lower()] + ["Footprint and tank volume", "Bill of quantities for pricing by an estimator (unpriced)"]
     for c in criteria:
         story.append(P(f"• {c}", styles["bullet"]))
     story.append(Spacer(1, 8))
@@ -1079,6 +1120,22 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             "Process flow diagrams not available for this report.", styles["body"]))
 
     # ── Re-number remaining sections ────────────────────────────────────────
+    if getattr(report, "boq_tables", None):
+        story.append(H1("6. Bill of Quantities"))
+        story.append(_pdf_hr(colours))
+        story.append(Paragraph(
+            "This study does not estimate cost. The tables below give unpriced, concept-level quantities "
+            "for each option: process tankage, mechanical equipment, electrical and control, civil "
+            "works and annual operating quantities. They are for pricing by an estimator with local "
+            "market and project knowledge, and are not for construction.",
+            styles["body"]))
+        for _name, _tbl in report.boq_tables.items():
+            story.append(Paragraph(_name, styles["h2"] if "h2" in styles else styles["h1"]))
+            _t = _render_boq_table(_tbl, styles, colours, W)
+            if _t:
+                story.append(_t)
+            story.append(Spacer(1, 6))
+
     # ── 6. Capital Cost ─────────────────────────────────────────────────────
     if report.cost_table:
         story.append(H1("6. Capital and Lifecycle Cost Assessment"))
@@ -1481,7 +1538,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
     story.append(P(
         "A detailed feasibility study with site-specific cost estimation (±15–20%) "
         "is recommended before proceeding to detailed design or procurement. "
-        "All CAPEX and OPEX figures in this report are concept-level estimates (±40%) "
+        + ("All CAPEX and OPEX figures in this report are concept-level estimates (±40%) " if costs_enabled() else "This report does not estimate cost; its results are concept-level and ") +
         "suitable for comparative ranking only.",
         styles["body"]))
     story.append(Spacer(1, 8))
@@ -1516,9 +1573,9 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             [P("1. Compliance gate", styles["body"]),
              P("Fail any effluent target → excluded from recommendation", styles["body"]),
              P(rl_safe(f"Excluded: {excl_names}"), styles["body"])],
-            [P("2. Cost ranking", styles["body"]),
-             P("Rank compliant options by lifecycle cost (lower = preferred)", styles["body"]),
-             P(rl_safe(f"Lowest LCC compliant: {pref_name}"), styles["body"])],
+            [P(("2. Cost ranking" if costs_enabled() else "2. Non-cost ranking"), styles["body"]),
+             P(("Rank compliant options by lifecycle cost (lower = preferred)" if costs_enabled() else "Rank compliant options by weighted score on non-cost criteria (higher = preferred)"), styles["body"]),
+             P(rl_safe((f"Lowest LCC compliant: {pref_name}" if costs_enabled() else f"Highest-scoring compliant: {pref_name}")), styles["body"])],
             [P("3. Weighted scoring", styles["body"]),
              P("Apply cost, environmental, risk and maturity weights", styles["body"]),
              P(rl_safe(f"Preferred: {pref_name} ({pref_score})"), styles["body"])],
@@ -1747,7 +1804,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             story.append(P("<b>Intervention Scenarios</b>", styles["h2"]))
             story.append(P(
                 "Engineering interventions that can make non-compliant options viable. "
-                "Costs are indicative (\u00b140%). Ferric chloride dosing achieves TP target.",
+                + ("Costs are indicative (\u00b140%). " if costs_enabled() else "") + "Ferric chloride dosing achieves TP target.",
                 styles["body"]))
             story.append(Spacer(1, 4))
             _int_rows = [[
@@ -1771,7 +1828,9 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
                     P(rl_safe(_lcc), styles["body"]),
                     P(rl_safe(_ach), styles["body"]),
                 ])
-            _int_tbl = _ST(_int_rows, colWidths=[W*.17,W*.28,W*.13,W*.12,W*.17,W*.13], repeatRows=1)
+            if not costs_enabled():
+                _int_rows = [[r[0], r[1], r[5]] for r in _int_rows]
+            _int_tbl = _ST(_int_rows, colWidths=([W*.17,W*.28,W*.13,W*.12,W*.17,W*.13] if costs_enabled() else [W*.25,W*.55,W*.20]), repeatRows=1)
             _int_tbl.setStyle(_STS([
                 ("BACKGROUND",    (0,0),(-1,0), colours["blue"]),
                 ("TEXTCOLOR",     (0,0),(-1,0), _rlc4.white),
@@ -1846,7 +1905,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
                         _pr_cs = _preferred_opt.criterion_scores.get("carbon")
                         if _pr_cs:
                             story.append(P(rl_safe(
-                                f"{_preferred_opt.scenario_name} is both the lowest lifecycle cost "
+                                f"{_preferred_opt.scenario_name} is both the {'lowest lifecycle cost' if costs_enabled() else 'highest-scoring'} "
                                 f"and lowest carbon intensity option among compliant scenarios "
                                 f"({_pr_cs.raw_value:.3f} kgCO\u2082e/kL). "
                                 "The carbon profile does not change the recommendation."
@@ -2077,7 +2136,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             story.append(P(
                 "The following options resolve hydraulic failures identified in Section C1. "
                 "Each represents the minimum engineering change required to achieve hydraulic compliance. "
-                "Costs are concept-level (\u00b140%). Modified scenarios include these costs in their LCC.",
+                + ("Costs are concept-level (\u00b140%). Modified scenarios include these costs in their LCC." if costs_enabled() else "The added quantities appear in the bill of quantities of the modified scenario."),
                 styles["body"]))
             story.append(Spacer(1, 4))
             _rem_rows = [[
@@ -2097,7 +2156,9 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
                     P(rl_safe(f"+${_rem.opex_delta_k_yr:.0f}k"), styles["body"]),
                     P(rl_safe(_rem.hydraulic_status_after),  styles["body"]),
                 ])
-            _rem_tbl = _ST(_rem_rows, colWidths=[W*.13,W*.22,W*.30,W*.10,W*.10,W*.15], repeatRows=1)
+            if not costs_enabled():
+                _rem_rows = [[r[0], r[1], r[2], r[5]] for r in _rem_rows]
+            _rem_tbl = _ST(_rem_rows, colWidths=([W*.13,W*.22,W*.30,W*.10,W*.10,W*.15] if costs_enabled() else [W*.15,W*.27,W*.40,W*.18]), repeatRows=1)
             _rem_tbl.setStyle(_STS([
                 ("BACKGROUND",    (0,0),(-1,0), colours["blue"]),
                 ("TEXTCOLOR",     (0,0),(-1,0), _rlcC.white),
@@ -2196,7 +2257,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
     story.append(_pdf_hr(colours))
     story.append(Paragraph(
         "DISCLAIMER: This report contains concept-level estimates (±40%) for comparative "
-        "purposes only. CAPEX and OPEX figures are indicative AUD 2024 values and must not "
+        "purposes only. " + ("CAPEX and OPEX figures are indicative AUD 2024 values and must not " if costs_enabled() else "It does not estimate cost; the bill of quantities is unpriced. Results must not ") +
         "be used for procurement, funding approval, or investment decisions without "
         "site-specific engineering assessment by a qualified engineer. Energy and carbon "
         "values are based on standard industry parameters unless site calibration has been "
@@ -2381,8 +2442,8 @@ def _docx_executive(report: ReportObject) -> bytes:
     _docx_body(doc,
         f"This executive summary presents the results of a concept-stage treatment technology "
         f"comparison study for {report.plant_name or 'the facility'}. "
-        f"{len(report.scenario_names)} treatment scenarios were evaluated across capital cost, "
-        f"operating cost, lifecycle cost, energy, carbon, and risk. "
+        + (f"{len(report.scenario_names)} treatment scenarios were evaluated across capital cost, operating cost, lifecycle cost, energy, carbon, and risk. " if costs_enabled() else f"{len(report.scenario_names)} treatment scenarios were evaluated across energy, carbon, footprint, sludge, and risk. ") +
+        ""
         f"All estimates are concept-level (±40%) for comparative purposes only.")
 
     # Comparison table
@@ -2469,7 +2530,7 @@ def _docx_comprehensive(report: ReportObject) -> bytes:
         f"engineering calculations based on Metcalf & Eddy (5th Edition), WEF MOP 32/35, "
         f"and published technology-specific references.")
     _docx_body(doc,
-        "All cost estimates are ±40% and are not suitable for procurement, detailed "
+        ("All cost estimates are ±40% and are not suitable for procurement, detailed " if costs_enabled() else "Results are concept-level and are not suitable for procurement, detailed ") +
         "feasibility, or funding approval without site-specific investigation.")
 
     # 2. Scope
@@ -2489,6 +2550,8 @@ def _docx_comprehensive(report: ReportObject) -> bytes:
         "Biosolids production and sludge yield",
         "Technology risk — maturity, implementation, operational complexity, regulatory",
     ]
+    if not costs_enabled():
+        criteria = [c for c in criteria if "cost" not in c.lower()] + ["Footprint and tank volume", "Bill of quantities for pricing by an estimator (unpriced)"]
     for c in criteria:
         _docx_bullet(doc, c)
 
@@ -2542,6 +2605,23 @@ def _docx_comprehensive(report: ReportObject) -> bytes:
         "Process flow diagrams are included in the PDF version of this report. "
         "The Word version contains the design parameter tables above for each scenario.",
         7)
+    if getattr(report, "boq_tables", None):
+        _docx_heading(doc, "5. Bill of Quantities")
+        _docx_hr(doc)
+        _docx_body(doc,
+            "This study does not estimate cost. The tables below give unpriced, concept-level quantities "
+            "for each option: process tankage, mechanical equipment, electrical and control, civil "
+            "works and annual operating quantities. They are for pricing by an estimator with local "
+            "market and project knowledge, and are not for construction.")
+        for _name, _tbl in report.boq_tables.items():
+            _docx_heading(doc, _name, 2)
+            _render_dict_table_docx(doc, {"headers": _tbl["headers"], "rows": _tbl["rows"]}, [1.4, 10.0, 2.4, 2.6])
+        _nq = next(iter(report.boq_tables.values())).get("not_quantified", [])
+        if _nq:
+            _docx_heading(doc, "Not quantified: to be added by the estimator", 2)
+            for _x in _nq:
+                _docx_bullet(doc, _x)
+
 
     # 5. Cost
     if report.cost_table:
@@ -2744,47 +2824,48 @@ def _docx_comprehensive(report: ReportObject) -> bytes:
         # Financial Risk Perspective
         alt_paths_fr = getattr(dec, "alternative_pathways", [])
         rec_capex = recommended_capex_for_report  if 'recommended_capex_for_report' in dir() else None
-        _docx_heading(doc, "Financial Risk Perspective", 2)
-        _docx_body(doc,
-            "Capital and operating cost structures carry different financial risk profiles "
-            "over the asset lifecycle. Both pathway characteristics are summarised below.")
-        # Build rows from decision data
-        cf_fr = getattr(dec, "client_framing", None)
-        if cf_fr and alt_paths_fr:
-            a_fr = alt_paths_fr[0]
-            opt_a_capex = next((b for b in cf_fr.option_a_bullets if "CAPEX" in b), "—")
-            opt_b_capex = next((b for b in cf_fr.option_b_bullets if "CAPEX" in b), "—")
-            rows_fr = [
-                ["Risk dimension",
-                 f"Option A: {dec.recommended_label}",
-                 f"Option B: {a_fr.tech_label} + thermal"],
-                ["CAPEX exposure",
-                 opt_a_capex.replace("CAPEX: ", ""),
-                 opt_b_capex.replace("CAPEX: ", "")],
-                ["OPEX exposure",
-                 "Moderate — electricity (blowers) + vendor DBOM fee",
-                 "Higher — heating energy + methanol (ongoing chemical cost)"],
-                ["Energy dependency",
-                 "Moderate — MABR gas-side pressure control",
-                 "High — continuous heating (critical: 15°C compliance threshold)"],
-                ["Chemical dependency",
-                 "None — biological process only",
-                 "High — methanol supply security, storage, dosing"],
-                ["LCC sensitivity",
-                 "Sensitive to electricity price, MABR vendor fee",
-                 "Sensitive to gas/heating energy price, methanol price"],
-                ["Long-term financial risk",
-                 "Technology obsolescence if MABR market contracts; "
-                 "higher ongoing vendor dependency",
-                 "Commodity price exposure (methanol, energy); "
-                 "heating system capital replacement at 15–20yr"],
-            ]
-            _docx_table(doc, rows_fr, [4.0, 6.0, 6.0])
+        if costs_enabled():
+            _docx_heading(doc, "Financial Risk Perspective", 2)
             _docx_body(doc,
-                "Both options carry lifecycle cost uncertainty of ±25%. "
-                "BNR+thermal OPEX is more exposed to energy and chemical price inflation. "
-                "MABR LCC is more exposed to vendor contract pricing and technology evolution.",
-                8)
+                "Capital and operating cost structures carry different financial risk profiles "
+                "over the asset lifecycle. Both pathway characteristics are summarised below.")
+            # Build rows from decision data
+            cf_fr = getattr(dec, "client_framing", None)
+            if cf_fr and alt_paths_fr:
+                a_fr = alt_paths_fr[0]
+                opt_a_capex = next((b for b in cf_fr.option_a_bullets if "CAPEX" in b), "—")
+                opt_b_capex = next((b for b in cf_fr.option_b_bullets if "CAPEX" in b), "—")
+                rows_fr = [
+                    ["Risk dimension",
+                     f"Option A: {dec.recommended_label}",
+                     f"Option B: {a_fr.tech_label} + thermal"],
+                    ["CAPEX exposure",
+                     opt_a_capex.replace("CAPEX: ", ""),
+                     opt_b_capex.replace("CAPEX: ", "")],
+                    ["OPEX exposure",
+                     "Moderate — electricity (blowers) + vendor DBOM fee",
+                     "Higher — heating energy + methanol (ongoing chemical cost)"],
+                    ["Energy dependency",
+                     "Moderate — MABR gas-side pressure control",
+                     "High — continuous heating (critical: 15°C compliance threshold)"],
+                    ["Chemical dependency",
+                     "None — biological process only",
+                     "High — methanol supply security, storage, dosing"],
+                    ["LCC sensitivity",
+                     "Sensitive to electricity price, MABR vendor fee",
+                     "Sensitive to gas/heating energy price, methanol price"],
+                    ["Long-term financial risk",
+                     "Technology obsolescence if MABR market contracts; "
+                     "higher ongoing vendor dependency",
+                     "Commodity price exposure (methanol, energy); "
+                     "heating system capital replacement at 15–20yr"],
+                ]
+                _docx_table(doc, rows_fr, [4.0, 6.0, 6.0])
+                _docx_body(doc,
+                    "Both options carry lifecycle cost uncertainty of ±25%. "
+                    "BNR+thermal OPEX is more exposed to energy and chemical price inflation. "
+                    "MABR LCC is more exposed to vendor contract pricing and technology evolution.",
+                    8)
 
         # Confidence
         conf = getattr(dec, "confidence", None)
@@ -2865,7 +2946,7 @@ def _docx_comprehensive(report: ReportObject) -> bytes:
     _docx_hr(doc)
     _docx_body(doc,
         "DISCLAIMER: This report contains concept-level estimates (±40%) for comparative "
-        "purposes only. CAPEX and OPEX figures are indicative AUD 2024 values and must not "
+        "purposes only. " + ("CAPEX and OPEX figures are indicative AUD 2024 values and must not " if costs_enabled() else "It does not estimate cost; the bill of quantities is unpriced. Results must not ") +
         "be used for procurement, funding approval, or investment decisions without "
         "site-specific engineering assessment by a qualified engineer.", 7)
 

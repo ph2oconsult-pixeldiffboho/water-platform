@@ -57,11 +57,14 @@ class WastewaterCalculationResult:
             # Add technology_category for UI badge display
             perf["technology_category"] = result.technology_category
             # Embed notes as a nested dict for the results page
+            from core.costing.cost_mode import costs_enabled, neutral_notes
             perf["_notes"] = {
-                "assumptions": result.notes.assumptions,
-                "limitations": result.notes.limitations,
-                "warnings":    result.notes.warnings,
+                "assumptions": neutral_notes(result.notes.assumptions),
+                "limitations": neutral_notes(result.notes.limitations),
+                "warnings":    neutral_notes(result.notes.warnings),
             }
+            if not costs_enabled():
+                perf.pop("carbon_cost_yr", None)
             tech_perf[code] = perf
 
         return {

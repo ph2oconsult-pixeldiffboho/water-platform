@@ -19,6 +19,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from core.assumptions.assumptions_manager import AssumptionsManager
+# Legacy: these tests exercise the retained cost-based hierarchy (compliance → LCC → risk).
+# The product default is costs off; see tests/test_costs_off.py for that path.
+from core.costing.cost_mode import set_costs_enabled
+set_costs_enabled(True)
 from core.project.project_model import DomainType, ScenarioModel, TreatmentPathway
 from domains.wastewater.domain_interface import WastewaterDomainInterface
 from domains.wastewater.input_model import WastewaterInputs

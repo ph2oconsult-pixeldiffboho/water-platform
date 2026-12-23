@@ -7,6 +7,7 @@ Reads WaterPointInput, produces WaterPointResult.
 Pure functions — no Streamlit, no I/O, no side effects.
 """
 from __future__ import annotations
+from core.costing.cost_mode import costs_enabled
 
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
@@ -1241,7 +1242,7 @@ def generate_decision_layer(
 
     # ── Capex range (soft planning estimate) ─────────────────────────────
     capex_str = ""
-    if wp.outputs.capex_estimate:
+    if wp.outputs.capex_estimate and costs_enabled():
         base = wp.outputs.capex_estimate
         if state == "Stable":
             capex_str = f"Incremental capital requirement estimated $0.3–1.0M for process optimisation and minor upgrades."
