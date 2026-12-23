@@ -544,7 +544,7 @@ def _render_assumptions_panel(scenario) -> None:
         col_a, col_b, col_c = st.columns(3)
         with col_a:
           if not costs_enabled():
-            st.markdown("**Cost**")
+            st.markdown("**Cost (not estimated)**")
             st.text("Not estimated. See the bill")
             st.text("of quantities tab.")
           else:

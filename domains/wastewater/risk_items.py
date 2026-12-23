@@ -274,7 +274,7 @@ def get_wastewater_risk_items(
             ),
             likelihood=4,
             consequence=3,
-            mitigation="Sinking fund for membrane replacement; negotiate long-term supply.",
+            mitigation="Plan the membrane renewal cycle; negotiate long-term supply.",
         ))
 
     # ── Regulatory risks ──────────────────────────────────────────────────

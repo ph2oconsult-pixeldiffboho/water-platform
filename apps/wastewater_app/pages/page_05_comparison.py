@@ -5,7 +5,9 @@ apps/wastewater_app/pages/page_05_comparison.py
 """
 
 from __future__ import annotations
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 from core.costing.cost_mode import costs_enabled
 import plotly.graph_objects as go
 import plotly.express as px

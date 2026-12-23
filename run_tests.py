@@ -54,6 +54,8 @@ def main():
          "Integrated MBR option, Designer municipal basis (10 tests)", False),
         (ROOT / "tests/test_costs_off.py",
          "Costs switched off: non-cost ranking, BoQ in report and pages, no currency (9 tests)", False),
+        (ROOT / "tests/test_cost_wording.py",
+         "Cost wording removed from displayed advisory text (8 tests)", False),
         (ROOT / "tests/test_boq.py",
          "Bill of quantities output: unpriced process, mechanical, electrical, civil and operating quantities (15 tests)", False),
         (ROOT / "tests/domains/wastewater/test_scope1_methodology.py",

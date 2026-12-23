@@ -828,7 +828,7 @@ _LEVEL_ORDER = {RL_LOW: 0, RL_MEDIUM: 1, RL_HIGH: 2}
 
 _DECISION_NOTE = (
     "These risks are manageable with appropriate design, operation, and commercial strategy. "
-    "The decision reflects a balance between performance, complexity, and lifecycle cost."
+    "The decision reflects a balance between performance and complexity."
 )
 
 

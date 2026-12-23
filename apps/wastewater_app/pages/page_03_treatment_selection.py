@@ -5,7 +5,9 @@ apps/wastewater_app/pages/page_03_treatment_selection.py
 """
 
 from __future__ import annotations
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 from apps.ui.session_state import (
     require_project, get_current_project, update_current_project,
     get_active_scenario, mark_scenario_stale,
@@ -133,8 +135,9 @@ TECHNOLOGIES = {
 
 def _render_tech_config(code: str, existing_params: dict, tech_params: dict, existing_sequence: list) -> None:
     """Render inline configuration panel for a technology immediately below its selection card."""
-    import streamlit as st
-
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
     # Map of code → config label
     labels = {
         "bnr": "⚙️ BNR Configuration",
