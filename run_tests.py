@@ -62,6 +62,8 @@ def main():
          "Suite launcher: every WaterPoint page routed, sidebar not forced closed (6 tests)", False),
         (ROOT / "tests/test_aquapoint_costs_off.py",
          "AquaPoint costs off: non-cost scoring, quantities, no currency on pages (9 tests)", False),
+        (ROOT / "tests/test_aquapoint_boq.py",
+         "AquaPoint bill of quantities: unit sizing, electrical, civil, exports (14 tests)", False),
         (ROOT / "tests/test_biopoint_costs_off.py",
          "BioPoint costs off: non-cost ranking, quantities, no currency on pages or in reports (10 tests)", False),
         (ROOT / "tests/test_cost_wording.py",

@@ -986,4 +986,12 @@ def run_full_analysis(inputs: dict) -> dict:
     from .quantities import build_quantities
     results["quantities"] = build_quantities(inputs, results)
 
+    # 13. Bill of quantities: units sized from stated design rates (engine/boq.py)
+    try:
+        from .boq import build_dw_boq
+        results["boq"] = build_dw_boq(inputs, results, title=inputs.get("project_name") or "AquaPoint treatment train")
+    except Exception as e:                       # the BoQ must never stop the analysis
+        results["boq"] = None
+        results["boq_error"] = str(e)
+
     return results

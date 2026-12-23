@@ -25,8 +25,9 @@ def render():
         st.info(
             "**Cost estimation is switched off.** AquaPoint no longer reports capital cost, operating cost in "
             "dollars or lifecycle cost, and the MCA score and archetype scoring use non-cost criteria. The Results "
-            "page gives **capital scope** (unit processes and chemical systems) and **annual operating quantities** "
-            "(electricity and chemicals) for an estimator with local market and project knowledge to price. "
+            "page gives an unpriced **bill of quantities**: each unit process sized from stated design rates, with "
+            "structures, mechanical equipment, electrical and control, civil quantities and annual operating "
+            "quantities, for an estimator with local market and project knowledge to price. "
             "Passages in this manual that describe CAPEX, OPEX, NPV or price inputs describe the retained "
             "costing code and do not apply to current outputs."
         )
