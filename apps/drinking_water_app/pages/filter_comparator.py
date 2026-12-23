@@ -475,7 +475,85 @@ def render():
                     md["precip"] = _soft_precip(routes[dk]["mg_removal"])
                     md["chem"] = "lime softening"
 
-    # ── Build & export ────────────────────────────────────────────────────────
+    # ── Forward run length (solids model) ───────────────────
+    st.markdown("<br>", unsafe_allow_html=True)
+    section_header("Forward run length (solids model)", "⏱️")
+    info_box(
+        "The assessment above takes the run length you enter and works back to a "
+        "solids holding capacity. This option runs the other way: from the media, "
+        "the filtration rate and the solids applied, it simulates capture through "
+        "the bed and reports when the run ends and why (terminal headloss or "
+        "breakthrough). The capture and deposit settings are illustrative "
+        "defaults. Uncalibrated, the headloss rise is indicative only: fit the "
+        "surface resistance to headloss-versus-time data before using these run "
+        "lengths for design. Shown on screen only; it is not in the PDF report.")
+    if st.checkbox("Show forward run length", value=False, key="fc_fwd_on"):
+        from ..filter_comparator.engine.solids_forward import (
+            assess_solids_forward, mints_tien_forward, DEFAULTS as _FWD)
+        from ..filter_comparator.engine.calculations import effective_k_multiplier
+        with st.expander("Model settings (defaults are placeholders)"):
+            fc1, fc2, fc3 = st.columns(3)
+            with fc1:
+                f_rho = st.number_input("Deposit dry density (kg/m³)", min_value=1.0, max_value=500.0,
+                                        value=float(_FWD["rho_d_kg_m3"]), step=5.0, key="fc_fwd_rho")
+                f_m = st.number_input("Headloss exponent m", min_value=1.0, max_value=6.0,
+                                      value=float(_FWD["m_exponent"]), step=0.25, key="fc_fwd_m")
+            with fc2:
+                f_ce = st.number_input("Filtered solids limit (mg/L)", min_value=0.01, max_value=5.0,
+                                       value=float(_FWD["effluent_limit_mgL"]), step=0.05, key="fc_fwd_ce")
+                f_cap = st.number_input("Simulation cap (h)", min_value=24.0, max_value=1000.0,
+                                        value=float(_FWD["run_cap_h"]), step=24.0, key="fc_fwd_cap")
+            with fc3:
+                f_share = st.number_input("Share of solids held at the surface", min_value=0.0, max_value=1.0,
+                                          value=float(_FWD["surface_share"]), step=0.05, key="fc_fwd_share")
+                f_alpha = st.number_input("Surface deposit resistance (×10⁹ m/kg)", min_value=0.0, max_value=1000.0,
+                                          value=0.0, step=1.0, key="fc_fwd_alpha",
+                                          help="Calibration term. Zero switches the surface deposit off. "
+                                               "Fit to measured headloss against time.")
+        fwd_params = {"rho_d_kg_m3": f_rho, "m_exponent": f_m, "effluent_limit_mgL": f_ce,
+                      "run_cap_h": f_cap, "surface_share": f_share,
+                      "alpha_surface_m_per_kg": f_alpha * 1e9}
+        rows = []
+        try:
+            for mk, mlabel in (("coag", "Coagulation"), ("soft", "Lime softening")):
+                for dk in ("D1", "D2"):
+                    md = modes[mk][dk]
+                    filt = store["filters"][dk]
+                    res = assess_solids_forward(filt, flow, md["tss"], params=fwd_params)
+                    kmult = effective_k_multiplier(md.get("precip"))["multiplier"]
+                    for mode_key in ("N", "N-1"):
+                        r = res["modes"].get(mode_key, {})
+                        if r.get("infeasible", True):
+                            rows.append({"Operating point": mlabel, "Design": names[dk], "Filters": mode_key,
+                                         "Forward run (h)": "no head", "Ends on": "", "Held (kg/m²)": "",
+                                         "Bed ceiling (kg/m²)": "", "Headloss rise (m)": "",
+                                         "Head available (m)": "", "Entered run (h)": "%.0f" % md["run"],
+                                         "Existing curve, forward (h)": ""})
+                            continue
+                        mt = mints_tien_forward(filt, flow, md["tss"], removal_pct=md["removal"],
+                                                k_multiplier=kmult, n_in_service=r["filters_in_service"])
+                        ends = r["limit"] if r["limit"] != "time cap" else "not within %.0f h" % f_cap
+                        rows.append({
+                            "Operating point": mlabel, "Design": names[dk], "Filters": mode_key,
+                            "Forward run (h)": "%.0f" % r["run_h"], "Ends on": ends,
+                            "Held (kg/m²)": "%.2f" % r["held_kg_m2"],
+                            "Bed ceiling (kg/m²)": "%.2f" % r["ceiling_kg_m2"],
+                            "Headloss rise (m)": "%.2f" % r["rise_m"],
+                            "Head available (m)": "%.2f" % r["E_m"],
+                            "Entered run (h)": "%.0f" % md["run"],
+                            "Existing curve, forward (h)": "%.0f" % mt["run_h"],
+                        })
+            st.dataframe(rows, use_container_width=True, hide_index=True)
+            st.caption(
+                "Forward run: the solids model. Entered run: the run length used by the assessment "
+                "above. Existing curve, forward: the assessment's own headloss curve (0.92·σ^⅔, with "
+                "the precipitate multiplier and the 6 kg/m² cap) run to the available head. Large "
+                "differences between the three mean the run length is not yet established: the "
+                "plant's own backwash record is the better guide.")
+        except Exception as exc:
+            warning_box("Could not run the forward model: %s" % exc)
+
+    # ── Build & export ────────────────────────────────────────
     st.markdown("<br>", unsafe_allow_html=True)
     section_header("Generate assessment report", "📄")
 
