@@ -542,7 +542,7 @@ def _build_sensitivity_drivers(
                 "or methanol) will be required in the post-anoxic zone to achieve TN < 5 mg/L. "
                 "This adds chemical OPEX and supply chain dependency not currently accounted for."
             ),
-            threshold    = "COD/TN < 4 in primary effluent: external carbon dosing required (~$40–80k/year OPEX).",
+            threshold    = "COD/TN < 4 in primary effluent: external carbon dosing required.",
         ))
 
     return drivers[:3]

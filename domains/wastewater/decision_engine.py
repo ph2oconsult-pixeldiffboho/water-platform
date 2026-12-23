@@ -641,8 +641,8 @@ def _ops_complexity(tech_code: str, flow_mld: float) -> OperationalComplexity:
             process_sensitivity="Moderate–High — membrane fouling sensitive to: "
                                 "high TSS loads, grease/oil slugs, chemical dosing errors, "
                                 "and insufficient pre-screening.",
-            maintenance_note="High: membrane replacement programme ($300–500k/10yr at 10 MLD), "
-                             "CIP chemical costs, fine screen maintenance, "
+            maintenance_note="High: membrane replacement programme (whole installed area every 7–10 years), "
+                             "CIP chemicals, fine screen maintenance, "
                              "permeate pump servicing.",
             training_note="Membrane manufacturer training required. "
                           "CIP safety training (acid/caustic) mandatory. "
@@ -809,7 +809,7 @@ def _failure_modes(tech_code: str) -> FailureModeProfile:
             ],
             critical_note="Fine screen failure leading to membrane damage is the most "
                           "severe failure mode — potential for complete membrane "
-                          "replacement ($1–3M) if coarse solids reach membrane zone.",
+                          "replacement if coarse solids reach membrane zone.",
         )
 
     elif tech_code == "ifas_mbbr":
@@ -1257,6 +1257,174 @@ def _build_client_framing(
     )
 
 
+_COST_WORDS = ("$", "lcc", "capex", "opex", "lifecycle cost", "cost", "expensive", "cheaper", "budget")
+
+
+def _without_cost_lines(lines: List[str]) -> List[str]:
+    """Drop narrative lines that talk about money. Used only when costs are switched off."""
+    return [l for l in lines if not any(w in l.lower() for w in _COST_WORDS)]
+
+
+_NON_COST_KEY_RISKS = {
+    "mabr_bnr": [
+        "Novel technology: limited AUS regulatory precedent — early EPA engagement mandatory",
+        "Single-vendor dependency for membrane system",
+        "Biofilm loss after toxic shock: 3–6 month recovery → compliance breach",
+        "Limited AUS delivery partners — DBOM/Alliance procurement required",
+    ],
+    "granular_sludge": [
+        "Commissioning complexity: granule bed establishment 6–18 months",
+        "Operator capability: specialist training required, limited AUS experience pool",
+        "Proprietary decanting mechanism: single-source spare parts",
+    ],
+    "bnr_mbr": [
+        "Membrane life: the whole installed area is replaced every 7–10 years",
+        "Fine screen failure → membrane damage risk",
+        "High operational complexity — dedicated MBR operator capability required",
+    ],
+}
+_NON_COST_KEY_RISKS["mbr"] = _NON_COST_KEY_RISKS["bnr_mbr"]
+
+
+def _evaluate_non_cost(scenarios, valid, viable, non_viable, all_non_viable, profiles, inputs) -> "ScenarioDecision":
+    """
+    Decision package with costs switched off.
+
+    SELECTION HIERARCHY:
+      1. COMPLIANCE — mandatory. Non-compliant options are excluded first.
+      2. WEIGHTED SCORE on non-cost criteria (balanced profile): energy, footprint, carbon,
+         sludge, operational, implementation and regulatory risk, technology maturity.
+    No currency appears. Quantities for pricing are in the bill of quantities (core/boq).
+    """
+    from core.decision.scoring_engine import ScoringEngine, WeightProfile
+
+    def _tc(s):
+        return (s.treatment_pathway.technology_sequence[0]
+                if s.treatment_pathway and s.treatment_pathway.technology_sequence else "")
+
+    true_map = {s.scenario_name: ("Non-compliant" if s.scenario_name in non_viable else "Compliant") for s in scenarios}
+    se = ScoringEngine()
+    weighted_decision = se.score(scenarios, weight_profile=WeightProfile.BALANCED, compliance_map=true_map)
+    ranking = weighted_decision
+    if all_non_viable:      # nothing complies: rank everything for reference only
+        ranking = se.score(scenarios, weight_profile=WeightProfile.BALANCED,
+                           compliance_map={s.scenario_name: "Compliant" for s in scenarios})
+    score_of = {o.scenario_name: o for o in ranking.scored_options}
+    ranked = sorted(viable, key=lambda s: -(score_of[s.scenario_name].total_score if s.scenario_name in score_of else 0.0))
+    recommended = ranked[0]
+    rec_tc = _tc(recommended)
+    rec_label = _TECH_LABELS.get(rec_tc, rec_tc)
+    rec_opt = score_of.get(recommended.scenario_name)
+    is_sole_compliant = len(viable) == 1 and not all_non_viable
+    runner = ranked[1] if len(ranked) > 1 else None
+    run_opt = score_of.get(runner.scenario_name) if runner else None
+    close = bool(rec_opt and run_opt and (rec_opt.total_score - run_opt.total_score) < 5.0)
+
+    if all_non_viable:
+        selection_basis = ("No compliant option — all technologies fail compliance as modelled. "
+                           "Engineering intervention or target relaxation required. "
+                           "Highest-scoring option shown for reference only.")
+    elif is_sole_compliant and non_viable:
+        selection_basis = "Sole compliant option — compliance constraint forces selection"
+    elif close:
+        selection_basis = "Highest weighted score on non-cost criteria — close decision"
+    else:
+        selection_basis = "Highest weighted score on non-cost criteria"
+
+    def _fmt(cs):
+        return f"{cs.label} {cs.raw_value:,.1f} {cs.raw_unit}".replace(" score", "")
+
+    why: List[str] = []
+    if is_sole_compliant and non_viable:
+        why.append(f"{rec_label} is the only option that meets the effluent targets as modelled.")
+    if rec_opt and run_opt:
+        why.append(f"Weighted score {rec_opt.total_score:.0f} against {run_opt.total_score:.0f} for "
+                   f"{runner.scenario_name} on non-cost criteria (balanced weights).")
+        leads = sorted(((cs.weighted_score - run_opt.criterion_scores[c].weighted_score, cs, run_opt.criterion_scores[c])
+                        for c, cs in rec_opt.criterion_scores.items()
+                        if c in run_opt.criterion_scores and not cs.tied), key=lambda x: -x[0])
+        for delta, cs, other in leads[:3]:
+            if delta > 0:
+                why.append(f"Better on {cs.label.lower()}: {cs.raw_value:,.1f} against {other.raw_value:,.1f} {cs.raw_unit}.")
+    elif rec_opt:
+        why.append(f"Weighted score {rec_opt.total_score:.0f} on non-cost criteria (balanced weights).")
+    if not why:
+        why.append(f"{rec_label} is the highest-ranked option on non-cost criteria.")
+
+    trade_offs: List[str] = []
+    if rec_opt and run_opt:
+        for c, cs in rec_opt.criterion_scores.items():
+            other = run_opt.criterion_scores.get(c)
+            if other and not cs.tied and other.weighted_score > cs.weighted_score:
+                trade_offs.append(f"{runner.scenario_name} is better on {cs.label.lower()}: "
+                                  f"{other.raw_value:,.1f} against {cs.raw_value:,.1f} {cs.raw_unit}.")
+    trade_offs.append("Capital and operating cost are not assessed here. Price the bill of quantities for each "
+                      "shortlisted option before selecting.")
+
+    reg = profiles.get(recommended.scenario_name)
+    reg_conf = reg.regulatory.overall if reg else None
+    if reg_conf and reg_conf == Rating.LOW:
+        regulatory_note = (f"Regulatory confidence is low for {rec_label}. Early regulator engagement is "
+                           "mandatory before procurement. Allow 6–12 months additional approval time.")
+    elif reg_conf and reg_conf == Rating.MODERATE:
+        regulatory_note = (f"Regulatory confidence is moderate for {rec_label}. Pre-application meeting with "
+                           "EPA recommended before procurement.")
+    else:
+        regulatory_note = (f"Regulatory confidence is {reg_conf.value.lower() if reg_conf else 'standard'} "
+                           f"for {rec_label}. Standard approval pathway applies.")
+
+    key_risks = list(_NON_COST_KEY_RISKS.get(rec_tc, []))
+    if rec_tc == "bnr":
+        T = getattr(inputs, "influent_temperature_celsius", 20) if inputs else 20
+        if T and T < 15:
+            key_risks.append(f"Nitrification marginal at {T:.0f}°C — SRT design must be verified by detailed design")
+        key_risks.append("Standard activated sludge operational risks — well-managed with conventional protocols")
+    if not key_risks:
+        key_risks = [f"See risk register for {rec_label}"]
+
+    confidence = _build_recommendation_confidence(rec_tc, is_sole_compliant, len(valid), inputs)
+    if confidence:
+        confidence = RecommendationConfidence(
+            level=("Moderate" if (close and confidence.level == "High") else confidence.level),
+            drivers=_without_cost_lines(confidence.drivers),
+            caveats=_without_cost_lines(confidence.caveats)
+                    + ["Cost is not part of this ranking. A priced estimate could change the preferred option."],
+        )
+
+    alt_tc = _tc(runner) if runner else None
+    alt_label = _TECH_LABELS.get(alt_tc, alt_tc) if alt_tc else None
+    alt_note = ""
+    if runner and run_opt and rec_opt:
+        alt_note = (f"{alt_label} scores {run_opt.total_score:.0f} against {rec_opt.total_score:.0f}. "
+                    + ("The gap is small: carry both options into estimating." if close
+                       else "Carry it into estimating if its quantities look favourable."))
+
+    if all_non_viable:
+        conclusion = (f"No option meets the effluent targets as modelled. {rec_label} is shown for reference only. "
+                      "Resolve the compliance failures before selecting a technology.")
+        display = f"Reference option (non-compliant as modelled): {rec_label}"
+    else:
+        conclusion = (
+            f"{rec_label} is preferred on non-cost criteria"
+            + (" and is the only compliant option" if (is_sole_compliant and non_viable) else "")
+            + f". Recommended procurement model: {reg.delivery.recommended_model if reg else 'D&C'}. "
+            + f"Regulatory confidence is {reg_conf.value.lower() if reg_conf else 'standard'}. "
+            + "\n\nWaterPoint does not estimate cost. The bill of quantities gives process, mechanical, electrical, "
+              "civil and annual operating quantities for an estimator with local market and project knowledge to price."
+        )
+        display = rec_label
+
+    return ScenarioDecision(
+        selection_basis=selection_basis, recommended_tech=rec_tc, recommended_label=rec_label,
+        display_recommended_label=display, non_viable=non_viable, why_recommended=why,
+        key_risks=key_risks, regulatory_note=regulatory_note,
+        alternative_tech=alt_tc, alternative_label=alt_label, alternative_note=alt_note,
+        alternative_pathways=[], client_framing=None, confidence=confidence,
+        conclusion=conclusion, trade_offs=trade_offs, profiles=profiles,
+        strategic_insight="", recommended_approach=[], weighted_decision=weighted_decision,
+    )
+
+
 def evaluate_scenario(
     scenarios: list,
     inputs: Any = None,
@@ -1322,6 +1490,11 @@ def evaluate_scenario(
     all_non_viable = not viable
     if all_non_viable:
         viable = valid  # all have issues — rank anyway, but flag clearly
+
+    # Costs switched off: select on non-cost criteria, with no currency in the narrative.
+    from core.costing.cost_mode import costs_enabled
+    if not costs_enabled():
+        return _evaluate_non_cost(scenarios, valid, viable, non_viable, all_non_viable, profiles, inputs)
 
     # ── Step 3: Select recommended by LCC (HIERARCHY STEP 2) ─────────────────
     ranked = sorted(viable, key=lambda s: s.cost_result.lifecycle_cost_annual)

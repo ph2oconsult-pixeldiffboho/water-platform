@@ -181,6 +181,7 @@ WEIGHT_PROFILES: Dict[WeightProfile, Dict[str, float]] = {
 CRITERION_LABELS: Dict[str, str] = {
     "lcc":                 "Lifecycle Cost",
     "capex":               "CAPEX",
+    "energy":              "Energy Intensity",
     "footprint":           "Footprint",
     "carbon":              "Carbon Intensity",
     "sludge":              "Sludge Production",
@@ -213,6 +214,7 @@ CWI_SCORE_CAP = 75.0   # CWI options cannot score above this
 CRITERION_LOWER_IS_BETTER: Dict[str, bool] = {
     "lcc":                 True,
     "capex":               True,
+    "energy":              True,
     "footprint":           True,
     "carbon":              True,
     "sludge":              True,
@@ -327,6 +329,10 @@ def _extract_raw(
     if criterion == "capex":
         v = cr.capex_total / 1e6 if cr else 0
         return v, "$M"
+
+    if criterion == "energy":
+        kwh = eng.get("total_energy_kwh_day") or 0
+        return (kwh / flow_mld if flow_mld else 0), "kWh/ML"
 
     if criterion == "footprint":
         fp = sum(v.get("footprint_m2", 0) or 0 for v in tp.values()) if tp else 0
@@ -552,6 +558,11 @@ class ScoringEngine:
             if weight_profile == WeightProfile.CUSTOM and custom_weights
             else WEIGHT_PROFILES.get(weight_profile, WEIGHT_PROFILES[WeightProfile.BALANCED])
         )
+
+        # Costs switched off (core/costing/cost_mode.py): rank on non-cost criteria only.
+        from core.costing.cost_mode import costs_enabled, non_cost_weights
+        if not costs_enabled():
+            weights = non_cost_weights(weights)
 
         compliance  = compliance_map  or {}
         bf_map      = brownfield_map  or {}

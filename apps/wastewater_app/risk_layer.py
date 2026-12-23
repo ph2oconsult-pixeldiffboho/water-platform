@@ -537,7 +537,7 @@ def _profile_bardenpho(sf: StageFeasibility, ctx: Dict) -> Tuple[str, List[RiskC
             RiskCategory("Financial", RL_LOW,
                 "Low CAPEX — baffle installation and diffuser reconfiguration within "
                 "existing tank volume. If external carbon is required, ongoing methanol "
-                "OPEX becomes a material cost (approximately $40–80k/year depending on dose).",
+                "supply becomes a material operating item.",
                 "Include carbon dose sensitivity in TOTEX analysis. "
                 "Budget for carbon dosing infrastructure if COD/TN < 4 is confirmed."),
         ]

@@ -6,6 +6,7 @@ apps/wastewater_app/pages/page_02_inputs.py
 
 from __future__ import annotations
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 from apps.ui.session_state import (
     require_project, get_current_project, update_current_project,
     get_active_scenario, set_active_scenario, mark_scenario_stale,
@@ -125,25 +126,31 @@ def render() -> None:
                                      value=float(ex.get("do_setpoint_mg_l", 2.0)), step=0.5)
         site     = st.text_input("Site Location", value=ex.get("site_location", ""))
         odour    = st.checkbox("Odour-sensitive location", value=bool(ex.get("odour_sensitive", False)))
-        sludge_tx = st.checkbox("Include sludge treatment costs", value=bool(ex.get("include_sludge_treatment", True)))
+        sludge_tx = st.checkbox(("Include sludge treatment costs" if costs_enabled() else "Include sludge treatment"), value=bool(ex.get("include_sludge_treatment", True)))
 
         st.divider()
 
         # ── SECTION 4: Economic assumptions ───────────────────────────────
-        st.markdown("### 4 — Economic Assumptions")
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            electricity = st.number_input("Electricity Price ($/kWh)",
-                min_value=0.05, max_value=0.50,
-                value=float(ex.get("electricity_price_per_kwh", 0.14)), step=0.01, format="%.3f")
-        with c2:
-            sludge_cost = st.number_input("Sludge Disposal ($/t DS)",
-                min_value=0.0, max_value=2000.0,
-                value=float(ex.get("sludge_disposal_cost_per_tonne_ds", 280.0)), step=10.0)
-        with c3:
-            carbon_price = st.number_input("Carbon Price ($/t CO₂e)",
-                min_value=0.0, max_value=200.0,
-                value=float(ex.get("carbon_price_per_tonne", 35.0)), step=5.0)
+        if costs_enabled():
+            st.markdown("### 4 — Economic Assumptions")
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                electricity = st.number_input("Electricity Price ($/kWh)",
+                    min_value=0.05, max_value=0.50,
+                    value=float(ex.get("electricity_price_per_kwh", 0.14)), step=0.01, format="%.3f")
+            with c2:
+                sludge_cost = st.number_input("Sludge Disposal ($/t DS)",
+                    min_value=0.0, max_value=2000.0,
+                    value=float(ex.get("sludge_disposal_cost_per_tonne_ds", 280.0)), step=10.0)
+            with c3:
+                carbon_price = st.number_input("Carbon Price ($/t CO₂e)",
+                    min_value=0.0, max_value=200.0,
+                    value=float(ex.get("carbon_price_per_tonne", 35.0)), step=5.0)
+        else:
+            # Costs are switched off: keep stored values so saved projects stay valid, but do not ask for prices.
+            electricity  = float(ex.get("electricity_price_per_kwh", 0.14))
+            sludge_cost  = float(ex.get("sludge_disposal_cost_per_tonne_ds", 280.0))
+            carbon_price = float(ex.get("carbon_price_per_tonne", 35.0))
 
         submitted = st.form_submit_button("Save Inputs ✓", type="primary", use_container_width=True)
 

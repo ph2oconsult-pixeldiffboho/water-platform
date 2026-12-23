@@ -322,10 +322,10 @@ def _reuse_mbr(is_reuse_quality: bool) -> FitCriterion:
 
 def _opex_mbr(flow: float) -> FitCriterion:
     if flow > 30:
-        return FitCriterion("OPEX profile", FitLevel.CONDITIONAL,
-            f"{flow:.0f} MLD — membrane replacement cost is material at large scale")
-    return FitCriterion("OPEX profile", FitLevel.CONDITIONAL,
-        "Membrane replacement adds ~$300-500k/yr at 10 MLD — plan sinking fund")
+        return FitCriterion("Membrane renewal", FitLevel.CONDITIONAL,
+            f"{flow:.0f} MLD — membrane replacement is a material renewal item at large scale")
+    return FitCriterion("Membrane renewal", FitLevel.CONDITIONAL,
+        "Whole installed membrane area is replaced every 7–10 years — plan for the renewal")
 
 
 def _nh4_mabr(eff_nh4: float) -> FitCriterion:

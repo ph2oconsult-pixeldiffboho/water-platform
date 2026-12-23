@@ -21,6 +21,7 @@ Design anchors from Lang Lang STP process modelling report:
 All functions are pure — no Streamlit, no I/O, no side effects.
 """
 from __future__ import annotations
+from core.costing.cost_mode import costs_enabled
 
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
@@ -752,7 +753,7 @@ def generate_mob_decisions(
 
     # ── Capex ─────────────────────────────────────────────────────────────────
     capex = ""
-    if wp.outputs and wp.outputs.capex_estimate:
+    if wp.outputs and wp.outputs.capex_estimate and costs_enabled():
         if state == "Stable":
             capex = "Operational optimisation: $0.1\u20130.5M for selector and carrier tuning."
         elif state == "Tightening":

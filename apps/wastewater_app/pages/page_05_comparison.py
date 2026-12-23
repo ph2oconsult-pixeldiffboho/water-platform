@@ -6,6 +6,7 @@ apps/wastewater_app/pages/page_05_comparison.py
 
 from __future__ import annotations
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 import plotly.graph_objects as go
 import plotly.express as px
 import pandas as pd
@@ -140,6 +141,9 @@ def render() -> None:
             "⭐ Preferred": "Yes" if s.is_preferred else "",
             "🔬 Calibrated": "Yes" if (s.domain_inputs or {}).get("_calibration_applied") else "",
         }
+        if not costs_enabled():
+            for _k in ("CAPEX ($M)", "OPEX (k$/yr)", "Lifecycle (k$/yr)", "Spec. Cost ($/kL)"):
+                row.pop(_k, None)
         # Add biosolids data
         bio = s.domain_specific_outputs.get("biosolids", {})
         sludge_data = bio.get("sludge", {})
@@ -147,7 +151,8 @@ def render() -> None:
         wpc_data    = s.domain_specific_outputs.get("whole_plant_carbon", {})
         if sludge_data:
             row["Wet Cake (t/yr)"]        = sludge_data.get("Wet Cake (t/yr)", "—")
-            row["Sludge Cost (k$/yr)"]    = round(sludge_data.get("Total Sludge Cost ($/yr)", 0) / 1000, 0) if sludge_data.get("Total Sludge Cost ($/yr)") else "—"
+            if costs_enabled():
+                row["Sludge Cost (k$/yr)"]    = round(sludge_data.get("Total Sludge Cost ($/yr)", 0) / 1000, 0) if sludge_data.get("Total Sludge Cost ($/yr)") else "—"
             row["Disposal Pathway"]       = sludge_data.get("Disposal Pathway", "—")
         if dig_data:
             row["CH₄ Gen (k m³/yr)"]      = round(dig_data.get("CH₄ Generated (m³/yr)", 0) / 1000, 0) if dig_data.get("CH₄ Generated (m³/yr)") else "—"
@@ -233,14 +238,17 @@ def render() -> None:
 
     # ── CAPEX disclaimer ──────────────────────────────────────────────────
     st.divider()
-    st.warning(
-        "⚠️ **CAPEX figures are concept-level estimates (±40%) for relative comparison only.** "
-        "They should NOT be used for procurement, funding approval, or detailed feasibility "
-        "without site-specific cost estimation by a qualified cost estimator. "
-        "Unit rates are indicative 2024 AUD and do not include: land, connections, "
-        "electrical reticulation, buildings, or owner's costs. "
-        "Use bioreactor volume and footprint above for more reliable technology comparison at this stage."
-    )
+    if costs_enabled():
+        st.warning(
+            "⚠️ **CAPEX figures are concept-level estimates (±40%) for relative comparison only.** "
+            "They should NOT be used for procurement, funding approval, or detailed feasibility "
+            "without site-specific cost estimation by a qualified cost estimator. "
+            "Unit rates are indicative 2024 AUD and do not include: land, connections, "
+            "electrical reticulation, buildings, or owner's costs. "
+            "Use bioreactor volume and footprint above for more reliable technology comparison at this stage."
+        )
+    else:
+        st.info("WaterPoint does not estimate cost. Compare options on the quantities here, then price the bill of quantities from the Results page for each shortlisted option.")
 
     st.divider()
 
@@ -256,29 +264,31 @@ def render() -> None:
         )
 
     # ── Chart row 1: CAPEX bars + OPEX bars ───────────────────────────────
-    col1, col2 = st.columns(2)
+    names = [s.scenario_name for s in calc]
+    if costs_enabled():
+        col1, col2 = st.columns(2)
 
-    with col1:
-        st.subheader("CAPEX Comparison ($M)")
-        names  = [s.scenario_name for s in calc]
-        capex  = [s.cost_result.capex_total / 1e6 for s in calc]
-        fig = go.Figure(go.Bar(
-            x=names, y=capex, marker_color="#1f6aa5",
-            text=[f"${v:.2f}M" for v in capex], textposition="auto",
-        ))
-        fig.update_layout(yaxis_title="CAPEX ($M)", plot_bgcolor="white", height=320, showlegend=False)
-        st.plotly_chart(fig, use_container_width=True)
+        with col1:
+            st.subheader("CAPEX Comparison ($M)")
+            names  = [s.scenario_name for s in calc]
+            capex  = [s.cost_result.capex_total / 1e6 for s in calc]
+            fig = go.Figure(go.Bar(
+                x=names, y=capex, marker_color="#1f6aa5",
+                text=[f"${v:.2f}M" for v in capex], textposition="auto",
+            ))
+            fig.update_layout(yaxis_title="CAPEX ($M)", plot_bgcolor="white", height=320, showlegend=False)
+            st.plotly_chart(fig, use_container_width=True)
 
-    with col2:
-        st.subheader("Annual OPEX (k$/yr)")
-        opex = [s.cost_result.opex_annual / 1e3 for s in calc]
-        colours = ["#2ca02c" if s.is_preferred else "#aec7e8" for s in calc]
-        fig2 = go.Figure(go.Bar(
-            x=names, y=opex, marker_color=colours,
-            text=[f"${v:,.0f}k" for v in opex], textposition="auto",
-        ))
-        fig2.update_layout(yaxis_title="OPEX (k$/yr)", plot_bgcolor="white", height=320, showlegend=False)
-        st.plotly_chart(fig2, use_container_width=True)
+        with col2:
+            st.subheader("Annual OPEX (k$/yr)")
+            opex = [s.cost_result.opex_annual / 1e3 for s in calc]
+            colours = ["#2ca02c" if s.is_preferred else "#aec7e8" for s in calc]
+            fig2 = go.Figure(go.Bar(
+                x=names, y=opex, marker_color=colours,
+                text=[f"${v:,.0f}k" for v in opex], textposition="auto",
+            ))
+            fig2.update_layout(yaxis_title="OPEX (k$/yr)", plot_bgcolor="white", height=320, showlegend=False)
+            st.plotly_chart(fig2, use_container_width=True)
 
     # ── Chart row 1b: Footprint + Lifecycle cost ───────────────────────────
     col_fp, col_lc = st.columns(2)
@@ -324,18 +334,19 @@ def render() -> None:
             st.info("Footprint data not available — run calculations on Page 04 first.")
 
     with col_lc:
-        st.subheader("Lifecycle Cost (k$/yr)")
-        lc = [s.cost_result.lifecycle_cost_annual / 1e3 for s in calc]
-        lc_colours = ["#2ca02c" if v == min(lc) else "#aec7e8" for v in lc]
-        fig_lc = go.Figure(go.Bar(
-            x=names, y=lc, marker_color=lc_colours,
-            text=[f"${v:,.0f}k" for v in lc], textposition="auto",
-        ))
-        fig_lc.update_layout(
-            yaxis_title="k$/yr (NPV annualised)", plot_bgcolor="white", height=320,
-            showlegend=False,
-        )
-        st.plotly_chart(fig_lc, use_container_width=True)
+        if costs_enabled():
+            st.subheader("Lifecycle Cost (k$/yr)")
+            lc = [s.cost_result.lifecycle_cost_annual / 1e3 for s in calc]
+            lc_colours = ["#2ca02c" if v == min(lc) else "#aec7e8" for v in lc]
+            fig_lc = go.Figure(go.Bar(
+                x=names, y=lc, marker_color=lc_colours,
+                text=[f"${v:,.0f}k" for v in lc], textposition="auto",
+            ))
+            fig_lc.update_layout(
+                yaxis_title="k$/yr (NPV annualised)", plot_bgcolor="white", height=320,
+                showlegend=False,
+            )
+            st.plotly_chart(fig_lc, use_container_width=True)
 
     # ── Chart row 2: Carbon stacked + Energy bars ─────────────────────────
     carbon_scens = [s for s in calc if s.carbon_result]
@@ -359,31 +370,32 @@ def render() -> None:
             st.plotly_chart(fig3, use_container_width=True)
 
         with col4:
-            st.subheader("Net Carbon vs CAPEX")
-            # Scatter: CAPEX vs risk — key comparison for capital planning
-            scatter_data = {
-                "Scenario":    [s.scenario_name for s in calc if s.risk_result],
-                "CAPEX ($M)":  [s.cost_result.capex_total / 1e6 for s in calc if s.risk_result],
-                "Risk Score":  [s.risk_result.overall_score for s in calc if s.risk_result],
-                "Carbon (t/yr)": [s.carbon_result.net_tco2e_yr if s.carbon_result else 0
-                                   for s in calc if s.risk_result],
-            }
-            if scatter_data["Scenario"]:
-                fig4 = px.scatter(
-                    scatter_data,
-                    x="CAPEX ($M)", y="Risk Score",
-                    text="Scenario",
-                    size="Carbon (t/yr)" if any(v > 0 for v in scatter_data["Carbon (t/yr)"]) else None,
-                    color="Scenario",
-                    title="CAPEX vs Risk",
-                    height=320,
-                )
-                fig4.update_traces(textposition="top center")
-                fig4.update_layout(plot_bgcolor="white", showlegend=False)
-                st.plotly_chart(fig4, use_container_width=True)
+            if costs_enabled():
+                st.subheader("Net Carbon vs CAPEX")
+                # Scatter: CAPEX vs risk — key comparison for capital planning
+                scatter_data = {
+                    "Scenario":    [s.scenario_name for s in calc if s.risk_result],
+                    "CAPEX ($M)":  [s.cost_result.capex_total / 1e6 for s in calc if s.risk_result],
+                    "Risk Score":  [s.risk_result.overall_score for s in calc if s.risk_result],
+                    "Carbon (t/yr)": [s.carbon_result.net_tco2e_yr if s.carbon_result else 0
+                                       for s in calc if s.risk_result],
+                }
+                if scatter_data["Scenario"]:
+                    fig4 = px.scatter(
+                        scatter_data,
+                        x="CAPEX ($M)", y="Risk Score",
+                        text="Scenario",
+                        size="Carbon (t/yr)" if any(v > 0 for v in scatter_data["Carbon (t/yr)"]) else None,
+                        color="Scenario",
+                        title="CAPEX vs Risk",
+                        height=320,
+                    )
+                    fig4.update_traces(textposition="top center")
+                    fig4.update_layout(plot_bgcolor="white", showlegend=False)
+                    st.plotly_chart(fig4, use_container_width=True)
 
     # ── Chart row 3: Carbon vs Cost scatter ───────────────────────────────
-    if len(carbon_scens) >= 2:
+    if len(carbon_scens) >= 2 and costs_enabled():
         st.subheader("Carbon vs Lifecycle Cost")
         carbon_cost_data = {
             "Scenario":         [s.scenario_name for s in carbon_scens],
@@ -496,24 +508,25 @@ def render() -> None:
             st.plotly_chart(fig_pf, use_container_width=True)
         with col_pf2:
             # Cost vs PFAS risk scatter
-            cost_vals = [s.cost_result.lifecycle_cost_annual/1e3 if s.cost_result else None for s in calc]
-            scatter_names = [s.scenario_name for s in calc]
-            scatter_pfas  = [s.domain_specific_outputs.get("pfas",{}).get("selected_pathway_risk",{}).get("Composite Score (1–4)", None) for s in calc]
-            valid = [(n, c, p) for n,c,p in zip(scatter_names,cost_vals,scatter_pfas) if c and p]
-            if len(valid) >= 2:
-                fig_sc = go.Figure(go.Scatter(
-                    x=[v[1] for v in valid], y=[v[2] for v in valid],
-                    mode="markers+text", text=[v[0] for v in valid],
-                    textposition="top center",
-                    marker=dict(size=14, color=[v[2] for v in valid],
-                               colorscale=[[0,"#2ca02c"],[0.33,"#ff7f0e"],[0.67,"#d62728"],[1,"#7b0000"]]),
-                ))
-                fig_sc.update_layout(xaxis_title="Lifecycle Cost (k$/yr)",
-                                      yaxis_title="PFAS Risk Score",
-                                      yaxis=dict(range=[0,4.5]),
-                                      plot_bgcolor="white", height=300,
-                                      title="Cost vs PFAS Risk")
-                st.plotly_chart(fig_sc, use_container_width=True)
+            if costs_enabled():
+                cost_vals = [s.cost_result.lifecycle_cost_annual/1e3 if s.cost_result else None for s in calc]
+                scatter_names = [s.scenario_name for s in calc]
+                scatter_pfas  = [s.domain_specific_outputs.get("pfas",{}).get("selected_pathway_risk",{}).get("Composite Score (1–4)", None) for s in calc]
+                valid = [(n, c, p) for n,c,p in zip(scatter_names,cost_vals,scatter_pfas) if c and p]
+                if len(valid) >= 2:
+                    fig_sc = go.Figure(go.Scatter(
+                        x=[v[1] for v in valid], y=[v[2] for v in valid],
+                        mode="markers+text", text=[v[0] for v in valid],
+                        textposition="top center",
+                        marker=dict(size=14, color=[v[2] for v in valid],
+                                   colorscale=[[0,"#2ca02c"],[0.33,"#ff7f0e"],[0.67,"#d62728"],[1,"#7b0000"]]),
+                    ))
+                    fig_sc.update_layout(xaxis_title="Lifecycle Cost (k$/yr)",
+                                          yaxis_title="PFAS Risk Score",
+                                          yaxis=dict(range=[0,4.5]),
+                                          plot_bgcolor="white", height=300,
+                                          title="Cost vs PFAS Risk")
+                    st.plotly_chart(fig_sc, use_container_width=True)
         st.caption(
             "⚠ PFAS risk scores are qualitative and screening-level only. "
             "They reflect relative risk between pathways, not absolute risk magnitude."
@@ -622,6 +635,8 @@ def _render_highlights_summary(calc):
                                                       ).get("footprint_m2", float("inf")) or float("inf")),
         ("best_kl",       "Best $/kL",               lambda s: s.cost_result.specific_cost_per_kl if s.cost_result and s.cost_result.specific_cost_per_kl else float("inf")),
     ]
+    if not costs_enabled():
+        metrics = [m for m in metrics if m[0] not in ("lowest_lcc", "lowest_capex", "best_kl")]
 
     cols = st.columns(len(metrics))
     for col, (key, label, getter) in zip(cols, metrics):

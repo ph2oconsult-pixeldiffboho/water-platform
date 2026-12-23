@@ -58,7 +58,9 @@ def validate_scenario(
     result = result.merge(mass_energy_rules.run(scenario, tech_code))
     result = result.merge(sludge_rules.run(scenario, tech_code))
     result = result.merge(compliance_rules.run(scenario, tech_code))
-    result = result.merge(cost_rules.run(scenario))
+    from core.costing.cost_mode import costs_enabled
+    if costs_enabled():
+        result = result.merge(cost_rules.run(scenario))
     result = result.merge(carbon_rules.run(scenario, tech_code))
     result = result.merge(peak_flow_rules.run(scenario, tech_code))
     return result
@@ -94,7 +96,9 @@ def validate_project(
     result = result.merge(_cross_scenario_checks(scenarios))
     result = result.merge(mass_energy_rules.run_directional(scenarios))
     # K5: CAPEX vs footprint
-    result = result.merge(cost_rules.run_cross_scenario(scenarios))
+    from core.costing.cost_mode import costs_enabled
+    if costs_enabled():
+        result = result.merge(cost_rules.run_cross_scenario(scenarios))
 
     return result
 

@@ -9,6 +9,7 @@ are provided via the domain_specific_outputs dict in ScenarioModel.
 
 from __future__ import annotations
 from dataclasses import dataclass, field
+from core.costing.cost_mode import costs_enabled
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -49,6 +50,7 @@ class ReportObject:
 
     # Structured data tables (for export)
     cost_table: Optional[Dict] = None
+    boq_tables: Dict[str, Dict] = field(default_factory=dict)   # scenario name -> unpriced BoQ table
     opex_breakdown_table: Optional[Dict] = None
     specific_metrics_table: Optional[Dict] = None
     carbon_table: Optional[Dict] = None
@@ -137,7 +139,7 @@ def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
             rlru = rru.criterion_scores.get('lcc') if rru else None
             if rlp and rlru and rru:
                 rdiff = round(rlru.raw_value - rlp.raw_value)
-                if rdiff > 50:
+                if rdiff > 50 and costs_enabled():
                     report.decision_summary['driver'] = (
                         f"Clear economic advantage: {pref} reduces lifecycle cost by "
                         f"${rdiff:,}k/yr vs {ru} (next-best compliant option)"
@@ -148,9 +150,9 @@ def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
                         f"({rp.total_score:.0f} vs {rru.total_score:.0f} for {ru})"
                     )
             report.decision_summary['basis'] = (
-                "Lowest lifecycle cost among compliant options (includes remediation cost)"
+                ("Lowest lifecycle cost among compliant options (includes remediation cost)" if costs_enabled() else "Highest weighted score on non-cost criteria (remediated scenario)")
                 if any(f.scenario_name == pref for f in fixed) else
-                "Lowest lifecycle cost among compliant options"
+                ("Lowest lifecycle cost among compliant options" if costs_enabled() else "Highest weighted score on non-cost criteria")
             )
         except Exception:
             pass
@@ -200,9 +202,10 @@ def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
                 f"{pref} is the recommended option. "
                 f"This is {rem_item.scenario_name} with a hydraulic redesign: "
                 f"{rem_item.fix_description[:60]}. "
-                f"Lifecycle cost: ${lcc_pref:.0f}k/yr (includes "
+                + ((f"Lifecycle cost: ${lcc_pref:.0f}k/yr (includes "
                 f"+${rem_item.capex_delta_m:.2f}M CAPEX and "
-                f"+${rem_item.opex_delta_k_yr:.0f}k/yr OPEX). "
+                f"+${rem_item.opex_delta_k_yr:.0f}k/yr OPEX). ") if costs_enabled() else "")
+                +
                 f"All engineering feasibility checks pass."
             )
         else:
@@ -268,7 +271,9 @@ def _build_decision_pathway(
         rem_lines = []
         for rem in remediations:
             ms = rem.modified_scenario
-            if ms and ms.cost_result:
+            if ms and ms.cost_result and not costs_enabled():
+                rem_lines.append(f"{rem.scenario_name} → {ms.scenario_name}: {rem.fix_description[:80]}")
+            elif ms and ms.cost_result:
                 rem_lines.append(
                     f"{rem.scenario_name} → {ms.scenario_name}: "
                     f"+${rem.capex_delta_m:.2f}M CAPEX, "
@@ -289,9 +294,9 @@ def _build_decision_pathway(
         fs   = feasibility.get(pref.scenario_name)
         conf = "High"
         if fs and fs.status == "CONDITIONAL":
-            conf = "Moderate (remediation required — cost uncertainty ±40%)"
+            conf = ("Moderate (remediation required — cost uncertainty ±40%)" if costs_enabled() else "Moderate (remediation required)")
         elif any(pref.scenario_name == f.scenario_name for f in fixed_scenarios):
-            conf = "Moderate (includes remediation cost delta)"
+            conf = ("Moderate (includes remediation cost delta)" if costs_enabled() else "Moderate (remediated scenario)")
         pathway.append({
             "step":     "4",
             "title":    "Re-evaluated recommendation",
@@ -350,6 +355,7 @@ class ReportEngine:
 
         # ── Cost section ──────────────────────────────────────────────────
         if any(s.cost_result for s in scenarios):
+          if costs_enabled():
             report.cost_table = self._build_cost_table(scenarios)
             report.sections.append(ReportSection(
                 title="Cost Summary",
@@ -363,6 +369,17 @@ class ReportEngine:
                 content_type="table",
                 content=report.opex_breakdown_table,
             ))
+          else:
+            # Costs switched off: an unpriced bill of quantities per option replaces the cost tables.
+            report.cost_table = {}
+            report.opex_breakdown_table = {}
+            report.boq_tables = self._build_boq_tables(scenarios)
+            for _name, _tbl in report.boq_tables.items():
+                report.sections.append(ReportSection(
+                    title=f"Bill of Quantities: {_name}",
+                    content_type="table",
+                    content=_tbl,
+                ))
             # Specific metrics — m2/MLD, kgDS/ML, kgCO2e/kL, tDS/yr
             report.specific_metrics_table = self._build_specific_metrics_table(scenarios)
             report.sections.append(ReportSection(
@@ -370,8 +387,9 @@ class ReportEngine:
                 content_type="table",
                 content=report.specific_metrics_table,
             ))
-            report.charts["capex_comparison"] = self._build_capex_chart_data(scenarios)
-            report.charts["opex_breakdown"] = self._build_opex_chart_data(scenarios)
+            if costs_enabled():
+                report.charts["capex_comparison"] = self._build_capex_chart_data(scenarios)
+                report.charts["opex_breakdown"] = self._build_opex_chart_data(scenarios)
 
         # ── Carbon section ────────────────────────────────────────────────
         if any(s.carbon_result for s in scenarios):
@@ -1120,7 +1138,7 @@ class ReportEngine:
 
         # Cost summary
         costed = [s for s in scenarios if s.cost_result]
-        if costed:
+        if costed and costs_enabled():
             capex_range = (
                 min(s.cost_result.capex_total for s in costed),
                 max(s.cost_result.capex_total for s in costed),
@@ -1143,10 +1161,10 @@ class ReportEngine:
             lines.append("## Recommended Option")
             lines.append(
                 f"The **{preferred.scenario_name}** scenario is identified as the "
-                f"preferred option based on the comparative assessment of lifecycle "
-                f"cost, carbon footprint, and risk."
+                f"preferred option based on the comparative assessment of {"lifecycle cost, " if costs_enabled() else ""}"
+                f"carbon footprint, and risk."
             )
-            if preferred.cost_result:
+            if preferred.cost_result and costs_enabled():
                 lines.append(
                     f"- CAPEX: ${preferred.cost_result.capex_total/1e6:.1f}M"
                 )
@@ -1227,7 +1245,7 @@ class ReportEngine:
                 icon = "✓" if p.achieves_compliance else "⚠"
                 lines.append(
                     f"- **{p.tech_label}** + intervention: "
-                    f"${p.lcc_total_k:.0f}k/yr LCC  |  "
+                    f"{f'${p.lcc_total_k:.0f}k/yr LCC  |  ' if costs_enabled() else ''}"
                     f"{icon} {'Achieves' if p.achieves_compliance else 'Partial'} compliance  |  "
                     f"{p.procurement}"
                 )
@@ -1244,7 +1262,7 @@ class ReportEngine:
 
         # Cost summary
         costed = [s for s in scenarios if s.cost_result]
-        if costed:
+        if costed and costs_enabled():
             lines += ["## Cost Summary"]
             for s in costed:
                 cr = s.cost_result
@@ -1296,13 +1314,49 @@ class ReportEngine:
             decision.conclusion,
             "",
             "---",
-            "_Concept-level study, AUD 2024. CAPEX ±40%. "
+            ("_Concept-level study, AUD 2024. CAPEX ±40%. " if costs_enabled() else "_Concept-level study. Cost is not estimated: see the bill of quantities. ") +
             "Not for procurement or regulatory submission._",
         ]
 
         return "\n".join(lines)
 
+    def _build_boq_tables(self, scenarios: List[ScenarioModel]) -> Dict[str, Dict]:
+        """One unpriced bill of quantities table per scenario (sections B to F)."""
+        from core.boq import boq_for_scenario, SECTION_TITLES
+        out: Dict[str, Dict] = {}
+        for s in scenarios:
+            if getattr(s, "is_brownfield_generated", False):
+                continue
+            try:
+                boq = boq_for_scenario(s)
+            except Exception:
+                boq = None
+            if not boq:
+                continue
+            rows = []
+            for letter, heading in SECTION_TITLES.items():
+                if letter in ("A", "G"):
+                    continue
+                items = boq.section(letter)
+                if not items:
+                    continue
+                rows.append({"Ref": letter, "Description": heading.upper(), "Quantity": "", "Unit": ""})
+                for i in items:
+                    q = i.quantity
+                    if q is None:
+                        qty = ""
+                    elif i.unit in ("No.", "unit", "units") or abs(q) >= 100 or float(q).is_integer():
+                        qty = f"{q:,.0f}"
+                    else:
+                        qty = f"{q:,.1f}" if abs(q) >= 10 else f"{q:,.2f}"
+                    rows.append({"Ref": i.ref, "Description": i.description.strip(), "Quantity": qty, "Unit": i.unit})
+            out[s.scenario_name] = {"headers": ["Ref", "Description", "Quantity", "Unit"], "rows": rows,
+                                    "not_quantified": [i.description for i in boq.section("G")]}
+        return out
+
     def _build_cost_table(self, scenarios: List[ScenarioModel]) -> Dict:
+        if not costs_enabled():
+            return {}
         rows = []
         for s in scenarios:
             if not s.cost_result:
@@ -1322,6 +1376,8 @@ class ReportEngine:
 
     def _build_opex_breakdown_table(self, scenarios: List[ScenarioModel]) -> Dict:
         """Detailed OPEX breakdown table: energy / sludge / labour / maintenance / chemicals."""
+        if not costs_enabled():
+            return {}
         # Canonical categories — order matters for display
         CATEGORY_MAP = [
             ("energy",       ["Electricity", "electricity", "Energy", "energy"]),
@@ -1420,6 +1476,9 @@ class ReportEngine:
                 "Net (tCO2e/yr)": f"{c.net_tco2e_yr:.1f}",
                 "Carbon Cost ($/yr)": f"{c.carbon_cost_annual:,.0f}",
             })
+        if not costs_enabled():
+            for r in rows:
+                r.pop("Carbon Cost ($/yr)", None)
         return {"headers": list(rows[0].keys()) if rows else [], "rows": rows}
 
     def _build_risk_table(self, scenarios: List[ScenarioModel]) -> Dict:
@@ -1500,6 +1559,8 @@ class ReportEngine:
             ("Risk Score (/100)",
              lambda s: f"{s.risk_result.overall_score:.0f}" if s.risk_result else "—"),
         ]
+        if not costs_enabled():
+            criteria = [c for c in criteria if "$" not in c[0] and "Cost" not in c[0]]
         rows = []
         for criterion_name, getter in criteria:
             row = {"Criterion": criterion_name}
@@ -1548,6 +1609,8 @@ class ReportEngine:
     # ── Chart data builders (Plotly-compatible) ───────────────────────────
 
     def _build_capex_chart_data(self, scenarios: List[ScenarioModel]) -> Dict:
+        if not costs_enabled():
+            return {}
         names = []
         values = []
         for s in scenarios:
@@ -1558,6 +1621,8 @@ class ReportEngine:
 
     def _build_opex_chart_data(self, scenarios: List[ScenarioModel]) -> Dict:
         """Stacked bar: OPEX breakdown categories."""
+        if not costs_enabled():
+            return {}
         categories = set()
         for s in scenarios:
             if s.cost_result:
@@ -1605,6 +1670,10 @@ class ReportEngine:
                 "name": s.scenario_name,
                 "values": values,
             })
+        if not costs_enabled():
+            chart_data["categories"] = categories[1:]
+            for sc in chart_data["scenarios"]:
+                sc["values"] = sc["values"][1:]
         return chart_data
 
     def _build_scenario_definition_table(self, scenarios: List[ScenarioModel]) -> List[Dict]:
@@ -1673,7 +1742,7 @@ class ReportEngine:
                 warnings.append(f"• {s.scenario_name}: COD/TKN = {bod*2/tkn:.1f} — "
                                  "supplemental carbon may be required for TN compliance.")
 
-        limitations = [
+        _cost_limits = [
             "COST ESTIMATES",
             f"All capital cost estimates are concept-level (±40%) in AUD 2024. "
             "They cover the biological treatment train only and exclude: site preparation and "
@@ -1681,6 +1750,15 @@ class ReportEngine:
             "and connection to existing infrastructure. Detailed cost estimates require site "
             "investigation and preliminary design.",
             "",
+        ] if costs_enabled() else [
+            "QUANTITIES AND PRICING",
+            "This study does not estimate capital or operating cost. The bill of quantities gives "
+            "concept-level process, mechanical, electrical, civil and annual operating quantities "
+            "on stated sizing rules. It is for pricing by an estimator with local market and "
+            "project knowledge, and is not for construction. Items not quantified are listed with it.",
+            "",
+        ]
+        limitations = _cost_limits + [
             "ENGINEERING CALCULATIONS",
             "All engineering calculations use Metcalf & Eddy 5th Edition methodology. "
             "Calculations are at average design flow — peak flow performance is not simulated. "

@@ -30,6 +30,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List, Optional, Any, Dict
 import copy
+from core.costing.cost_mode import costs_enabled, money
 
 
 @dataclass
@@ -147,8 +148,8 @@ def generate_interventions(
                 tp_actual, tp_target, flow_mld, ferric_price
             )
             interventions_applied.append(
-                f"Ferric chloride dosing (TP: {tp_actual:.1f}→{tp_target:.1f} mg/L, "
-                f"+${opex_k:.0f}k/yr OPEX, +${capex_m:.2f}M CAPEX)"
+                f"Ferric chloride dosing (TP: {tp_actual:.1f}→{tp_target:.1f} mg/L"
+                + money(f", +${opex_k:.0f}k/yr OPEX, +${capex_m:.2f}M CAPEX") + ")"
             )
             total_opex_delta  += opex_k
             total_capex_delta += capex_m
@@ -161,8 +162,8 @@ def generate_interventions(
                 tn_removal_needed, flow_mld, methanol_price
             )
             interventions_applied.append(
-                f"Methanol dosing (TN: {tn_actual:.1f}→{tn_target:.1f} mg/L, "
-                f"+${opex_k:.0f}k/yr OPEX, +${capex_m:.2f}M CAPEX)"
+                f"Methanol dosing (TN: {tn_actual:.1f}→{tn_target:.1f} mg/L"
+                + money(f", +${opex_k:.0f}k/yr OPEX, +${capex_m:.2f}M CAPEX") + ")"
             )
             total_opex_delta  += opex_k
             total_capex_delta += capex_m

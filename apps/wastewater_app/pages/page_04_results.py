@@ -23,10 +23,12 @@ from core.assumptions.assumptions_manager import AssumptionsManager
 from core.project.project_model import DomainType, PlanningScenario
 from domains.wastewater.domain_interface import WastewaterDomainInterface
 from domains.wastewater.input_model import WastewaterInputs
+from core.costing.cost_mode import costs_enabled
 
 
 def render() -> None:
-    render_page_header("04 Results", "Engineering, cost, carbon, energy and risk outputs.")
+    render_page_header("04 Results", "Engineering, cost, carbon, energy and risk outputs." if costs_enabled()
+                       else "Engineering, bill of quantities, carbon, energy and risk outputs.")
     require_project()
 
     project  = get_current_project()
@@ -72,11 +74,11 @@ def render() -> None:
         try:
             ps_highlight = PlanningScenario(ps_val)
             highlight_map = {
-                PlanningScenario.CAPACITY_EXPANSION:        "💰 Cost metrics are highlighted for this Capacity Expansion study.",
+                PlanningScenario.CAPACITY_EXPANSION:        ("💰 Cost metrics are highlighted for this Capacity Expansion study." if costs_enabled() else "📋 Capacity and quantities are highlighted for this Capacity Expansion study."),
                 PlanningScenario.NUTRIENT_LIMIT_TIGHTENING: "🔬 Effluent quality and nitrogen removal are highlighted.",
                 PlanningScenario.ENERGY_OPTIMISATION:       "⚡ Energy metrics are highlighted for this Energy Optimisation study.",
                 PlanningScenario.CARBON_REDUCTION:          "🌿 Carbon emissions are highlighted for this Carbon Reduction study.",
-                PlanningScenario.BIOSOLIDS_CONSTRAINTS:     "♻️ Sludge production and disposal cost are highlighted.",
+                PlanningScenario.BIOSOLIDS_CONSTRAINTS:     ("♻️ Sludge production and disposal cost are highlighted." if costs_enabled() else "♻️ Sludge production is highlighted."),
                 PlanningScenario.REUSE_PRW_INTEGRATION:     "💧 Effluent quality metrics are highlighted for reuse planning.",
             }
             st.info(highlight_map.get(ps_highlight, ""))
@@ -147,15 +149,19 @@ def render() -> None:
 
     # ── Tab layout ─────────────────────────────────────────────────────────
     tab_eng, tab_cost, tab_carbon, tab_risk = st.tabs(
-        ["⚙️ Engineering", "💰 Cost", "🌿 Carbon & Energy", "⚠️ Risk"]
+        ["⚙️ Engineering", "💰 Cost" if costs_enabled() else "📋 Bill of Quantities",
+         "🌿 Carbon & Energy", "⚠️ Risk"]
     )
 
     with tab_eng:
         _render_engineering_tab(scenario, ps_highlight)
 
     with tab_cost:
-        render_cost_summary_card(scenario.cost_result)
-        _render_sensitivity_analysis(scenario)
+        if costs_enabled():
+            render_cost_summary_card(scenario.cost_result)
+            _render_sensitivity_analysis(scenario)
+        else:
+            _render_boq_tab(scenario)
 
     with tab_carbon:
         render_carbon_summary_card(scenario.carbon_result)
@@ -167,6 +173,58 @@ def render() -> None:
 
     # ── Step 6: Key assumptions audit trail ────────────────────────────────
     _render_assumptions_panel(scenario)
+
+
+def _render_boq_tab(scenario) -> None:
+    """Unpriced bill of quantities for the active scenario, with downloads."""
+    import io
+    import pandas as pd
+    from core.boq import boq_for_scenario, boq_to_csv, boqs_to_xlsx, SECTION_TITLES
+
+    st.caption(
+        "WaterPoint does not estimate cost. These are concept-level quantities for an estimator "
+        "with local market and project knowledge to price. Not for construction."
+    )
+    try:
+        boq = boq_for_scenario(scenario)
+    except Exception as e:                                    # the BoQ must never break the results page
+        st.error(f"Bill of quantities could not be built: {e}")
+        return
+    if boq is None:
+        st.info("Complete the plant inputs and treatment selection to see the bill of quantities.")
+        return
+
+    safe = "".join(c if (c.isalnum() or c in " ._-") else " " for c in (scenario.scenario_name or "scenario")).strip()
+    c1, c2 = st.columns(2)
+    with c1:
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            path = boqs_to_xlsx([boq], os.path.join(d, "boq.xlsx"))
+            with open(path, "rb") as fh:
+                data = fh.read()
+        st.download_button("⬇ Download BoQ (Excel)", data, file_name=f"BoQ {safe}.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           key=f"boq_xlsx_{scenario.scenario_id}")
+    with c2:
+        st.download_button("⬇ Download BoQ (CSV)", boq_to_csv(boq).encode("utf-8-sig"),
+                           file_name=f"BoQ {safe}.csv", mime="text/csv", key=f"boq_csv_{scenario.scenario_id}")
+
+    for w in boq.warnings:
+        st.warning(w)
+    for letter, heading in SECTION_TITLES.items():
+        rows = boq.section(letter)
+        if not rows:
+            continue
+        with st.expander(f"{letter}. {heading} ({len(rows)} lines)", expanded=letter in ("B", "C", "D")):
+            st.dataframe(pd.DataFrame([{
+                "Ref": i.ref, "Description": i.description,
+                "Quantity": ("" if i.quantity is None else f"{i.quantity:,.0f}" if abs(i.quantity) >= 100
+                             else f"{i.quantity:,.1f}" if abs(i.quantity) >= 10 else f"{i.quantity:,.2f}"),
+                "Unit": i.unit, "Basis": i.basis} for i in rows]),
+                use_container_width=True, hide_index=True)
+    with st.expander("Basis: mechanical, electrical and civil sizing rules"):
+        for n in boq.me_basis_notes + boq.civil_basis_notes:
+            st.markdown(f"- {n}")
 
 
 def _render_scope1_methodology_sensitivity(scenario) -> None:
@@ -485,6 +543,11 @@ def _render_assumptions_panel(scenario) -> None:
 
         col_a, col_b, col_c = st.columns(3)
         with col_a:
+          if not costs_enabled():
+            st.markdown("**Cost**")
+            st.text("Not estimated. See the bill")
+            st.text("of quantities tab.")
+          else:
             st.markdown("**Economic**")
             st.text(f"Electricity:       ${opex_rates.get('electricity_per_kwh', cost.get('electricity_per_kwh', 0.14)):.3f}/kWh{_flag('electricity_per_kwh')}")
             st.text(f"Sludge disposal:   ${opex_rates.get('sludge_disposal_per_tds', 280):.0f}/t DS{_flag('sludge_disposal_per_tds')}")
@@ -510,7 +573,8 @@ def _render_assumptions_panel(scenario) -> None:
             st.text(f"N₂O EF:            {carbon.get('n2o_emission_factor_g_n2o_per_g_n_removed', 0.016):.3f} kg/kg N")
             st.text(f"N₂O GWP:           {carbon.get('n2o_gwp', 273)}")
             st.text(f"CH₄ GWP:           {carbon.get('ch4_gwp', 28)}")
-            st.text(f"Carbon price:      ${carbon.get('carbon_price_per_tonne_co2e', 35):.0f}/tCO₂e")
+            if costs_enabled():
+                st.text(f"Carbon price:      ${carbon.get('carbon_price_per_tonne_co2e', 35):.0f}/tCO₂e")
             st.text(f"N₂O uncertainty:   ×3–10 (IPCC range 0.005–0.05)")
 
         if overrides:
@@ -518,7 +582,7 @@ def _render_assumptions_panel(scenario) -> None:
 
         st.caption(
             "To change these assumptions, use page 02 Plant Inputs or the Assumptions page. "
-            "All costs are AUD 2024. CAPEX ±40% concept estimate."
+            + ("All costs are AUD 2024. CAPEX ±40% concept estimate." if costs_enabled() else "")
         )
 
 
@@ -631,7 +695,7 @@ def _render_calculation_basis(scenario, ps_highlight=None) -> None:
 """)
 
             # ── Cost ─────────────────────────────────────────────────────
-            if cr:
+            if cr and costs_enabled():
                 import math
                 i, n = cr.discount_rate, cr.analysis_period_years
                 crf = i*(1+i)**n/((1+i)**n-1)
@@ -772,8 +836,9 @@ def _render_calculation_basis(scenario, ps_highlight=None) -> None:
                 st.metric("Scope 1 (process)", f"{s1:,.0f} tCO₂e/yr" if s1 is not None else "—")
             with cc2:
                 st.metric("Scope 2 (electricity)", f"{s2:,.0f} tCO₂e/yr" if s2 is not None else "—")
-            with cc3:
-                st.metric("Carbon Cost", f"${c_cost:,.0f}/yr" if c_cost else "—")
+            if costs_enabled():
+                with cc3:
+                    st.metric("Carbon Cost", f"${c_cost:,.0f}/yr" if c_cost else "—")
 
         # ── Effluent compliance check ──────────────────────────────────────
         compliance_flag = perf.get("compliance_flag")

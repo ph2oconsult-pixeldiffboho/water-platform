@@ -34,6 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any
 import copy
+from core.costing.cost_mode import costs_enabled, money
 
 
 # ── Unit cost constants (AUD 2024, concept level ±40%) ───────────────────────
@@ -178,14 +179,14 @@ def _remediate_sbr_fill(
     note_after = (
         f"With {n_new} reactors, fill ratio reduces to {new_fill_ratio:.2f} "
         f"({'PASS' if new_fill_ratio < 0.90 else 'WARNING ≤0.90 recommended'}). "
-        f"Additional CAPEX: +${capex_m:.2f}M. Additional OPEX: +${opex_delta_k:.0f}k/yr."
+        + money(f"Additional CAPEX: +${capex_m:.2f}M. Additional OPEX: +${opex_delta_k:.0f}k/yr.")
     )
 
     fix_desc = (
         f"Add a 4th SBR reactor ({vol_per_reactor:.0f} m³). "
         f"Reduces fill ratio from {fill_ratio_now:.2f} to {new_fill_ratio:.2f} at "
         f"{hs.peak_flow_factor:.1f}× peak flow. "
-        f"Estimated +${capex_m:.2f}M CAPEX, +${opex_delta_k:.0f}k/yr OPEX."
+        + money(f"Estimated +${capex_m:.2f}M CAPEX, +${opex_delta_k:.0f}k/yr OPEX.")
     )
 
     mod = _build_modified_scenario(
@@ -274,12 +275,12 @@ def _remediate_clarifier_sor(
     note_after = (
         f"With additional clarifier area (+{extra_area:.0f} m²), "
         f"SOR reduces to {new_sor:.0f} m/d at peak. "
-        f"+${capex_m:.2f}M CAPEX, +${opex_delta:.0f}k/yr maintenance."
+        + money(f"+${capex_m:.2f}M CAPEX, +${opex_delta:.0f}k/yr maintenance.")
     )
     fix_desc = (
         f"Upsize secondary clarifiers by +{extra_area:.0f} m² (total {clarifier_area+extra_area:.0f} m²). "
         f"Reduces peak SOR from {sor_current:.0f} to {new_sor:.0f} m/d. "
-        f"+${capex_m:.2f}M CAPEX."
+        + money(f"+${capex_m:.2f}M CAPEX.")
     )
 
     mod = _build_modified_scenario(
@@ -329,7 +330,7 @@ def _remediate_mbr_flux(
 
     fix_desc = (
         f"Increase membrane area by +{extra_area:.0f} m² to achieve flux "
-        f"{new_flux:.1f} LMH at peak. +${capex_m:.2f}M CAPEX."
+        f"{new_flux:.1f} LMH at peak." + money(f" +${capex_m:.2f}M CAPEX.")
     )
     mod = _build_modified_scenario(
         scenario, f"{scenario.scenario_name} + Extra Membranes",
