@@ -9,11 +9,14 @@ quantities that an estimator can rate with local knowledge:
 
   A  Design basis                 flows, loads, targets, process settings
   B  Process tankage              volumes and areas by structure
-  C  Process equipment            membranes, media, blowers, pumps, screens ...
-  D  Civil breakdown              concrete, formwork, reinforcement, excavation, derived
+  C  Mechanical equipment         membranes, media, blowers, pumps, mixers, diffusers,
+                                  valves: numbers, duty/standby and ratings (MEBasis)
+  D  Electrical, instrumentation  loads, demand, transformers, starters and drives,
+     and control                  instruments, I/O count, derived from the motor list
+  E  Civil breakdown              concrete, formwork, reinforcement, excavation, derived
                                   from tank geometry on a stated basis (CivilBasis)
-  E  Annual operating quantities  kWh, chemicals, sludge, replacement quantities per year
-  F  Not quantified               items the estimator must add
+  F  Annual operating quantities  kWh, chemicals, sludge, replacement quantities per year
+  G  Not quantified               items the estimator must add
 
 No rates, amounts or currency appear anywhere in a BoQ.
 """
@@ -25,13 +28,16 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from core.boq.me_scope import MEBasis, DETAILED_FAMILY, mechanical_scope, electrical_scope
+
 SECTION_TITLES = {
     "A": "Design basis",
     "B": "Process tankage",
-    "C": "Process equipment",
-    "D": "Civil breakdown (derived from tank geometry)",
-    "E": "Annual operating quantities",
-    "F": "Not quantified: to be added by the estimator",
+    "C": "Mechanical equipment",
+    "D": "Electrical, instrumentation and control",
+    "E": "Civil breakdown (derived from tank geometry)",
+    "F": "Annual operating quantities",
+    "G": "Not quantified: to be added by the estimator",
 }
 
 _TANK_KEYS = ("aeration_tank_per_m3", "concrete_tank_per_m3", "digester_per_m3")
@@ -40,12 +46,13 @@ _NO_CLARIFIER_NOTE = "No secondary clarifiers in this option."
 
 EXCLUSIONS = [
     "Inlet works: coarse screening, grit removal, flow measurement (fine screens are listed where the process needs them)",
-    "Interconnecting pipework, channels, valves, penstocks and flow splitting",
-    "Electrical: switchboards, MCCs, cabling, transformers, standby generation",
-    "Instrumentation, control and SCADA beyond items listed in section C",
+    "Interconnecting pipework, air mains, channels, manual valves and flow splitting (actuated valves and penstocks are counted in section C on a per-train rule)",
+    "Cable, cable ladder and conduit, earthing, lightning protection, lighting and small power installation (layout dependent)",
+    "High-voltage supply, network connection and supply authority works",
+    "Instrumentation and control software, configuration, telemetry and integration with existing systems",
     "Buildings: blower house, membrane hall, chemical storage, control room, amenities",
     "Chemical storage and dosing equipment, bunding and delivery facilities",
-    "Diffusers, mixers, internal recycle pumps, baffles, walkways, handrails and covers unless listed",
+    "Baffles, walkways, handrails, covers, lifting davits and access platforms",
     "Sludge thickening, dewatering, storage and treatment unless selected as a technology",
     "Odour control, disinfection and outfall",
     "Site works: roads, drainage, fencing, landscaping, services, piling and ground improvement, dewatering, rock",
@@ -112,6 +119,7 @@ class BillOfQuantities:
     technology_codes: List[str]
     items: List[BoQItem] = field(default_factory=list)
     civil_basis_notes: List[str] = field(default_factory=list)
+    me_basis_notes: List[str] = field(default_factory=list)
     process_assumptions: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
 
@@ -200,7 +208,8 @@ _CHEM_LABELS = {"sodium_hypochlorite": "Sodium hypochlorite (membrane cleaning)"
 
 # ── builder ──────────────────────────────────────────────────────────────────────
 
-def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[CivilBasis] = None) -> BillOfQuantities:
+def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[CivilBasis] = None,
+              me_basis: Optional[MEBasis] = None) -> BillOfQuantities:
     """
     Build an unpriced bill of quantities from a WastewaterCalculationResult.
 
@@ -208,10 +217,14 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
     inputs : WastewaterInputs (design basis)
     """
     cb = civil_basis or CivilBasis()
+    mb = me_basis or MEBasis()
+    all_motors: list = []
+    all_counts: Dict[str, int] = {}
     techs = getattr(result, "technology_results", {}) or {}
     codes = list(techs.keys())
     boq = BillOfQuantities(title=title or " + ".join(t.technology_name for t in techs.values()),
-                           technology_codes=codes, civil_basis_notes=cb.notes())
+                           technology_codes=codes, civil_basis_notes=cb.notes(),
+                           me_basis_notes=mb.notes())
     counters: Dict[str, int] = {}
 
     def add(section, description, quantity, unit, basis=""):
@@ -263,9 +276,12 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
         clar_items = [i for i in t.capex_items if _is_clarifier(i) and not _is_tank(i)]
         equip_items = [i for i in t.capex_items if i not in tank_items and i not in clar_items]
 
+        n_trains_main, n_clar_total, main_vol, main_swd = cb.min_trains, 0, 0.0, swd
         for i in tank_items:
             tank_swd = cb.membrane_tank_swd_m if "membrane" in i.name.lower() else swd
             geo = _rect_tank(i.quantity, tank_swd, cb)
+            if i.quantity > main_vol:
+                main_vol, n_trains_main, main_swd = i.quantity, geo["n"], tank_swd
             add("B", i.name, i.quantity, "m³", f"{t.technology_name}; liquid volume, calculated")
             if len(tank_items) == 1 or "bnr" in i.name.lower() or "bioreactor" in i.name.lower():
                 for key, label in _ZONE_KEYS:
@@ -274,33 +290,55 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
             shape = (f"{geo['n']} trains, each {geo['length']:.1f} m × {geo['width']:.1f} m, "
                      f"{tank_swd} m water depth, {geo['wall_height']} m walls")
             add("B", f"  {i.name}: plan area", geo["plan"], "m²", shape)
-            add("D", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
-            add("D", f"{i.name}: base slab concrete", geo["slab_conc"], "m³", f"{cb.base_slab_thickness_m} m slab")
-            add("D", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
-            add("D", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["slab_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
+            add("E", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
+            add("E", f"{i.name}: base slab concrete", geo["slab_conc"], "m³", f"{cb.base_slab_thickness_m} m slab")
+            add("E", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
+            add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["slab_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
                 "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
-            add("D", f"{i.name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
+            add("E", f"{i.name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
             conc_total += geo["wall_conc"] + geo["slab_conc"]
 
         for i in clar_items:
             geo = _clarifiers(i.quantity, cb)
             shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
             add("B", i.name, i.quantity, "m²", f"{t.technology_name}; surface area, calculated. {shape}")
-            add("C", f"{i.name}: scraper bridge and drive", geo["n"], "No.", f"{geo['diameter']:.1f} m diameter each")
-            add("D", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
-            add("D", f"{i.name}: floor concrete", geo["floor_conc"], "m³", f"{cb.clarifier_floor_thickness_m} m floor")
-            add("D", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
-            add("D", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["floor_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
+            n_clar_total += geo["n"]
+            add("C", f"{i.name}: scraper bridge and mechanism", geo["n"], "No.", f"{geo['diameter']:.1f} m diameter each")
+            add("E", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
+            add("E", f"{i.name}: floor concrete", geo["floor_conc"], "m³", f"{cb.clarifier_floor_thickness_m} m floor")
+            add("E", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
+            add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["floor_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
                 "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
-            add("D", f"{i.name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
+            add("E", f"{i.name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
             conc_total += geo["wall_conc"] + geo["floor_conc"]
 
         for i in equip_items:
             unit = i.unit.strip()
+            if unit.lower().startswith("kw") and "kwh" not in unit.lower():
+                continue                                   # powered items are itemised below
             basis = t.technology_name + ("; " + i.notes if getattr(i, "notes", "") else "")
-            if unit.lower().startswith("kw"):
-                basis += "; absorbed power at average conditions. Add duty/standby and peak margin"
             add("C", i.name, i.quantity, unit, basis)
+
+        q_peak_t = q_peak if q_peak else q_avg
+        lines, motors, counts = mechanical_scope(code, t, q_avg, q_peak_t, n_trains_main, n_clar_total,
+                                                 main_swd, main_vol, mb)
+        for desc, qty, unit, basis in lines:
+            add("C", desc, qty, unit, f"{t.technology_name}; {basis}")
+        for m in motors:
+            cfg = f"{m.n_duty} duty" + (f" + {m.n_standby} standby" if m.n_standby else ", no installed standby")
+            drive = "variable speed" if m.vsd else "fixed speed"
+            add("C", f"{m.description}: {m.rating_kw:g} kW each, {drive}", m.n, "No.",
+                f"{t.technology_name}; {cfg}; {m.detail}" if m.detail else f"{t.technology_name}; {cfg}")
+        all_motors.extend(motors)
+        if counts.get("scour_phys_kw"):
+            boq.warnings.append(
+                f"{t.technology_name}: membrane scour blowers are sized from air flow and pressure "
+                f"({counts['scour_phys_kw']} kW absorbed). The process model carries {counts['scour_model_kw']} kW "
+                "for scour, so the scour electricity in section F is lower than these blowers imply.")
+        for k, v in counts.items():
+            if k.startswith("scour_"):
+                continue
+            all_counts[k] = max(all_counts.get(k, 0), v) if k in ("trains", "detailed") else all_counts.get(k, 0) + v
 
         if t.performance.footprint_m2:
             add("B", f"{t.technology_name}: process footprint", t.performance.footprint_m2, "m²",
@@ -322,26 +360,29 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
             if key.endswith("_per_m2_yr"):
                 # The process model carries the whole installed area here (an annualised-rate
                 # device). The honest quantity is the area; the life is the estimator's call.
-                add("E", i.name.replace(" (annualised)", "") + ": installed area to be replaced once per membrane life",
+                add("F", i.name.replace(" (annualised)", "") + ": installed area to be replaced once per membrane life",
                     i.quantity * 365.0, "m²", f"{t.technology_name}; divide by the membrane life adopted (typically 7 to 10 years)")
                 continue
             unit, mult = _per_year(i.unit)
-            add("E", i.name, i.quantity * mult, unit.split(" (")[0], t.technology_name)
+            add("F", i.name, i.quantity * mult, unit.split(" (")[0], t.technology_name)
         for k, v in chem.items():
             if not isinstance(v, (int, float)) or v <= 0:
                 continue
             base = k.replace("_kg_day", "").replace("_l_day", "")
             unit = "L/yr" if k.endswith("_l_day") else "kg/yr"
-            add("E", _CHEM_LABELS.get(base, base.replace("_", " ").capitalize()), v * 365.0, unit,
+            add("F", _CHEM_LABELS.get(base, base.replace("_", " ").capitalize()), v * 365.0, unit,
                 f"{t.technology_name}; as delivered product unless noted")
 
         boq.process_assumptions.extend(f"{t.technology_name}: {a}" for a in (t.notes.assumptions or []))
         boq.warnings.extend(f"{t.technology_name}: {w}" for w in (getattr(t.notes, "warnings", []) or []))
 
+    for desc, qty, unit, basis in electrical_scope(all_motors, all_counts, codes, mb):
+        add("D", desc, qty, unit, basis)
+
     if conc_total > 0:
-        add("D", "Total structural concrete, all structures", conc_total, "m³", "sum of the wall, slab and floor lines above")
+        add("E", "Total structural concrete, all structures", conc_total, "m³", "sum of the wall, slab and floor lines above")
     for text in EXCLUSIONS:
-        add("F", text, None, "", "not quantified by WaterPoint")
+        add("G", text, None, "", "not quantified by WaterPoint")
     return boq
 
 
@@ -373,6 +414,9 @@ def boq_to_csv(boq: BillOfQuantities) -> str:
             w.writerow([i.ref, i.description, _round(i.quantity), i.unit, i.basis])
     w.writerow([]); w.writerow(["Civil basis"])
     for n in boq.civil_basis_notes:
+        w.writerow(["", n])
+    w.writerow([]); w.writerow(["Mechanical and electrical basis"])
+    for n in boq.me_basis_notes:
         w.writerow(["", n])
     w.writerow([]); w.writerow(["Process assumptions"])
     for n in boq.process_assumptions:
@@ -427,7 +471,8 @@ def boqs_to_xlsx(boqs: Iterable[BillOfQuantities], path: str) -> str:
                 for c in (2, 5):
                     ws.cell(r, c).alignment = Alignment(wrap_text=True, vertical="top")
                 r += 1
-        for heading, notes in (("Civil basis", boq.civil_basis_notes), ("Process assumptions", boq.process_assumptions),
+        for heading, notes in (("Mechanical and electrical basis", boq.me_basis_notes),
+                               ("Civil basis", boq.civil_basis_notes), ("Process assumptions", boq.process_assumptions),
                                ("Warnings from the process model", boq.warnings)):
             if not notes:
                 continue
