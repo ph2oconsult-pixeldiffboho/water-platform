@@ -204,6 +204,28 @@ TECHNOLOGIES = {
             "NOT suitable for softening — CaCO₃ precipitation fouls microsand recycling system."
         ),
     },
+    "densadeg": {
+        "label": "Densadeg® (Lamella Clarification with Sludge Recirculation)",
+        "category": "Primary Treatment",
+        "applicable_plants": ["conventional", "membrane"],
+        "description": (
+            "High-rate clarifier: rapid mix, a reactor with internal sludge recirculation, and lamella "
+            "settling with an integral thickener. Compact, produces thick sludge and handles high "
+            "turbidity. Effective for algae up to about 200,000 cells/mL. Needs polymer. "
+            "Can run in softening mode. Outdoor installation."
+        ),
+    },
+    "actiflo": {
+        "label": "Actiflo® (Microsand Ballasted Clarification)",
+        "category": "Primary Treatment",
+        "applicable_plants": ["conventional", "membrane"],
+        "description": (
+            "Ballasted flocculation: floc is weighted with recirculated microsand and settled through "
+            "lamella at very high rates. Smallest footprint, widest raw water range and fastest "
+            "response of the clarifiers. Effective for algae up to about 200,000 cells/mL. Needs "
+            "polymer. Thin sludge. NOT suitable for softening. Outdoor installation."
+        ),
+    },
     "chemical_softening": {
         "label": "Chemical Softening (Lime / Soda Ash)",
         "category": "Softening",
@@ -490,6 +512,8 @@ CAPEX_REFERENCE_AUD_ML_d = {
     "uv_disinfection": {"low": 100_000, "typical": 300_000, "high": 700_000},
     "sludge_thickening": {"low": 100_000, "typical": 300_000, "high": 700_000},
     "actiflo_carb": {"low": 500_000, "typical": 1_100_000, "high": 2_200_000},
+    "densadeg": {"low": 450_000, "typical": 900_000, "high": 1_800_000},      # placeholder, used only when costs are on
+    "actiflo": {"low": 450_000, "typical": 950_000, "high": 1_900_000},       # placeholder, used only when costs are on
     "chemical_softening": {"low": 400_000, "typical": 900_000, "high": 1_800_000},
     "greensand_filtration": {
         "label": "Greensand Filtration (Mn/Fe removal)",
@@ -544,6 +568,8 @@ TECHNOLOGY_RISK = {
     "screening": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "coagulation_flocculation": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "daf": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
+    "densadeg": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
+    "actiflo": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
     "sedimentation": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "rapid_gravity_filtration": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "slow_sand_filtration": {"implementation": "Low", "operational": "Medium", "regulatory": "Low"},

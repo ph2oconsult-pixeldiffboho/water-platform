@@ -23,6 +23,10 @@ from .constants import (
 
 # ─── Feasibility Screening ────────────────────────────────────────────────────────
 
+# Densadeg and Actiflo are effective for algae up to this count; above it DAF is required.
+HIGH_RATE_CLARIFIER_ALGAE_LIMIT = 200_000    # cells/mL
+
+
 def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_water: dict, selected_technologies: list) -> dict:
     """
     Screen technologies for feasibility given plant type and source water quality.
@@ -52,6 +56,12 @@ def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_wate
             flags.append("DAF provides greatest benefit for high-algae source waters")
 
         # Actiflo Carb is not suitable for softening — CaCO3 precipitation fouls microsand
+        if tech_key == "actiflo" and "chemical_softening" in selected_technologies:
+            feasible = False
+            flags.append(
+                "⛔ Actiflo is not suitable for use with lime softening. CaCO₃ precipitation fouls the "
+                "microsand recycling system (hydrocyclone). Use Densadeg, which can run in softening mode."
+            )
         if tech_key == "actiflo_carb" and "chemical_softening" in selected_technologies:
             feasible = False
             flags.append(
@@ -63,7 +73,7 @@ def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_wate
         # Hard performance limit for high-rate ballasted clarifiers (Densadeg / Actiflo)
         # Above 200,000 cells/mL the ballast recirculation system is overwhelmed.
         # sedimentation archetype_C maps to this technology when it is intensified clarification
-        if tech_key in ("sedimentation", "actiflo_carb") and algae > 200_000:
+        if tech_key in ("sedimentation", "actiflo_carb", "densadeg", "actiflo") and algae > HIGH_RATE_CLARIFIER_ALGAE_LIMIT:
             feasible = False
             flags.append(
                 f"⛔ Algal cell count {algae:,.0f} cells/mL exceeds the upper performance limit "
@@ -117,6 +127,9 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         "coagulation_flocculation": {"turbidity_ntu": 0.60, "toc_mg_l": 0.25, "colour_hu": 0.50, "algal_cells_ml": 0.50},
         "daf": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
         "sedimentation": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.50, "toc_mg_l": 0.15},
+        # Algae removal level with DAF inside the 200,000 cells/mL range; better on turbidity
+        "densadeg": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+        "actiflo": {"turbidity_ntu": 0.93, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
         "rapid_gravity_filtration": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.90, "toc_mg_l": 0.10, "manganese_mg_l": 0.55, "iron_mg_l": 0.80},
         "slow_sand_filtration": {"turbidity_ntu": 0.85, "algal_cells_ml": 0.95, "toc_mg_l": 0.30},
         "mf_uf": {"turbidity_ntu": 0.9995, "algal_cells_ml": 0.9995, "toc_mg_l": 0.05},
@@ -177,6 +190,8 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
     iron_removal = {
         "coagulation_flocculation": 0.70,
         "sedimentation": 0.50,
+        "densadeg": 0.50,
+        "actiflo": 0.50,
         "rapid_gravity_filtration": 0.90,
         "mf_uf": 0.95,
         "ro": 0.99,
@@ -202,7 +217,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
     colour_raw = source_water.get("colour_hu", 10)
     colour_current = predicted.get("colour_hu", colour_raw)
     coag_in_train = any(t in selected_technologies for t in
-                        ("coagulation_flocculation", "daf", "sedimentation", "actiflo_carb"))
+                        ("coagulation_flocculation", "daf", "sedimentation", "actiflo_carb", "densadeg", "actiflo"))
     if coag_in_train and colour_raw > 0:
         # Target removal efficiency based on raw colour load:
         # >120 HU: 88% removal achievable with enhanced coagulation (Prospect target)
@@ -346,6 +361,8 @@ def calculate_energy(plant_type: str, flow_ML_d: float, selected_technologies: l
         "coagulation_flocculation": {"low": 5, "typical": 10, "high": 25},
         "daf": {"low": 30, "typical": 55, "high": 90},
         "sedimentation": {"low": 5, "typical": 10, "high": 25},
+        "densadeg": {"low": 15, "typical": 30, "high": 50},     # reactor turbine, sludge recirculation, scraper
+        "actiflo": {"low": 25, "typical": 45, "high": 80},      # mixers and microsand recirculation
         "rapid_gravity_filtration": {"low": 10, "typical": 20, "high": 40},
         "slow_sand_filtration": {"low": 2, "typical": 5, "high": 12},
         "mf_uf": {"low": 40, "typical": 70, "high": 120},
@@ -397,6 +414,8 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
         "coagulation_flocculation": [coagulant, "polymer"],
         "daf": [coagulant, "polymer"],
         "sedimentation": [],
+        "densadeg": [coagulant, "polymer"],
+        "actiflo": [coagulant, "polymer"],
         "rapid_gravity_filtration": [],
         "slow_sand_filtration": [],
         "mf_uf": ["caustic_soda"],  # cleaning
@@ -777,7 +796,7 @@ def assess_environmental(flow_ML_d: float, selected_technologies: list,
 
     # Residuals generation
     residuals_flags = []
-    if "coagulation_flocculation" in selected_technologies or "sedimentation" in selected_technologies:
+    if any(t in selected_technologies for t in ("coagulation_flocculation", "sedimentation", "densadeg", "actiflo")):
         residuals_flags.append("Coagulation sludge requiring thickening and dewatering for disposal")
     if any(t in selected_technologies for t in ["mf_uf", "nf", "ro"]):
         residuals_flags.append("Membrane backwash/cleaning waste requiring treatment or disposal")

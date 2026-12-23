@@ -51,6 +51,11 @@ class DWBasis:
     daf_recycle_fraction: float = 0.10
     daf_saturator_kpa: float = 500.0
     daf_swd_m: float = 3.0
+    densadeg_rise_m_h: float = 25.0               # over the lamella settling area
+    densadeg_detention_min: float = 15.0          # rapid mix, reactor and settler-thickener
+    densadeg_swd_m: float = 6.0
+    daf_building_area_factor: float = 1.4         # building floor area over DAF cell plan area
+    daf_building_eaves_m: float = 7.0
     actiflo_rise_m_h: float = 40.0
     actiflo_detention_min: float = 10.0
     actiflo_swd_m: float = 6.0
@@ -138,7 +143,9 @@ class DWBasis:
             f"{self.sed_swd_m:g} m. High-rate proprietary clarifiers (lamella, sludge-blanket, ballasted) are much smaller: "
             "substitute the supplier's rate if one is selected.",
             f"DAF: {self.daf_loading_m_h:g} m/h on flow including {self.daf_recycle_fraction:.0%} recycle, saturator at "
-            f"{self.daf_saturator_kpa:g} kPa. Ballasted clarification: {self.actiflo_rise_m_h:g} m/h rise, "
+            f"{self.daf_saturator_kpa:g} kPa, housed in a building of {self.daf_building_area_factor:g} x the cell plan area. "
+            f"Densadeg: {self.densadeg_rise_m_h:g} m/h over the lamella, {self.densadeg_detention_min:g} min detention. "
+            f"Ballasted clarification: {self.actiflo_rise_m_h:g} m/h rise, "
             f"{self.actiflo_detention_min:g} min total detention.",
             f"Rapid gravity filters: {self.rgf_rate_m_h:g} m/h with one filter out of service, cells up to "
             f"{self.rgf_max_cell_m2:g} m², at least {self.rgf_min_filters}; dual media {self.rgf_anthracite_m:g} m anthracite "
@@ -182,7 +189,7 @@ EXCLUSIONS = [
     "Cable, cable ladder and conduit, earthing, lightning protection, lighting and small power installation",
     "High-voltage supply, network connection and supply authority works",
     "Control software, configuration, telemetry and integration with existing systems",
-    "Buildings: filter gallery, membrane hall, chemical building, ozone and UV rooms, control room, laboratory, amenities",
+    "Buildings other than a DAF building: filter gallery, membrane hall, chemical building, ozone and UV rooms, control room, laboratory, amenities",
     "Chemical bunding, delivery bays, safety showers and ventilation",
     "Walkways, handrails, covers, launders, weirs, baffles and access platforms",
     "Final disposal of sludge, brine and other residuals",
@@ -385,8 +392,46 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             motor("Air compressors", 1, 1, 5.5 / b.motor_margin, L, vsd=False)
             n_valves += n * 3
             instruments.append(("Clarified water turbidity meters", n, "one per cell"))
+            # DAF is housed: wind and rain break up the float layer.
+            cells_plan = area / (n - 1) * n
+            floor = cells_plan * b.daf_building_area_factor
+            side = math.sqrt(floor / 2.0)                       # 2:1 plan
+            perimeter = 2.0 * (2.0 * side + side)
+            add("E", "DAF building: floor area", floor, "m²",
+                f"{L}; {b.daf_building_area_factor:g} x the cell plan area of {cells_plan:,.0f} m², for walkways and float handling")
+            add("E", "DAF building: roof", floor, "m²", "portal frame, insulated sheeting")
+            add("E", "DAF building: wall cladding", perimeter * b.daf_building_eaves_m, "m²",
+                f"{b.daf_building_eaves_m:g} m eaves, {2 * side:.0f} m x {side:.0f} m plan")
+            add("E", "DAF building: structural steel frame", floor * 0.045, "t", "45 kg per m² of floor")
+            add("C", "DAF building ventilation system", 1, "No.", f"{L}; humid atmosphere over the cells")
+            add("C", "DAF building overhead crane or monorail", 1, "No.", f"{L}; scraper and drive maintenance")
+            boq.process_assumptions.append(
+                "DAF is housed in a building. Its floor, roof, cladding and frame are measured; "
+                "foundations, lighting and fit-out are not.")
 
-        elif t == "actiflo_carb":
+        elif t == "densadeg":
+            area = qh / b.densadeg_rise_m_h
+            n = max(2, int(math.ceil(area / 150.0)) + 1)
+            vol = qh * b.densadeg_detention_min / 60.0
+            add("B", "Densadeg: lamella settling area", area, "m²",
+                f"{L}; {b.densadeg_rise_m_h:g} m/h rise at design flow; {n} units so one can be out of service")
+            rect("Densadeg units (rapid mix, reactor, settler-thickener)", n, vol / (n - 1) / b.densadeg_swd_m,
+                 b.densadeg_swd_m, L, "units", extra=f"{b.densadeg_detention_min:g} min total detention")
+            motor("Rapid mixers", n, 0, 300.0 ** 2 * 1.0e-3 * (vol / n / 15.0) / 1000.0, L, detail="one per unit; G about 300 s⁻¹")
+            motor("Reactor turbines (internal recirculation)", n, 0,
+                  100.0 ** 2 * 1.0e-3 * (vol / n / 2.0) / 1000.0, L, detail="one per unit; G about 100 s⁻¹")
+            motor("Sludge recirculation pumps", n, 1, _pump_kw(max(qh * 0.04 / n, 2.0), 8.0, b.pump_efficiency), L,
+                  detail="4% of design flow at 8 m, per unit")
+            motor("Sludge extraction pumps", n, 1, _pump_kw(max(qh * 0.01 / n, 2.0), 15.0, b.pump_efficiency), L,
+                  detail="thickened sludge, 1% of design flow at 15 m")
+            add("C", "Lamella settling modules", area, "m²", f"{L}; plan area")
+            add("C", "Thickener scraper drives and mechanisms", n, "No.", f"{L}; one per unit")
+            motor("Scraper drives", n, 0, 0.75 / b.motor_margin, L, vsd=False)
+            n_valves += n * 3
+            instruments += [("Clarified water turbidity meters", n, "one per unit"),
+                            ("Sludge blanket level detectors", n, "one per unit")]
+
+        elif t in ("actiflo_carb", "actiflo"):
             area = qh / b.actiflo_rise_m_h
             n = 2
             vol = qh * b.actiflo_detention_min / 60.0
@@ -401,7 +446,8 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             add("C", "Lamella settling modules", area, "m²", f"{L}; plan area")
             add("C", "Scraper drives and mechanisms", n, "No.", f"{L}; one per train")
             motor("Scraper drives", n, 0, 0.75 / b.motor_margin, L, vsd=False)
-            add("C", "Powdered activated carbon silo and dosing system", 1, "No.", L)
+            if t == "actiflo_carb":
+                add("C", "Powdered activated carbon silo and dosing system", 1, "No.", L)
             add("C", "Microsand, first fill", round(vol * 0.005, 1), "t", f"{L}; about 5 kg per m³ of tank volume")
             n_valves += n * 3
             instruments.append(("Clarified water turbidity meters", n, "one per train"))
@@ -653,6 +699,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     if "soda_ash" in chems:
         soft_mg_l += b.soda_sludge_factor * float(chems["soda_ash"].get("dose_mg_L", 0) or 0)
     produces_sludge = any(t in techs for t in ("coagulation_flocculation", "daf", "sedimentation", "actiflo_carb",
+                                              "densadeg", "actiflo",
                                               "rapid_gravity_filtration", "chemical_softening"))
     solids_kg_d = (solids_mg_l + soft_mg_l) * q_feed_avg if produces_sludge else 0.0   # mg/L × ML/d = kg/d
     cake_ds = b.softening_cake_ds_pct if soft_mg_l > solids_mg_l else b.cake_ds_pct

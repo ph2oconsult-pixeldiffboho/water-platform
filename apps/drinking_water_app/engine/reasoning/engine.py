@@ -70,6 +70,15 @@ class AquaPointReasoningOutput:
     key_warnings: list = field(default_factory=list)
 
 
+def _candidate_pick(output):
+    """The highest-scoring Tier 1 pass among the archetypes that answer the governing constraint, if any."""
+    candidates = list(getattr(output.archetype_selection, "recommendation_candidates", []) or [])
+    passing = [s for s in output.scores if s.tier1_pass and s.archetype_key in candidates]
+    if len(candidates) < 2 or not passing:
+        return None
+    return sorted(passing, key=lambda s: (-s.overall_score, candidates.index(s.archetype_key)))[0]
+
+
 def lrv_framework(inputs: SourceWaterInputs) -> dict:
     """How barriers are credited for this source: the ADWG basis where the category is given."""
     if (getattr(inputs, "adwg_source_category", 0) in ADWG_SOURCE_CATEGORY_LRV
@@ -369,6 +378,31 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
         output.preferred_archetype_rationale = _why
         output.archetype_selection.primary_recommendation = _top.archetype_key
         output.archetype_selection.recommendation_rationale = _why
+    elif _candidate_pick(output) is not None:
+        # Several archetypes answer the governing constraint equally: the highest scorer is preferred.
+        _pick = _candidate_pick(output)
+        output.preferred_archetype_key = _pick.archetype_key
+        output.preferred_archetype_label = _pick.archetype_label
+        _others = [s for s in output.scores if s.tier1_pass and s.archetype_key != _pick.archetype_key
+                   and s.archetype_key in output.archetype_selection.recommendation_candidates]
+        _level = [s for s in _others if s.overall_score == _pick.overall_score]
+        _behind = [s for s in _others if s.overall_score < _pick.overall_score]
+        _why = output.archetype_selection.recommendation_rationale + " "
+        if _level:
+            _why += (f"{_pick.archetype_label} and " + " and ".join(s.archetype_label for s in _level)
+                     + f" score level ({_pick.overall_score:.1f}/10)")
+        else:
+            _why += f"{_pick.archetype_label} scores highest ({_pick.overall_score:.1f}/10)"
+        if _behind:
+            _why += ", against " + ", ".join(f"{s.archetype_label} {s.overall_score:.1f}" for s in _behind)
+        _why += "."
+        if _level:
+            _why += " The scoring does not separate them: choose on site, sludge handling, polymer and vendor evaluation."
+        elif _others and _pick.overall_score - max(s.overall_score for s in _others) < 0.5:
+            _why += " The margin is small: carry the close alternatives forward."
+        output.preferred_archetype_rationale = _why
+        output.archetype_selection.primary_recommendation = _pick.archetype_key
+        output.archetype_selection.recommendation_rationale = _why
     elif logic_score_obj and logic_score_obj.tier1_pass:
         output.preferred_archetype_key = logic_key
         output.preferred_archetype_label = ARCHETYPES.get(logic_key, {}).get("label", logic_key)
@@ -380,9 +414,11 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
         # This prevents abstract scoring from selecting an inappropriate archetype
         # (e.g. DAF for clean groundwater when direct filtration fails Tier 1 on virus LRV).
         FALLBACK_ORDER = {
-            "A": ["B", "C", "D"],      # DF fails → conventional → intensified → DAF
-            "B": ["D", "C", "E"],
-            "D": ["B", "C", "E"],
+            "A": ["B", "C", "J", "D"],      # DF fails → conventional → Densadeg / Actiflo → DAF
+            "B": ["D", "J", "C", "E"],
+            "C": ["J", "D", "B"],
+            "J": ["C", "D", "B"],
+            "D": ["J", "C", "B", "E"],
             "F": ["H", "B"],            # softening fails → membrane or conventional
             "G": ["E", "B"],            # ozone+BAC fails → enhanced coag → conventional
             "H": ["G", "B"],

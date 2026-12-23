@@ -18,7 +18,9 @@ ARCHETYPE_TRAINS = {
           "uv_disinfection", "chlorination"],
     "B": ["screening", "coagulation_flocculation", "sedimentation",
           "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
-    "C": ["screening", "actiflo_carb",
+    "C": ["screening", "coagulation_flocculation", "densadeg",
+          "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
+    "J": ["screening", "coagulation_flocculation", "actiflo",
           "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
     "D": ["screening", "coagulation_flocculation", "daf",
           "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
@@ -39,6 +41,8 @@ ARCHETYPE_TRAINS = {
 CHEM_INJECTION_MAP = {
     "coagulation_flocculation": ["ferric_chloride", "alum", "lime", "caustic_soda"],
     "daf":                      ["ferric_chloride", "alum", "polymer"],
+    "densadeg":                 ["ferric_chloride", "alum", "polymer"],
+    "actiflo":                  ["ferric_chloride", "alum", "polymer"],
     "sedimentation":            ["polymer"],
     "mf_uf":                    ["caustic_soda"],
     "nf":                       ["antiscalant", "acid"],
@@ -68,7 +72,7 @@ SHORT_LABELS = {
     "slow_sand_filtration": "SSF", "mf_uf": "MF/UF", "nf": "NF", "ro": "RO",
     "ozonation": "Ozone", "bac": "BAC", "gac": "GAC", "aop": "UV/AOP",
     "uv_disinfection": "UV", "chlorination": "Cl₂", "chloramination": "NH₂Cl",
-    "actiflo_carb": "Actiflo\nCarb",
+    "actiflo_carb": "Actiflo\nCarb", "densadeg": "Densadeg", "actiflo": "Actiflo",
     "chemical_softening": "Lime\nSoftening", "sludge_thickening": "Sludge\nThickener",
     "pre_filter_chlorination": "Pre-Filt\nCl₂",
     "kmno4_pre_oxidation": "KMnO₄\nPre-Ox", "polydadmac": "pDADMAC",
@@ -79,7 +83,7 @@ RESIDUALS_TECHS = {
     "sedimentation", "daf", "coagulation_flocculation",
     "rapid_gravity_filtration", "slow_sand_filtration",
     "mf_uf", "chemical_softening", "sludge_thickening",
-    "actiflo_carb",
+    "actiflo_carb", "densadeg", "actiflo",
 }
 
 SCORE_LABELS = {
@@ -432,7 +436,7 @@ def render():
     # Inject polydadmac as coagulant aid when ballasted/high-rate clarifier is in the train
     # Densadeg (sedimentation), Actiflo Carb, DAF — all benefit from pDADMAC
     # Prospect PPTP: FeCl3 + pDADMAC standard for Densadeg
-    _ballasted = any(t in sel_train for t in ('sedimentation', 'actiflo_carb', 'daf'))
+    _ballasted = any(t in sel_train for t in ('sedimentation', 'actiflo_carb', 'daf', 'densadeg', 'actiflo'))
     _polydadmac_required = _ballasted and 'polydadmac' not in sel_train
     if _polydadmac_required:
         sel_train = list(sel_train)

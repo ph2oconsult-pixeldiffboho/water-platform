@@ -49,6 +49,19 @@ LRV_BARRIER_CREDITS = {
                               "PAC adsorption credit indicative at >10 min contact time.", "indicative"),
     },
 
+    "densadeg": {
+        "protozoa":  (1.0, 2.0, "Lamella settling with sludge recirculation: credit as for high-rate clarification, "
+                              "conditional on optimised coagulation.", "indicative"),
+        "bacteria":  (0.5, 1.0, "Indicative.", "indicative"),
+        "virus":     (0.0, 0.5, "Limited.", "indicative"),
+    },
+    "actiflo": {
+        "protozoa":  (1.0, 2.0, "Microsand ballasted settling: credit as for high-rate clarification, "
+                              "conditional on optimised coagulation.", "indicative"),
+        "bacteria":  (0.5, 1.0, "Indicative.", "indicative"),
+        "virus":     (0.0, 0.5, "Limited.", "indicative"),
+    },
+
     "daf": {
         "protozoa":  (1.5, 2.0, "DAF effective for Cryptosporidium when well-coagulated. "
                                  "Validated at 1.5–2.0 log in Australian DAF studies (WRc, AWWARF).", "validated"),
@@ -244,8 +257,8 @@ ADWG_PROCESS_CREDITS = {
     "chlorination":        (0.0, 4.0, 4.0),
     "uv_disinfection":     (4.0, 0.5, 4.0),
 }
-ADWG_CLARIFIERS = ("sedimentation", "daf", "lamella_clarification", "ballasted_clarification",
-                   "actiflo_carb", "chemical_softening")
+ADWG_CLARIFIERS = ("sedimentation", "daf", "densadeg", "actiflo", "lamella_clarification",
+                   "ballasted_clarification", "actiflo_carb", "chemical_softening")
 ADWG_FILTER_MONITORING = ("individual_online", "combined_or_grab")
 
 
@@ -426,7 +439,9 @@ ARCHETYPE_DEFAULT_BARRIERS = {
           "chlorination", "uv_disinfection"],
     "B": ["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration",
           "chlorination", "uv_disinfection"],
-    "C": ["coagulation_flocculation", "lamella_clarification", "rapid_gravity_filtration",
+    "C": ["coagulation_flocculation", "densadeg", "rapid_gravity_filtration",
+          "chlorination", "uv_disinfection"],
+    "J": ["coagulation_flocculation", "actiflo", "rapid_gravity_filtration",
           "chlorination", "uv_disinfection"],
     "D": ["coagulation_flocculation", "daf", "rapid_gravity_filtration",
           "chlorination", "uv_disinfection"],

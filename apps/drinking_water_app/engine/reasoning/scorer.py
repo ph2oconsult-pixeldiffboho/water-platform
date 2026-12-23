@@ -94,7 +94,8 @@ SOFTENING_RESIDUALS_PENALTY = 2  # Additional deduction from residuals_burden sc
 VARIABILITY_ROBUSTNESS = {
     "A": 3,   # Direct filtration very sensitive to variability
     "B": 8,   # Conventional sedimentation — proven workhorse
-    "C": 7,   # Intensified — comparable but less proven in extremes
+    "C": 7,   # Densadeg — comparable, needs its sludge inventory
+    "J": 7,   # Actiflo — held level with Densadeg until the two are separated on evidence
     "D": 8,   # DAF — robust for algae/NOM but higher energy
     "E": 7,   # Enhanced coagulation — good but chemical-dependent
     "F": 6,   # Softening — robust for hardness but less so for variability
@@ -108,6 +109,7 @@ EVENT_RESPONSE = {
     "A": 2,   # Very limited — filter overload risk
     "B": 7,   # Good — sedimentation provides buffer
     "C": 7,
+    "J": 7,
     "D": 8,   # DAF responds well to algal events
     "E": 6,
     "F": 5,
@@ -121,6 +123,7 @@ BARRIER_REDUNDANCY = {
     "A": 3,   # Single main barrier — filter only
     "B": 7,
     "C": 7,
+    "J": 7,
     "D": 8,   # DAF + filtration + disinfection
     "E": 7,
     "F": 5,   # Good hardness removal but fewer pathogen barriers
@@ -131,17 +134,17 @@ BARRIER_REDUNDANCY = {
 
 # Capital cost relative scores (low CAPEX = high score)
 CAPEX_SCORES = {
-    "A": 9, "B": 5, "C": 6, "D": 6, "E": 5, "F": 4, "G": 5, "H": 4, "I": 6,
+    "A": 9, "B": 5, "C": 6, "D": 6, "E": 5, "F": 4, "G": 5, "H": 4, "I": 6, "J": 6,
 }
 
 # Expandability
 EXPANDABILITY_SCORES = {
-    "A": 7, "B": 5, "C": 8, "D": 7, "E": 6, "F": 4, "G": 7, "H": 6, "I": 5,
+    "A": 7, "B": 5, "C": 8, "D": 7, "E": 6, "F": 4, "G": 7, "H": 6, "I": 5, "J": 8,
 }
 
 # Delivery risk (technology maturity, supply chain)
 DELIVERY_RISK_SCORES = {
-    "A": 9, "B": 9, "C": 7, "D": 8, "E": 8, "F": 7, "G": 6, "H": 6, "I": 6,
+    "A": 9, "B": 9, "C": 7, "D": 8, "E": 8, "F": 7, "G": 6, "H": 6, "I": 6, "J": 7,
 }
 
 
@@ -167,6 +170,31 @@ DAF_FIT = {
     ("high", True): (5, 4),        ("high", False): (3, 3),
     ("sustained", True): (3, 3),   ("sustained", False): (3, 3),
 }
+
+
+# DAF is housed in a building over the cells; Densadeg and Actiflo are not.
+DAF_BUILDING_FOOTPRINT_PENALTY = 1
+
+# Densadeg (C) and Actiflo (J) score level with DAF on algae inside their range.
+HIGH_RATE_CLARIFIERS = ("C", "J")
+HIGH_RATE_CLARIFIER_ALGAE_LIMIT = 200_000    # cells/mL
+
+
+def has_algae(inputs: SourceWaterInputs) -> bool:
+    return (inputs.algae_risk in ("moderate", "high", "confirmed_bloom")
+            or getattr(inputs, "cyanobacteria_confirmed", False))
+
+
+def high_rate_clarifier_source_fit(key: str, inputs: SourceWaterInputs) -> tuple:
+    """
+    (variability robustness, event response) for Densadeg or Actiflo. On an algae water inside
+    200,000 cells/mL they take DAF's algae values, so the three are level on algae; turbidity
+    does not reduce them, as it does DAF. Otherwise their own table values apply.
+    """
+    own = (VARIABILITY_ROBUSTNESS[key], EVENT_RESPONSE[key])
+    if has_algae(inputs) and inputs.algal_cells_per_ml <= HIGH_RATE_CLARIFIER_ALGAE_LIMIT:
+        return max(own[0], VARIABILITY_ROBUSTNESS["D"]), max(own[1], EVENT_RESPONSE["D"])
+    return own
 
 
 def daf_has_flotation_driver(inputs: SourceWaterInputs) -> bool:
@@ -262,6 +290,8 @@ def score_archetypes(
         s.event_response = EVENT_RESPONSE.get(key, 5)
         if key == "D":
             s.variability_robustness, s.event_response = daf_source_fit(inputs)
+        elif key in HIGH_RATE_CLARIFIERS:
+            s.variability_robustness, s.event_response = high_rate_clarifier_source_fit(key, inputs)
         s.barrier_redundancy = BARRIER_REDUNDANCY.get(key, 5)
         s.operability = OPERABILITY_SCORES.get(arch_data.get("operability", ""), 5)
         # Scale operability for remote/small sites
@@ -277,6 +307,8 @@ def score_archetypes(
         s.energy_demand = ENERGY_SCORES.get(arch_data.get("energy_class", "moderate"), 5)
         s.chemical_demand = CHEMICAL_SCORES.get(arch_data.get("chemical_class", "moderate"), 5)
         s.footprint = FOOTPRINT_SCORES.get(arch_data.get("footprint_class", "moderate"), 5)
+        if key == "D":
+            s.footprint = max(1, s.footprint - DAF_BUILDING_FOOTPRINT_PENALTY)
         residuals = residuals_assessments.get(key)
         s.residuals_burden = RESIDUALS_SCORES.get(
             residuals.complexity_rating if residuals else "moderate", 5

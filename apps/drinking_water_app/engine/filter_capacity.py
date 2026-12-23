@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional
 
 from .solids import SolidsBasis, coagulation_solids_mg_l
 
-CLARIFIERS = ("sedimentation", "daf", "actiflo_carb", "chemical_softening")
+CLARIFIERS = ("sedimentation", "daf", "densadeg", "actiflo", "actiflo_carb", "chemical_softening")
 FILTER_KEY = "rapid_gravity_filtration"
 
 
@@ -34,7 +34,8 @@ FILTER_KEY = "rapid_gravity_filtration"
 class CapacityBasis:
     # share of the coagulation solids that passes each clarifier to the filters
     clarifier_carryover: Dict[str, float] = field(default_factory=lambda: {
-        "sedimentation": 0.10, "daf": 0.08, "actiflo_carb": 0.05, "chemical_softening": 0.10})
+        "sedimentation": 0.10, "daf": 0.08, "densadeg": 0.08, "actiflo": 0.08, "actiflo_carb": 0.05,
+        "chemical_softening": 0.10})
     wash_minutes_offline: float = 30.0         # a filter is out of service this long per wash
     filters_per_wash_system: int = 12          # one wash at a time for each 12 filters
     available_head_m: float = 2.0              # head for clogging, where the filters are not described

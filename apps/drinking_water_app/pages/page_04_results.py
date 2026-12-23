@@ -250,7 +250,7 @@ def render():
 
     # Reasoning context strip
     if r_result:
-        rc = "#2ecc71" if r_result.preferred_archetype_key in ["B","C","D"] else "#4a9eff"
+        rc = "#2ecc71" if r_result.preferred_archetype_key in ["B","C","D","J"] else "#4a9eff"
         st.markdown(f"""
             <div style="background:#0a1d2e;border-left:3px solid #4a9eff;padding:0.65rem 1rem;
                         border-radius:0 6px 6px 0;margin:0.5rem 0;font-size:0.83rem;color:#1a56a0">
