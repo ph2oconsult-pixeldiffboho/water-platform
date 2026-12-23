@@ -57,6 +57,7 @@ _TECH_LABELS = {
     "granular_sludge":"Aerobic Granular Sludge",
     "mabr_bnr":       "MABR + BNR",
     "bnr_mbr":        "BNR + MBR",
+    "mbr":            "MBR (Integrated)",
     "ifas_mbbr":      "IFAS / MBBR",
     "ad_chp":         "Anaerobic Digestion + CHP",
     "anmbr":          "Anaerobic MBR",
@@ -122,7 +123,7 @@ def assess_technology_fit(
         criteria.append(_cod_tkn_bnr(cod_tkn))  # same carbon limit as BNR
 
     # ── BNR + MBR ─────────────────────────────────────────────────────────
-    elif tech_code == "bnr_mbr":
+    elif tech_code in ("bnr_mbr", "mbr"):
         criteria.append(_temperature_bnr(T))
         criteria.append(_reuse_mbr(is_reuse_quality))
         criteria.append(_footprint_mbr())

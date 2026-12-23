@@ -49,12 +49,16 @@ class MBRInputs:
     """Design parameters for the MBR process."""
 
     # ── Membrane design ────────────────────────────────────────────────────
-    design_flux_lmh: float = 25.0
-    # Net design flux (L/m²/h). Conservative range: 15–25.
-    # > 30 LMH increases fouling risk for municipal wastewater.
+    design_flux_lmh: Optional[float] = None
+    # Net design flux at average flow (L/m²/h). None = the municipal default for the
+    # membrane configuration (hollow fibre 20, flat sheet 18). Municipal range 15–25.
 
-    peak_flux_lmh: float = 40.0
-    # Peak flux for membrane sizing check (usually 1.5–2× average flux).
+    peak_flux_ratio: float = 1.4
+    # Peak flux as a multiple of the average design flux. Membrane area is checked at
+    # the peak flow factor against this flux.
+
+    peak_flux_lmh: Optional[float] = None
+    # Explicit peak flux (L/m²/h). None = peak_flux_ratio × design flux.
 
     membrane_configuration: str = "hollow_fibre"
     # "hollow_fibre" — most common; lower cost per m²
@@ -65,16 +69,18 @@ class MBRInputs:
     # Critical to prevent rag accumulation on membranes.
 
     # ── Biological design ──────────────────────────────────────────────────
-    srt_days: float = 15.0
-    # SRT (days). Longer than CAS (8–12d) → lower yield, better effluent.
-    # Typical MBR: 12–25 days.
+    srt_days: float = 20.0
+    # Total sludge age (days). Municipal MBR 15–30 d.
 
-    mlss_mg_l: float = 10000.0
-    # Mixed liquor SS (mg/L). Higher than CAS; typically 8,000–12,000.
-    # > 12,000 increases viscosity and fouling propensity.
+    mlss_mg_l: Optional[float] = None
+    # Bioreactor mixed liquor (mg/L). None = the municipal default for the membrane
+    # configuration (hollow fibre 9,000; flat sheet 11,000). Municipal range 8,000–12,000.
 
-    design_temperature_celsius: float = 20.0
-    # Basin temperature (°C). Flux de-rating applied at T < 20°C.
+    design_temperature_celsius: Optional[float] = None
+    # Basin temperature (°C). None = the scenario's influent temperature.
+
+    do_aerobic_mg_l: float = 2.0
+    # Aerobic zone dissolved oxygen setpoint (mg/L), used in the nitrification check.
 
     anoxic_fraction: float = 0.30
     # Fraction of reactor volume as pre-anoxic zone for TN removal.
@@ -85,6 +91,7 @@ class MBRInputs:
 
     _field_bounds: dict = field(default_factory=lambda: {
         "design_flux_lmh":          (10, 45),
+        "peak_flux_ratio":          (1.0, 2.0),
         "srt_days":                 (5, 40),
         "mlss_mg_l":                (6000, 15000),
         "design_temperature_celsius": (10, 35),
@@ -95,6 +102,14 @@ class MBRInputs:
 # ─────────────────────────────────────────────────────────────────────────────
 # TECHNOLOGY CLASS
 # ─────────────────────────────────────────────────────────────────────────────
+
+# Municipal design basis by membrane configuration, aligned with the ph2O MBR Designer
+# municipal preset: average flux (LMH), bioreactor MLSS (mg/L), scour air (Nm³/m²·h).
+MBR_CONFIG_DEFAULTS = {
+    "hollow_fibre": {"flux_lmh": 20.0, "mlss_mg_l":  9000.0, "sad_m3_m2_h": 0.30},
+    "flat_sheet":   {"flux_lmh": 18.0, "mlss_mg_l": 11000.0, "sad_m3_m2_h": 0.50},
+}
+
 
 class MBRTechnology(BaseTechnology):
     """
@@ -132,6 +147,13 @@ class MBRTechnology(BaseTechnology):
         design_flow_mld: float,
         inputs: MBRInputs,
     ) -> TechnologyResult:
+
+        _cfg = MBR_CONFIG_DEFAULTS.get(inputs.membrane_configuration,
+                                       MBR_CONFIG_DEFAULTS["hollow_fibre"])
+        design_flux = float(inputs.design_flux_lmh) if inputs.design_flux_lmh else _cfg["flux_lmh"]
+        mlss        = float(inputs.mlss_mg_l) if inputs.mlss_mg_l else _cfg["mlss_mg_l"]
+        peak_flux   = (float(inputs.peak_flux_lmh) if inputs.peak_flux_lmh
+                       else design_flux * inputs.peak_flux_ratio)
 
         r = TechnologyResult(
             technology_name=self.technology_name,
@@ -173,13 +195,15 @@ class MBRTechnology(BaseTechnology):
         # De-rating factor (Judd 2011): flux_T = flux_20 × (T/20)^0.5 approximately
         # More precise: kinematic viscosity ratio ν(20)/ν(T)
         import math
-        T = inputs.design_temperature_celsius
+        T = (float(inputs.design_temperature_celsius)
+             if inputs.design_temperature_celsius is not None
+             else self._get_eng("influent_temperature_celsius", 20.0))
         # Kinematic viscosity of water (mm²/s): approximate fit
         nu_20 = 1.004   # mm²/s at 20°C
         nu_T  = 1.004 * math.exp(-0.025 * (T - 20.0))   # simple exponential fit
         nu_T  = max(nu_T, 0.5)   # physical floor
         flux_derate = nu_20 / nu_T    # derate factor (< 1 at low T)
-        effective_flux = inputs.design_flux_lmh * flux_derate
+        effective_flux = design_flux * flux_derate
 
         if T < 15.0:
             r.notes.warn(
@@ -190,17 +214,17 @@ class MBRTechnology(BaseTechnology):
             )
 
         # Flux check: > 30 LMH is aggressive for municipal wastewater
-        if inputs.design_flux_lmh > 30.0:
+        if design_flux > 30.0:
             r.notes.warn(
-                f"⚠ Design flux {inputs.design_flux_lmh} LMH exceeds 30 LMH. "
+                f"⚠ Design flux {design_flux} LMH exceeds 30 LMH. "
                 "Municipal wastewater MBRs typically operate at 15–25 LMH (net). "
                 "Confirm with membrane vendor for this feed quality."
             )
 
         # MLSS fouling warning
-        if inputs.mlss_mg_l > 12000.0:
+        if mlss > 12000.0:
             r.notes.warn(
-                f"⚠ MLSS {inputs.mlss_mg_l:,.0f} mg/L exceeds 12,000 mg/L. "
+                f"⚠ MLSS {mlss:,.0f} mg/L exceeds 12,000 mg/L. "
                 "High MLSS increases viscosity and fouling propensity. "
                 "Operating data suggests flux reduction > 15% above 12,000 mg/L "
                 "(Judd 2011 §4.2)."
@@ -212,30 +236,51 @@ class MBRTechnology(BaseTechnology):
         gross_flux  = effective_flux * net_gross
         # Area from average flow
         mem_area_av = flow_lph / gross_flux
-        # Area from peak flow check (peak factor 2.5× with peak_flux limit)
-        mem_area_pk = flow_lph * 2.5 / inputs.peak_flux_lmh
+        # Area at peak flow: the scenario's peak flow factor against the peak flux.
+        # Peak flux carries the same temperature de-rating; no downtime allowance at peak.
+        peak_factor = self._get_eng("peak_flow_factor", 2.5)
+        mem_area_pk = flow_lph * peak_factor / (peak_flux * flux_derate)
         mem_area_m2 = max(mem_area_av, mem_area_pk)
+        area_governed_by = "peak flow" if mem_area_pk > mem_area_av else "average flow"
 
         r.notes.add_assumption(
             f"Membrane area: {mem_area_m2:,.0f} m² "
-            f"(design flux {inputs.design_flux_lmh} LMH, T-corrected {effective_flux:.1f} LMH, "
+            f"(design flux {design_flux} LMH, T-corrected {effective_flux:.1f} LMH, "
             f"net/gross={net_gross}, {inputs.membrane_configuration}) — Judd 2011"
+        )
+        r.notes.add_assumption(
+            f"Membrane area governed by {area_governed_by}: average {mem_area_av:,.0f} m², "
+            f"peak {mem_area_pk:,.0f} m² at {peak_factor:.2f}× flow and {peak_flux:.1f} LMH "
+            f"({peak_flux/design_flux:.2f}× average flux)."
         )
 
         # ── 4. Biological zone sizing ──────────────────────────────────────
-        y_obs    = self._get_eng("mbr_observed_yield", 0.25)   # Lower at long SRT
+        # Observed yield falls with sludge age (same form as the BNR + MBR hybrid model).
+        Y_true   = 0.60
+        kd       = 0.08
+        y_obs    = Y_true / (1.0 + kd * inputs.srt_days)
         vss_tss  = self._get_eng("vss_to_tss_ratio", 0.80)
         vss_prod = y_obs * bod_removed
         tss_prod = vss_prod / vss_tss
-        reactor  = vss_prod * inputs.srt_days * 1000.0 / (inputs.mlss_mg_l * vss_tss)
+        # Mixed liquor inventory = sludge age × (biological + inert influent solids)
+        inorg_tss    = flow_m3_day * inf["tss_mg_l"] * (1.0 - vss_tss) / 1000.0
+        total_sludge = tss_prod + inorg_tss
+        reactor  = total_sludge * inputs.srt_days * 1000.0 / mlss
         hrt_hr   = reactor / flow_m3_day * 24.0
+        r.performance.additional["mlss_solids_production_kgds_day"] = round(total_sludge, 0)
+        r.notes.add_assumption(
+            f"Reactor sized for biological plus inert solids: {total_sludge:,.0f} kg TSS/d at "
+            f"{inputs.srt_days:.1f} d and {mlss:,.0f} mg/L ({tss_prod:,.0f} biological, "
+            f"{inorg_tss:,.0f} inert)."
+        )
 
-        r.sludge.biological_sludge_kgds_day = round(tss_prod, 1)
+        r.sludge.biological_sludge_kgds_day = round(total_sludge, 1)
         r.sludge.vs_fraction = vss_tss
         r.sludge.feed_ts_pct = 1.5
 
         r.notes.add_assumption(
-            f"y_obs = {y_obs} kgVSS/kgBOD (MBR long SRT, Judd 2011 Table 4.1)"
+            f"y_obs = {y_obs:.3f} kgVSS/kgBOD at SRT {inputs.srt_days:.0f} d "
+            f"(Y 0.60, kd 0.08 /d)"
         )
 
         # ── 5. Energy: biological aeration ────────────────────────────────
@@ -252,7 +297,7 @@ class MBRTechnology(BaseTechnology):
         bio_aer_kwh = o2_kg / sae
 
         # ── 6. Energy: membrane scour aeration ────────────────────────────
-        sad        = self._get_eng("mbr_sad", 0.30)   # m³ air/m²membrane/h (Judd Table 3.3)
+        sad        = self._get_eng("mbr_sad", _cfg["sad_m3_m2_h"])   # Nm³ air/m² membrane/h
         scour_kwh  = sad * mem_area_m2 * 24.0 * 0.006  # 0.006 kWh/m³ air (Judd 2011)
         # Compression energy at ~60 kPa (4.5m submergence + 15 kPa losses):
         # ~0.006 kWh/m³ air. This gives scour ≈ 100–150 kWh/ML, total MBR ≈ 400–600 kWh/ML
@@ -270,7 +315,10 @@ class MBRTechnology(BaseTechnology):
         perm_kwh = (tmp_kpa * 1000 * flow_lph / 1000 * 24) / (3600 * 1000 * pump_eff)
 
         # ── 8. Energy: RAS pumping ────────────────────────────────────────
-        ras_kwh = (flow_m3_day * 1.0 * 3.0 * 9810) / (3600 * 1000 * pump_eff) * 24.0
+        # Mixed liquor recirculation from the membrane tanks at 4 × average flow against 3 m head.
+        # (An earlier version multiplied a daily energy by 24 and overstated this 24-fold.)
+        recirc_ratio = 4.0
+        ras_kwh = (flow_m3_day * recirc_ratio * 3.0 * 9810) / (3600 * 1000 * pump_eff)
 
         # ── 9. Energy: fine screening ─────────────────────────────────────
         screen_kwh = flow_m3_day * 0.005 if inputs.include_fine_screening else 0.0
@@ -298,6 +346,39 @@ class MBRTechnology(BaseTechnology):
             f"(every {cip_days} days; Judd 2011 §3.4)"
         )
 
+        # ── 10b. Nitrification at the aerobic sludge age ──────────────────
+        from core.engineering.nitrification import (
+            assess_nitrification_srt, effluent_nh4_at_srt, NIT_ADEQUATE,
+        )
+        aerobic_srt = inputs.srt_days * (1.0 - inputs.anoxic_fraction)
+        _nh4_cap    = inf["tn_mg_l"] * nh4_frac
+        _nh4_kin    = min(effluent_nh4_at_srt(aerobic_srt, T, inputs.do_aerobic_mg_l), _nh4_cap)
+        r.performance.additional["effluent_nh4_kinetic_mg_l"] = round(_nh4_kin, 2)
+        if _nh4_kin > eff_nh4 * 1.02:
+            r.notes.warn(
+                f"⚠ Nitrifier kinetics give {_nh4_kin:.1f} mg/L ammonia at an aerobic sludge age of "
+                f"{aerobic_srt:.1f} d and {T:.0f}°C, above the {eff_nh4:.1f} mg/L target. "
+                "Lengthen the sludge age or reduce the anoxic fraction."
+            )
+            eff_nh4 = round(_nh4_kin, 2)
+        _nit = assess_nitrification_srt(
+            aerobic_srt_days  = aerobic_srt,
+            temperature_c     = T,
+            effluent_nh4_mg_l = self._get_eng("effluent_nh4_mg_l", 1.0),
+            do_mg_l           = inputs.do_aerobic_mg_l,
+        )
+        r.performance.additional.update({
+            "aerobic_srt_days":         round(_nit.aerobic_srt_days, 1),
+            "nit_min_aerobic_srt_days": (round(_nit.min_aerobic_srt_days, 1)
+                                         if _nit.min_aerobic_srt_days != float("inf") else None),
+            "nit_srt_safety_factor":    round(_nit.safety_factor, 2),
+            "nit_srt_status":           _nit.status,
+        })
+        if _nit.status == NIT_ADEQUATE:
+            r.notes.add_assumption("Nitrification sludge age: " + _nit.message)
+        else:
+            r.notes.warn("⚠ Nitrification sludge age: " + _nit.message)
+
         # ── 11. Effluent quality ───────────────────────────────────────────
         r.performance.effluent_bod_mg_l = eff_bod
         r.performance.effluent_tss_mg_l = eff_tss
@@ -311,13 +392,19 @@ class MBRTechnology(BaseTechnology):
         r.performance.footprint_m2 = round(reactor * 0.20, 0)
         # Footprint = full bioreactor (pre-anoxic + aerobic/membrane zones) at ~5m depth.
         # No secondary clarifier required — this is the primary footprint saving vs BNR.
-        # MLSS = 10,000 mg/L (2.5× BNR) is what drives the compact reactor volume.
+        # The high bioreactor MLSS is what drives the compact reactor volume.
         # Excludes: screening building, chemical dosing area, sludge handling.
         r.performance.additional.update({
             "membrane_area_m2":          round(mem_area_m2, 0),
             "membrane_configuration":    inputs.membrane_configuration,
-            "design_flux_lmh":           inputs.design_flux_lmh,
+            "design_flux_lmh":           design_flux,
             "effective_flux_lmh":        round(effective_flux, 1),
+            "peak_flux_lmh":             round(peak_flux, 1),
+            "membrane_area_average_m2":  round(mem_area_av, 0),
+            "membrane_area_peak_m2":     round(mem_area_pk, 0),
+            "membrane_area_governed_by": area_governed_by,
+            "mlss_mg_l":                 mlss,
+            "srt_days":                  inputs.srt_days,
             "cip_interval_days":         cip_days,
             "tmp_kpa":                   tmp_kpa,
             "lrv_cryptosporidium":       4.0,    # NRMMC 2008 Table B3
@@ -347,7 +434,7 @@ class MBRTechnology(BaseTechnology):
         r.notes.add_assumption(
             f"Footprint basis: full bioreactor (pre-anoxic {inputs.anoxic_fraction:.0%} + "
             f"aerobic/membrane {1-inputs.anoxic_fraction:.0%}) at ~5m depth. "
-            "No secondary clarifier required. High MLSS (10,000 mg/L) is the primary "
+            f"No secondary clarifier required. High MLSS ({mlss:,.0f} mg/L) is the primary "
             "driver of compact footprint vs conventional BNR (4,000 mg/L)."
         )
 
@@ -363,7 +450,7 @@ class MBRTechnology(BaseTechnology):
         r.risk.additional_flags["rag_accumulation_risk"]  = (
             "High" if not inputs.include_fine_screening else "Low"
         )
-        if inputs.mlss_mg_l > 12000:
+        if mlss > 12000:
             r.risk.additional_flags["high_mlss_fouling_risk"] = "Moderate"
 
         # ── 14. CAPEX ─────────────────────────────────────────────────────
@@ -450,7 +537,7 @@ class MBRTechnology(BaseTechnology):
             CostItem(
                 "Sludge disposal",
                 "sludge_disposal_per_tds",
-                tss_prod / 1000.0,
+                total_sludge / 1000.0,
                 "t DS/day",
             ),
         ]
@@ -464,13 +551,14 @@ class MBRTechnology(BaseTechnology):
 
         # ── 16. Assumptions log ───────────────────────────────────────────
         r.assumptions_used = {
-            "design_flux_lmh":           inputs.design_flux_lmh,
+            "design_flux_lmh":           design_flux,
             "effective_flux_lmh":        round(effective_flux, 1),
             "membrane_configuration":    inputs.membrane_configuration,
             "net_gross_factor":          net_gross,
             "srt_days":                  inputs.srt_days,
-            "mlss_mg_l":                 inputs.mlss_mg_l,
-            "y_obs_kgvss_kgbod":         y_obs,
+            "mlss_mg_l":                 mlss,
+            "y_obs_kgvss_kgbod":         round(y_obs, 3),
+            "peak_flux_ratio":           round(peak_flux / design_flux, 2),
             "alpha_factor":              alpha,
             "sae_process_kg_o2_kwh":     round(sae, 2),
             "mbr_sad_m3_m2_h":          sad,

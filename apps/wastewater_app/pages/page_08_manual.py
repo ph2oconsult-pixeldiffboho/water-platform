@@ -271,7 +271,7 @@ See the **Digital Twin** tab in this manual for detailed guidance.
                 "category": "Biological Treatment",
                 "description": "Activated sludge with submerged membranes replacing secondary clarifiers. Produces high-quality effluent with pathogen LRV credits.",
                 "best_for": "Reuse projects, tight effluent limits, land-constrained sites",
-                "key_assumptions": "Design flux 25 LMH, SRT 15 days, MLSS 10,000 mg/L, SAD 0.30 m³/m²/h",
+                "key_assumptions": "Hollow fibre: flux 20 LMH, MLSS 9,000 mg/L, SAD 0.30 m³/m²/h. Flat sheet: 18 LMH, 11,000 mg/L, 0.50. Sludge age 20 days, peak flux 1.4× average",
                 "key_outputs": "Effluent TSS <1 mg/L, BOD <3 mg/L, 4-log Cryptosporidium LRV, membrane area",
                 "limitations": "Highest energy of biological options (scour aeration). Membrane replacement is dominant OPEX.",
                 "energy": "0.6–1.2 kWh/m³",

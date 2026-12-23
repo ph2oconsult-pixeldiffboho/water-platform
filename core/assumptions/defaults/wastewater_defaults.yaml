@@ -128,7 +128,7 @@ engineering_assumptions:
 
   # Sludge yield
   activated_sludge_observed_yield: 0.38    # kgVSS/kgBOD (aerobic, ~10d SRT)
-  mbr_observed_yield: 0.25                 # kgVSS/kgBOD (MBR, ~15d SRT)
+  mbr_observed_yield: 0.25                 # kgVSS/kgBOD. No longer read: the integrated MBR model derives yield from sludge age
   vss_to_tss_ratio: 0.80
 
   # Aeration

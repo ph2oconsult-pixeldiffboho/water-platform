@@ -161,6 +161,31 @@ SIGNATURES: Dict[str, TechnologySignature] = {
         notes="Hollow-fibre or flat-sheet submerged membranes replace secondary clarifiers.",
     ),
 
+    "mbr": TechnologySignature(
+        code="mbr",
+        name="MBR (Integrated)",
+        process_type="membrane_bioreactor",
+        has_secondary_clarifiers=False,
+        has_ras=True,
+        has_mlr=True,
+        uses_batch_cycles=False,
+        typical_mlss_mg_l=(8000, 12000),
+        typical_srt_days=(15, 30),
+        typical_hrt_hours=(6, 12),
+        typical_yobs_kgvss_kgbod=(0.20, 0.30),
+        footprint_factor_vs_bnr=(0.30, 0.60),
+        sludge_factor_vs_bnr=(0.60, 0.90),
+        energy_factor_vs_bnr=(1.40, 2.00),
+        capex_factor_vs_bnr=(1.20, 2.00),
+        risk_profile={
+            "technical": "Low", "implementation": "Moderate",
+            "operational": "High", "regulatory": "Low",
+        },
+        advantage_vs_bnr="Smallest footprint; best effluent solids barrier; reuse-ready",
+        penalty_vs_bnr="Highest energy; membrane area set by peak flow; fouling/replacement O&M",
+        notes="Whole bioreactor at membrane MLSS (8-12 g/L); submerged membranes replace clarifiers.",
+    ),
+
     "ifas_mbbr": TechnologySignature(
         code="ifas_mbbr",
         name="IFAS / MBBR",

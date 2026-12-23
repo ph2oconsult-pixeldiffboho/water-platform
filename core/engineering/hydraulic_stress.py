@@ -40,6 +40,7 @@ HRT_MIN: Dict[str, float] = {
     "granular_sludge": 1.5,    # AGS SBR: fill-limited, not HRT-limited
     "mabr_bnr":        2.0,    # same as BNR (same clarifier train)
     "bnr_mbr":         1.5,    # MBR: higher biomass density, lower HRT acceptable
+    "mbr":             1.5,
     "ifas_mbbr":       2.5,    # IFAS: fixed film needs more contact time at peak
     "anmbr":           3.0,    # anaerobic: more sensitive to hydraulic surges
     "mob":             3.0,

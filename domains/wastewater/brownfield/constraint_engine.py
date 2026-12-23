@@ -55,6 +55,7 @@ _RAS_RATIO_BY_TECH: Dict[str, float] = {
     "bnr":             1.0,
     "granular_sludge": 0.0,   # AGS: no external RAS — internal recirculation
     "bnr_mbr":         0.5,   # MBR: lower RAS (MLSS controls at membrane)
+    "mbr":             0.5,
     "ifas_mbbr":       1.0,
     "mabr_bnr":        1.0,
     "anmbr":           0.5,
@@ -65,6 +66,7 @@ _MLR_RATIO_BY_TECH: Dict[str, float] = {
     "bnr":             4.0,   # pre-DN requires high MLR
     "granular_sludge": 0.0,   # no separate MLR train
     "bnr_mbr":         4.0,
+    "mbr":             4.0,
     "ifas_mbbr":       0.0,   # MBBR / IFAS: no discrete MLR
     "mabr_bnr":        3.0,
     "anmbr":           0.0,
@@ -76,6 +78,7 @@ _UPGRADE_SHUTDOWN_DAYS_BY_TECH: Dict[str, int] = {
     "bnr":             0,     # typically no shutdown — existing process continues
     "granular_sludge": 30,    # SBR conversion needs bypass period
     "bnr_mbr":         21,    # membrane installation requires aeration zone shutdown
+    "mbr":             21,
     "ifas_mbbr":       7,     # media installation — short zone-by-zone shutdown
     "mabr_bnr":        14,    # module insertion into aerobic zone
     "anmbr":           30,
@@ -356,7 +359,7 @@ def _check_clarifier(
     Technologies without secondary clarifiers (MBR, AGS) → SKIP.
     """
     # Technologies that do not use conventional secondary clarifiers
-    _no_clarifier_techs = {"granular_sludge", "bnr_mbr", "anmbr"}
+    _no_clarifier_techs = {"granular_sludge", "bnr_mbr", "mbr", "anmbr"}
     if tech_code in _no_clarifier_techs:
         return ConstraintCheck(
             name="Clarifier SOR", status="SKIP",

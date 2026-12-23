@@ -48,6 +48,13 @@ _CONSTRUCTABILITY_PROFILES: Dict[str, Dict[str, float]] = {
         "programme_months":       20,
         "contractor_capability":  65,   # MABR novel — limited contractor familiarity
     },
+    "mbr": {
+        "retrofit_complexity":    60,   # whole bioreactor rebuilt around membrane MLSS
+        "temp_works_shutdown":    50,
+        "staging_options":        45,   # membrane trains can be staged
+        "programme_months":       24,
+        "contractor_capability":  45,
+    },
     "bnr_mbr": {
         "retrofit_complexity":    55,   # new membrane tanks, significant additional civil
         "temp_works_shutdown":    50,   # significant shutdown for membrane infrastructure

@@ -145,7 +145,7 @@ def run(scenario: Any, tech_code: str = None) -> QAResult:
               f"AGS SBR fill check ✅ — fill ratio {fill_ratio:.2f}× guideline at peak.")
 
     # ── P4: Peak flow not assessed at all ─────────────────────────────────
-    if tech_code not in ("bnr", "granular_sludge", "bnr_mbr", "ifas_mbbr", "mabr_bnr"):
+    if tech_code not in ("bnr", "granular_sludge", "bnr_mbr", "mbr", "ifas_mbbr", "mabr_bnr"):
         pass   # unknown technology
     elif flow_mld == 0:
         f("P4", Severity.WARN,

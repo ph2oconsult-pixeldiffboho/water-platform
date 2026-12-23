@@ -109,7 +109,7 @@ def run_cross_scenario(scenarios: list) -> "QAResult":
             "name":        sc.scenario_name,
             "capex":       cr.capex_total if cr else 0,
             "footprint":   perf.get("footprint_m2") or 0,
-            "has_membranes": tc in ("bnr_mbr", "adv_reuse") if tc else False,
+            "has_membranes": tc in ("bnr_mbr", "mbr", "adv_reuse") if tc else False,
             "has_specialist": tc in ("mabr_bnr", "granular_sludge") if tc else False,
         })
 

@@ -104,7 +104,7 @@ class CostingEngine:
             # Conventional (BNR, IFAS, clarifiers): 1.5% CAPEX/yr
             # Novel/specialist (MABR, AGS, MBR): 2.0% CAPEX/yr
             # Ref: WEF Cost Estimating Manual 2018, Table 6-3; GHD AU utility benchmarks
-            _novel_techs = {"mabr_bnr", "granular_sludge", "bnr_mbr", "anmbr", "adv_reuse"}
+            _novel_techs = {"mabr_bnr", "granular_sludge", "bnr_mbr", "mbr", "anmbr", "adv_reuse"}
             _is_novel = any(tc in _novel_techs for tc in self._current_tech_codes)
             _default_maint_pct = 0.020 if _is_novel else 0.015
             _user_maint_override = self._get(
