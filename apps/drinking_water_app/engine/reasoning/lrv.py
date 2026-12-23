@@ -216,6 +216,39 @@ DEFAULT_LRV_TARGETS = {
 }
 
 
+# ─── ADWG health-based targets ───────────────────────────────────────────────
+# Required log reductions by source water category, Australian Drinking Water
+# Guidelines, Appendix 3 (source water categories 1 to 4).
+ADWG_SOURCE_CATEGORY_LRV = {
+    1: {"protozoa": 0.0, "virus": 0.0, "bacteria": 4.0},   # fully protected
+    2: {"protozoa": 3.0, "virus": 4.0, "bacteria": 4.0},   # moderate protection
+    3: {"protozoa": 4.0, "virus": 5.0, "bacteria": 5.0},   # poor protection
+    4: {"protozoa": 5.0, "virus": 6.0, "bacteria": 6.0},   # unprotected surface water
+}
+ADWG_SOURCE_CATEGORY_LABEL = {
+    1: "Category 1: fully protected", 2: "Category 2: moderate protection",
+    3: "Category 3: poor protection", 4: "Category 4: unprotected surface water",
+}
+
+# Credits by process under the health-based targets framework. Filtration is
+# credited as one process with the coagulation and clarification ahead of it,
+# and the credit depends on how filtered water turbidity is monitored:
+#   individual_online   each filter, online and continuous, at or below 0.2 NTU for 95% of the time
+#   combined_or_grab    combined filtrate or grab samples
+# Values: (protozoa, virus, bacteria). Chlorine at a Ct of 15 mg.min/L. UV at 40 mJ/cm2,
+# where the virus credit is set by adenovirus.
+ADWG_PROCESS_CREDITS = {
+    "conventional_filtration": {"individual_online": (4.0, 2.0, 2.0), "combined_or_grab": (2.5, 2.0, 2.0)},
+    "direct_filtration":       {"individual_online": (3.5, 1.0, 1.0), "combined_or_grab": (2.0, 1.0, 1.0)},
+    "membrane_filtration": (4.0, 0.0, 4.0),
+    "chlorination":        (0.0, 4.0, 4.0),
+    "uv_disinfection":     (4.0, 0.5, 4.0),
+}
+ADWG_CLARIFIERS = ("sedimentation", "daf", "lamella_clarification", "ballasted_clarification",
+                   "actiflo_carb", "chemical_softening")
+ADWG_FILTER_MONITORING = ("individual_online", "combined_or_grab")
+
+
 @dataclass
 class BarrierLRV:
     barrier_key: str = ""
@@ -240,6 +273,7 @@ class LRVResult:
     single_barrier_dependence: list = field(default_factory=list)
     key_risks: list = field(default_factory=list)
     disinfection_assessment: dict = field(default_factory=dict)
+    framework: str = "aquapoint"                           # "aquapoint" ranges or "adwg" process credits
 
 
 # ─── LRV Calculation ─────────────────────────────────────────────────────────
@@ -248,19 +282,31 @@ def calculate_lrv(
     selected_barriers: list,           # list of barrier keys from LRV_BARRIER_CREDITS
     required_lrv: dict,                # {pathogen: float}
     source_risk: str = "potable_moderate_risk",
+    framework: str = "aquapoint",
+    filter_monitoring: str = "individual_online",
 ) -> LRVResult:
     """
     Calculate total LRV credits across selected barriers.
     Runs the parallel LRV thread.
+
+    framework "aquapoint" credits each barrier with AquaPoint's planning range.
+    framework "adwg" credits the processes named in the health-based targets
+    framework with their single values (ADWG_PROCESS_CREDITS); barriers the
+    framework does not list keep AquaPoint's range and are marked indicative.
     """
     result = LRVResult()
     result.required = required_lrv
+    result.framework = framework
+    adwg_credits = _adwg_barrier_credits(selected_barriers, filter_monitoring) if framework == "adwg" else {}
 
     # Build barrier list
     for barrier_key in selected_barriers:
-        if barrier_key not in LRV_BARRIER_CREDITS:
+        if barrier_key in adwg_credits:
+            credits = adwg_credits[barrier_key]
+        elif barrier_key not in LRV_BARRIER_CREDITS:
             continue
-        credits = LRV_BARRIER_CREDITS[barrier_key]
+        else:
+            credits = LRV_BARRIER_CREDITS[barrier_key]
         blrv = BarrierLRV(barrier_key=barrier_key, barrier_label=barrier_key.replace("_", " ").title())
         for pathogen in PATHOGEN_CLASSES:
             if pathogen in credits:
@@ -398,7 +444,70 @@ ARCHETYPE_DEFAULT_BARRIERS = {
 
 
 def get_lrv_for_archetype(archetype_key: str, required_lrv: dict,
-                           source_risk: str = "potable_moderate_risk") -> LRVResult:
+                           source_risk: str = "potable_moderate_risk", framework: str = "aquapoint",
+                           filter_monitoring: str = "individual_online") -> LRVResult:
     """Calculate LRV result for a given archetype's default barrier set."""
     barriers = ARCHETYPE_DEFAULT_BARRIERS.get(archetype_key, [])
-    return calculate_lrv(barriers, required_lrv, source_risk)
+    return calculate_lrv(barriers, required_lrv, source_risk, framework=framework,
+                         filter_monitoring=filter_monitoring)
+
+
+def _adwg_barrier_credits(selected_barriers: list, filter_monitoring: str) -> dict:
+    """Barrier key -> credits in the LRV_BARRIER_CREDITS shape, for the processes the framework lists."""
+    mon = filter_monitoring if filter_monitoring in ADWG_FILTER_MONITORING else "individual_online"
+    how = ("each filter monitored online, at or below 0.2 NTU for 95% of the time" if mon == "individual_online"
+           else "combined filtrate or grab sample monitoring")
+    out = {}
+
+    def entry(values, note):
+        p, v, b = values
+        return {"protozoa": (p, p, note, "validated"), "virus": (v, v, note, "validated"),
+                "bacteria": (b, b, note, "validated")}
+
+    zero = lambda note: entry((0.0, 0.0, 0.0), note)
+    barriers = list(selected_barriers)
+    if "rapid_gravity_filtration" in barriers:
+        i = barriers.index("rapid_gravity_filtration")
+        clarifier = next((t for t in barriers[:i] if t in ADWG_CLARIFIERS), None)
+        coagulated = "coagulation_flocculation" in barriers[:i] or clarifier is not None
+        if not coagulated:
+            out["rapid_gravity_filtration"] = zero(
+                "Filtration without coagulation carries no credit under the health-based targets framework.")
+        else:
+            process = "conventional_filtration" if clarifier else "direct_filtration"
+            label = ("Conventional filtration (coagulation, clarification and filtration as one process)" if clarifier
+                     else "Direct filtration (coagulation and filtration as one process)")
+            out["rapid_gravity_filtration"] = entry(ADWG_PROCESS_CREDITS[process][mon],
+                                                    f"{label}; {how}. ADWG health-based targets.")
+            absorbed = "Credited with the filtration it serves, as one process."
+            for t in barriers[:i]:
+                if t in ADWG_CLARIFIERS or t == "coagulation_flocculation":
+                    out[t] = zero(absorbed)
+    if "mf_uf" in barriers:
+        out["mf_uf"] = entry(ADWG_PROCESS_CREDITS["membrane_filtration"],
+                             "Membrane filtration with daily integrity testing. ADWG health-based targets. "
+                             "Virus credit of 1 log only where coagulation is optimised for virus removal.")
+    if "chlorination" in barriers:
+        out["chlorination"] = entry(ADWG_PROCESS_CREDITS["chlorination"],
+                                    "Free chlorine at a Ct of 15 mg.min/L, turbidity below 1 NTU. No protozoa credit.")
+    if "uv_disinfection" in barriers:
+        out["uv_disinfection"] = entry(ADWG_PROCESS_CREDITS["uv_disinfection"],
+                                       "Validated UV dose of 40 mJ/cm2. Virus credit is set by adenovirus.")
+    return out
+
+
+def lrv_summary(result: LRVResult, category: int = None) -> dict:
+    """A plain dict of an LRVResult for results, reports and pages."""
+    rows = [{"barrier": b.barrier_label,
+             **{p: (b.credited_low.get(p, 0.0), b.credited_high.get(p, 0.0)) for p in PATHOGEN_CLASSES},
+             "basis": b.notes.get("protozoa", "")} for b in result.barriers]
+    low = {p: round(sum(b.credited_low.get(p, 0.0) for b in result.barriers), 1) for p in PATHOGEN_CLASSES}
+    high = {p: round(sum(b.credited_high.get(p, 0.0) for b in result.barriers), 1) for p in PATHOGEN_CLASSES}
+    shortfalls = [f"{p.title()} log reduction {high[p]:g} against {result.required.get(p, 0):g} required"
+                  + (f" for {ADWG_SOURCE_CATEGORY_LABEL[category]}" if category in ADWG_SOURCE_CATEGORY_LABEL else "")
+                  + f": shortfall {result.required.get(p, 0) - high[p]:.1f} log."
+                  for p in PATHOGEN_CLASSES if high[p] < result.required.get(p, 0)]
+    return {"framework": result.framework, "category": category,
+            "category_label": ADWG_SOURCE_CATEGORY_LABEL.get(category, ""),
+            "required": dict(result.required), "credited_low": low, "credited_high": high,
+            "barriers": rows, "shortfalls": shortfalls, "meets": not shortfalls}

@@ -55,7 +55,7 @@ CHEM_INJECTION_MAP = {
 }
 
 CHEM_SHORT = {
-    "ferric_chloride": "FeCl₃", "alum": "Alum", "lime": "Lime",
+    "ferric_chloride": "FeCl₃", "alum": "Alum", "pacl": "PACl", "lime": "Lime",
     "soda_ash": "Na₂CO₃", "caustic_soda": "NaOH", "co2": "CO₂",
     "polymer": "Poly", "antiscalant": "Antiscalant", "acid": "H₂SO₄",
     "naocl": "NaOCl", "chlorine": "Cl₂", "ammonia": "NH₃", "h2o2": "H₂O₂",

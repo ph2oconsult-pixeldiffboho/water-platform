@@ -64,9 +64,13 @@ def _build_inputs() -> SourceWaterInputs:
         pfas_concentration_ng_l=float(tp("tp_pfas_ng_l", 0.0)),
         troc_concern=bool(tp("tp_troc_concern", False)),
         catchment_risk=tp("tp_catchment_risk", "moderate"),
-        pathogen_lrv_required_protozoa=float(tp("tp_lrv_protozoa", 4.0)),
-        pathogen_lrv_required_bacteria=float(tp("tp_lrv_bacteria", 6.0)),
-        pathogen_lrv_required_virus=float(tp("tp_lrv_virus", 6.0)),
+        # With an ADWG source category set (Project Setup), the guideline's targets apply
+        # and the manual targets below are not used.
+        adwg_source_category=int(st.session_state.get("adwg_source_category", 0) or 0),
+        filter_turbidity_monitoring=st.session_state.get("filter_turbidity_monitoring", "individual_online"),
+        pathogen_lrv_required_protozoa=-1.0 if st.session_state.get("adwg_source_category") else float(tp("tp_lrv_protozoa", 4.0)),
+        pathogen_lrv_required_bacteria=-1.0 if st.session_state.get("adwg_source_category") else float(tp("tp_lrv_bacteria", 6.0)),
+        pathogen_lrv_required_virus=-1.0 if st.session_state.get("adwg_source_category") else float(tp("tp_lrv_virus", 6.0)),
         is_retrofit=bool(tp("tp_retrofit", False)),
         land_constrained=bool(tp("tp_land_constrained", False)),
         remote_operation=bool(tp("tp_remote", False)),
@@ -215,6 +219,9 @@ def _render_input_panel():
         col4, col5, col6 = st.columns(3)
         with col4:
             st.markdown("**LRV Targets (log)**")
+            if st.session_state.get("adwg_source_category"):
+                st.caption(f"ADWG source category {st.session_state['adwg_source_category']} is set on Project Setup: "
+                           "its targets apply and the values below are not used.")
             st.session_state["tp_lrv_protozoa"] = st.number_input(
                 "Protozoa", 0.0, 10.0,
                 value=float(st.session_state.get("tp_lrv_protozoa", 4.0)),

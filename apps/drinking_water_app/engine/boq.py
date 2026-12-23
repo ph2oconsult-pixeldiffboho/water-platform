@@ -111,6 +111,11 @@ class DWBasis:
     solids_per_ntu: float = 1.3                   # mg/L suspended solids per NTU
     alum_sludge_factor: float = 0.44              # kg solids per kg alum (as Al2(SO4)3.14H2O)
     ferric_sludge_factor: float = 0.66            # kg solids per kg FeCl3
+    pacl_sludge_factor: float = 1.53              # kg Al(OH)3 per kg PACl as Al2O3
+    solids_per_hu: float = 0.2                    # mg/L per Hazen unit of true colour
+    iron_sludge_factor: float = 1.91              # Fe to Fe(OH)3
+    manganese_sludge_factor: float = 1.58         # Mn to MnO2
+    algae_pg_per_cell: float = 100.0              # dry mass per algal cell, pg
     lime_sludge_factor: float = 2.7               # kg CaCO3 per kg Ca(OH)2
     soda_sludge_factor: float = 0.94              # kg CaCO3 per kg Na2CO3
     thickener_solids_loading_kg_m2_d: float = 20.0
@@ -156,7 +161,10 @@ class DWBasis:
             f"(disinfection) and {self.aop_kwh_per_ml:g} kWh/ML (advanced oxidation) at the design flow.",
             f"Chemical systems: {self.chemical_storage_days:g} days' storage at the average dose in two tanks, duty and "
             "standby dosing pumps.",
-            f"Residuals: solids from {self.solids_per_ntu:g} mg/L per NTU plus {self.alum_sludge_factor:g} kg per kg alum or "
+            f"Residuals: solids from {self.solids_per_ntu:g} mg/L per NTU, {self.solids_per_hu:g} per Hazen unit of colour, "
+            f"iron x {self.iron_sludge_factor:g}, manganese x {self.manganese_sludge_factor:g}, algal cells at "
+            f"{self.algae_pg_per_cell:g} pg each, plus {self.alum_sludge_factor:g} kg per kg alum, "
+            f"{self.pacl_sludge_factor:g} per kg PACl as Al2O3 or "
             f"{self.ferric_sludge_factor:g} kg per kg ferric chloride; softening solids {self.lime_sludge_factor:g} kg per kg lime "
             f"and {self.soda_sludge_factor:g} per kg soda ash. Gravity thickeners at "
             f"{self.thickener_solids_loading_kg_m2_d:g} kg/m²·d; dewatering runs {self.dewatering_hours_per_day:g} h/d.",
@@ -637,11 +645,8 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         boq.warnings.append("Advanced oxidation is selected but no hydrogen peroxide system was found in the chemical list.")
 
     # ── residuals ──────────────────────────────────────────────────────────
-    turb = float(sw.get("turbidity_ntu", 0) or 0)
-    solids_mg_l = b.solids_per_ntu * turb
-    for key, factor in (("alum", b.alum_sludge_factor), ("ferric_chloride", b.ferric_sludge_factor)):
-        if key in chems:
-            solids_mg_l += factor * float(chems[key].get("dose_mg_L", 0) or 0)
+    from .solids import SolidsBasis, coagulation_solids_mg_l
+    solids_mg_l, _solids_parts = coagulation_solids_mg_l(sw, chems, SolidsBasis.from_dw_basis(b))
     soft_mg_l = 0.0
     if "lime" in chems:
         soft_mg_l += b.lime_sludge_factor * float(chems["lime"].get("dose_mg_L", 0) or 0)

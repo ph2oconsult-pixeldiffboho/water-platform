@@ -44,7 +44,42 @@ def _calc_inputs() -> dict:
         "coagulant":                st.session_state.get("coagulant", "alum"),
         "mca_weights":              st.session_state.get("mca_weights", MCA_DEFAULT_WEIGHTS),
         "peak_factor":              st.session_state.get("peak_factor", 1.5),
+        "adwg_source_category":     st.session_state.get("adwg_source_category", 0),
+        "filter_turbidity_monitoring": st.session_state.get("filter_turbidity_monitoring", "individual_online"),
+        "existing_filters":         st.session_state.get("existing_filters"),
     }
+
+
+def _render_capacity_and_lrv(results: dict) -> None:
+    """Whether the filters can deliver the flow, and whether the train meets its log reduction targets."""
+    import pandas as pd
+    cap = results.get("filter_capacity")
+    if cap and cap.get("status") == "output limited":
+        st.error("**Filter capacity.** " + cap["summary"] + " " + results.get("mca", {}).get("capacity_note", ""))
+    elif cap and cap.get("status") == "washwater high":
+        st.warning("**Filter capacity.** " + cap["summary"])
+    elif cap and cap.get("status") == "adequate":
+        st.success("**Filter capacity.** " + cap["summary"])
+    if cap and cap.get("solids_breakdown_mg_l"):
+        with st.expander("Filter capacity: basis"):
+            st.dataframe(pd.DataFrame([{"Solids from": k, "mg/L": v} for k, v in cap["solids_breakdown_mg_l"].items()]
+                                      + [{"Solids from": "Total produced", "mg/L": cap["solids_total_mg_l"]},
+                                         {"Solids from": "Reaching the filters", "mg/L": cap["solids_to_filters_mg_l"]}]),
+                         use_container_width=True, hide_index=True)
+            f = cap["filters"]
+            st.caption(f"Filters: {f['number']} of {f['area_m2']:g} m², {f['source']}. "
+                       + " ".join(cap.get("basis", [])))
+    lrv = results.get("lrv")
+    if lrv:
+        (st.success if lrv["meets"] else st.error)(
+            f"**Health-based targets, {lrv['category_label']}.** "
+            + ("The train meets the required log reductions." if lrv["meets"] else " ".join(lrv["shortfalls"])))
+        with st.expander("Log reduction by barrier (ADWG health-based targets basis)"):
+            rows = [{"Barrier": b["barrier"], "Protozoa": b["protozoa"][1], "Virus": b["virus"][1],
+                     "Bacteria": b["bacteria"][1], "Basis": b["basis"]} for b in lrv["barriers"]]
+            rows.append({"Barrier": "Total credited", **{p.title(): lrv["credited_high"][p] for p in ("protozoa", "virus", "bacteria")}, "Basis": ""})
+            rows.append({"Barrier": "Required", **{p.title(): lrv["required"][p] for p in ("protozoa", "virus", "bacteria")}, "Basis": lrv["category_label"]})
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 
 def _render_boq(results: dict, letters: tuple, key: str, downloads: bool = True) -> None:
@@ -124,6 +159,8 @@ def _reasoning_inputs(plant_type: str, sw: dict) -> SourceWaterInputs:
         algae_risk=algae_risk,
         variability_class="moderate",
         catchment_risk="moderate",
+        adwg_source_category=int(st.session_state.get("adwg_source_category", 0) or 0),
+        filter_turbidity_monitoring=st.session_state.get("filter_turbidity_monitoring", "individual_online"),
         treatment_objective="potable",
     )
 
@@ -197,6 +234,8 @@ def render():
     npv       = lc.get("npv_total_AUD", 0)
     capex_v   = capx.get("total_capex_AUD", {}).get("typical", 0)
     energy_v  = en.get("specific_energy_kWh_ML", {}).get("typical", 0)
+
+    _render_capacity_and_lrv(results)
 
     k1, k2, k3, k4 = st.columns(4)
     with k1: render_kpi_card("MCA Score",     f"{mca_score:.0f}", "/ 100")

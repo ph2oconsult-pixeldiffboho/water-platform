@@ -93,6 +93,29 @@ def _build_report_text(inputs: dict, results: dict) -> str:
         status = "✓" if comp["compliant"] else "✗"
         lines.append(f"| {param.replace('_', ' ').title()} | {comp['predicted']} {comp['unit']} | {comp['guideline']} {comp['unit']} | {status} |")
     lines.append("")
+    _lrv = results.get("lrv")
+    if _lrv:
+        lines.append(f"**Health-based targets ({_lrv['category_label']}):** "
+                     + ("required log reductions met." if _lrv["meets"] else " ".join(_lrv["shortfalls"])))
+        lines.append("")
+        lines.append("| Barrier | Protozoa | Virus | Bacteria |")
+        lines.append("|---------|----------|-------|----------|")
+        for b in _lrv["barriers"]:
+            lines.append(f"| {b['barrier']} | {b['protozoa'][1]:g} | {b['virus'][1]:g} | {b['bacteria'][1]:g} |")
+        lines.append(f"| **Total credited** | {_lrv['credited_high']['protozoa']:g} | {_lrv['credited_high']['virus']:g} | {_lrv['credited_high']['bacteria']:g} |")
+        lines.append(f"| **Required** | {_lrv['required']['protozoa']:g} | {_lrv['required']['virus']:g} | {_lrv['required']['bacteria']:g} |")
+        lines.append("")
+    _cap = results.get("filter_capacity")
+    if _cap and _cap.get("summary"):
+        lines.append(f"**Filter capacity:** {_cap['summary']}")
+        if _cap.get("solids_breakdown_mg_l"):
+            lines.append("- Solids produced: " + ", ".join(f"{k.lower()} {v:g}" for k, v in _cap["solids_breakdown_mg_l"].items())
+                         + f" = {_cap['solids_total_mg_l']:g} mg/L; {_cap['solids_to_filters_mg_l']:g} mg/L reach the filters.")
+        lines.append(f"- Filters: {_cap['filters']['number']} of {_cap['filters']['area_m2']:g} m², {_cap['filters']['source']}. "
+                     "Run length from the forward solids model, uncalibrated: indicative only.")
+        if results.get("mca", {}).get("capacity_note"):
+            lines.append(f"- {results['mca']['capacity_note']}")
+        lines.append("")
     lines.append("## 3. Energy")
     lines.append(f"- Specific Energy: {energy['specific_energy_kWh_ML']['low']:.0f} – {energy['specific_energy_kWh_ML']['high']:.0f} kWh/ML (typical: {energy['specific_energy_kWh_ML']['typical']:.0f})")
     lines.append(f"- Annual Energy: {energy['annual_energy_MWh']['typical']:,.0f} MWh/yr (typical)")

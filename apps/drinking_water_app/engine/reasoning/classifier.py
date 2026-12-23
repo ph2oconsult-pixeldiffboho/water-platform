@@ -94,6 +94,11 @@ class SourceWaterInputs:
 
     # Pathogen / LRV context
     catchment_risk: str = "moderate"                 # low / moderate / high / very_high
+    # ADWG source water category, 1 to 4. When given, the required log reductions are the
+    # guideline's values for that category and barriers are credited on the health-based
+    # targets basis. 0 = not given: AquaPoint's catchment risk presets and ranges apply.
+    adwg_source_category: int = 0
+    filter_turbidity_monitoring: str = "individual_online"   # or "combined_or_grab"
     # Set to -1 to use framework-derived targets (recommended).
     # Set to a positive value ONLY to explicitly override the framework target.
     pathogen_lrv_required_protozoa: float = -1.0     # -1 = use framework target

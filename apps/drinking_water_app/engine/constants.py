@@ -343,6 +343,15 @@ CHEMICAL_DOSES_mg_L = {
         "unit_cost_AUD_kg": 0.18,       # per kg commercial product (liquid)
         "unit_cost_AUD_kg_pure": 0.37,  # per kg pure Al₂(SO₄)₃ (= 0.18/0.49)
     },
+    "pacl": {
+        # Dose is expressed as Al₂O₃, the basis PACl is sold and dosed on.
+        "label": "Polyaluminium Chloride (PACl, as Al₂O₃)",
+        "low": 1, "typical": 5, "high": 15,
+        "concentration_pct": 23,        # PAC-23: 23% Al₂O₃ by weight in the liquid product
+        "density_t_m3": 1.34,
+        "unit_cost_AUD_kg": 0.60,       # per kg commercial product; placeholder, used only when costs are on
+        "unit_cost_AUD_kg_pure": 2.61,  # per kg Al₂O₃ (= 0.60/0.23)
+    },
     "ferric_chloride": {
         "label": "Ferric Chloride (FeCl₃)",
         "low": 5, "typical": 20, "high": 60,

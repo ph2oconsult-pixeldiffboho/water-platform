@@ -249,7 +249,10 @@ def score_archetypes(
         s = ArchetypeScore(archetype_key=key, archetype_label=aa.label)
 
         # LRV
-        lrv_result = get_lrv_for_archetype(key, required_lrv)
+        _fw = ({"framework": "adwg", "filter_monitoring": getattr(inputs, "filter_turbidity_monitoring", "individual_online")}
+               if getattr(inputs, "adwg_source_category", 0) in (1, 2, 3, 4) and inputs.treatment_objective != "recycled"
+               else {})
+        lrv_result = get_lrv_for_archetype(key, required_lrv, **_fw)
 
         # Tier 1
         s.tier1_pass, s.tier1_issues = _assess_tier1(key, inputs, lrv_result)

@@ -8,7 +8,7 @@ from typing import Optional
 
 from .classifier import SourceWaterInputs, ClassificationResult, run_classification
 from .archetypes import ArchetypeSelectionResult, run_archetype_selection, ARCHETYPES
-from .lrv import LRVResult, get_lrv_for_archetype, DEFAULT_LRV_TARGETS
+from .lrv import LRVResult, get_lrv_for_archetype, DEFAULT_LRV_TARGETS, ADWG_SOURCE_CATEGORY_LRV
 from .residuals import ResidualsComparisonResult, compare_residuals, assess_archetype_residuals
 from .contaminants import run_contaminant_modules
 from .scorer import ArchetypeScore, score_archetypes
@@ -70,10 +70,21 @@ class AquaPointReasoningOutput:
     key_warnings: list = field(default_factory=list)
 
 
+def lrv_framework(inputs: SourceWaterInputs) -> dict:
+    """How barriers are credited for this source: the ADWG basis where the category is given."""
+    if (getattr(inputs, "adwg_source_category", 0) in ADWG_SOURCE_CATEGORY_LRV
+            and inputs.treatment_objective != "recycled"):
+        return {"framework": "adwg",
+                "filter_monitoring": getattr(inputs, "filter_turbidity_monitoring", "individual_online")}
+    return {"framework": "aquapoint"}
+
+
 def _derive_required_lrv(inputs: SourceWaterInputs) -> dict:
     """Derive required LRV targets from source risk and treatment objective."""
     if inputs.treatment_objective == "recycled":
         base = DEFAULT_LRV_TARGETS["recycled_ipre"]
+    elif getattr(inputs, "adwg_source_category", 0) in ADWG_SOURCE_CATEGORY_LRV:
+        base = ADWG_SOURCE_CATEGORY_LRV[inputs.adwg_source_category]
     elif inputs.catchment_risk == "very_high":
         base = DEFAULT_LRV_TARGETS["potable_high_risk"]
     elif inputs.catchment_risk == "high":
@@ -314,7 +325,7 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
     output.required_lrv = _derive_required_lrv(inputs)
     viable_keys = [a.key for a in output.archetype_selection.viable_archetypes]
     for key in viable_keys:
-        output.lrv_by_archetype[key] = get_lrv_for_archetype(key, output.required_lrv)
+        output.lrv_by_archetype[key] = get_lrv_for_archetype(key, output.required_lrv, **lrv_framework(inputs))
 
     # ── Gate 5: Residuals ─────────────────────────────────────────────────────
     contaminant_modules_list = output.classification.contaminant_modules_required

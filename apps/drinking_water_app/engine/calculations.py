@@ -436,6 +436,11 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
                     dose_typical = min(chem["high"], dose_typical * 1.3)
                 if chem_key == "alum" and toc > 8:
                     dose_typical = min(chem["high"], dose_typical * 1.2)
+                # PACl (as Al₂O₃) follows the same turbidity and organics steps as alum
+                if chem_key == "pacl" and turbidity > 20:
+                    dose_typical = min(chem["high"], dose_typical * 1.3)
+                if chem_key == "pacl" and toc > 8:
+                    dose_typical = min(chem["high"], dose_typical * 1.2)
                 # Ferric chloride — higher dose than alum; scales more steeply with turbidity
                 if chem_key == "ferric_chloride":
                     # Ferric dose scales with design turbidity (use P99 where available)
@@ -747,6 +752,7 @@ def assess_environmental(flow_ML_d: float, selected_technologies: list,
     # Chemical carbon proxies (kg CO2-e per kg chemical)
     chem_emission_factors = {
         "alum": 0.37,
+        "pacl": 2.2,            # per kg Al₂O₃: the alum factor on an equal aluminium basis (alum is 17% Al₂O₃)
         "ferric_chloride": 0.84,
         "polymer": 3.0,
         "lime": 0.75,
@@ -989,6 +995,30 @@ def run_full_analysis(inputs: dict) -> dict:
         selected_technologies, results["treatment_performance"], plant_type
     )
 
+    # 10a. Health-based targets: log reduction for the train, where the ADWG source category is given
+    results["lrv"] = None
+    _cat = inputs.get("adwg_source_category")
+    if _cat in (1, 2, 3, 4):
+        from .reasoning.lrv import calculate_lrv, ADWG_SOURCE_CATEGORY_LRV, lrv_summary
+        _lrv = calculate_lrv(list(selected_technologies), dict(ADWG_SOURCE_CATEGORY_LRV[_cat]), framework="adwg",
+                             filter_monitoring=inputs.get("filter_turbidity_monitoring", "individual_online"))
+        results["lrv"] = lrv_summary(_lrv, _cat)
+        if results["lrv"]["shortfalls"]:
+            results["regulatory"]["overall_compliant"] = False
+            results["regulatory"].setdefault("issues", []).extend(results["lrv"]["shortfalls"])
+            results["risk"].setdefault("water_quality_risk_flags", []).extend(results["lrv"]["shortfalls"])
+
+    # 10b. Filter capacity: can the filters carry the solids at the flow required?
+    try:
+        from .filter_capacity import assess_filter_capacity
+        results["filter_capacity"] = assess_filter_capacity(inputs, results)
+    except Exception as e:                                   # the check must never stop the analysis
+        results["filter_capacity"] = None
+        results["filter_capacity_error"] = str(e)
+    _cap = results.get("filter_capacity")
+    if _cap and _cap.get("status") == "output limited":
+        results["risk"].setdefault("water_quality_risk_flags", []).append(_cap["summary"])
+
     # 11. MCA Score
     results["mca"] = calculate_mca_score(
         results["treatment_performance"],
@@ -999,6 +1029,18 @@ def run_full_analysis(inputs: dict) -> dict:
         results["regulatory"],
         mca_weights,
     )
+
+    # 11a. A train that cannot deliver the flow is not scored as if it could: the score is
+    #      scaled by the share of the required flow the filters can deliver.
+    results["mca"]["score_before_capacity"] = results["mca"]["total_score"]
+    results["mca"]["demand_met_pct"] = 100.0
+    if _cap and _cap.get("status") == "output limited":
+        _met = float(_cap.get("demand_met_pct") or 0.0)
+        results["mca"]["demand_met_pct"] = _met
+        results["mca"]["total_score"] = round(results["mca"]["total_score"] * _met / 100.0, 1)
+        results["mca"]["capacity_note"] = (
+            f"Score scaled to {_met:.0f}% of {results['mca']['score_before_capacity']:.1f}: the filters deliver "
+            f"{_cap['net_output_ML_d']:,.0f} of the {_cap['demand_ML_d']:,.0f} ML/d required.")
 
     # 12. Unpriced quantities (capital scope and annual operating quantities)
     from .quantities import build_quantities

@@ -82,6 +82,7 @@ def render():
         COAGULANT_OPTIONS = {
             "alum":          "Alum — Al₂(SO₄)₃  (low colour/TOC sources, pH 6.5–8)",
             "ferric_chloride": "Ferric Chloride — FeCl₃  (high turbidity, Fe/Mn, low pH tolerance)",
+            "pacl":          "Polyaluminium Chloride — PACl  (low alkalinity, direct filtration, cold water)",
         }
         current_coag = st.session_state.get("coagulant", "alum")
         if current_coag not in COAGULANT_OPTIONS:
@@ -99,12 +100,64 @@ def render():
         coag_notes = {
             "alum": "Typical dose 5–80 mg/L. Best performance at pH 6.5–8.0. "
                     "Generates aluminium hydroxide floc.",
+            "pacl": "Typical dose 1–15 mg/L as Al₂O₃. Pre-neutralised, so it uses little alkalinity "
+                    "and holds coagulation pH in soft, low-alkalinity water. Lighter floc than alum: "
+                    "common in direct filtration.",
             "ferric_chloride": "Typical dose 10–80 mg/L. Effective across pH 4–9. "
                                "Superior Fe/Mn co-precipitation. "
                                "Preferred for high-turbidity surface water and iron-bearing groundwater.",
         }
         from ..ui_helpers import info_box as _ib
         _ib(coag_notes[selected_coag])
+
+        # ── Health-based targets ──────────────────────────────────────────
+        section_header("Health-Based Targets (ADWG)", "🛡️")
+        from ..engine.reasoning.lrv import ADWG_SOURCE_CATEGORY_LRV, ADWG_SOURCE_CATEGORY_LABEL
+        _cats = [0, 1, 2, 3, 4]
+        _cur_cat = st.session_state.get("adwg_source_category", 0)
+        st.session_state["adwg_source_category"] = st.selectbox(
+            "ADWG source water category", _cats, index=_cats.index(_cur_cat if _cur_cat in _cats else 0),
+            format_func=lambda k: "Not set" if k == 0 else
+                f"{ADWG_SOURCE_CATEGORY_LABEL[k]} (protozoa {ADWG_SOURCE_CATEGORY_LRV[k]['protozoa']:g}, "
+                f"virus {ADWG_SOURCE_CATEGORY_LRV[k]['virus']:g}, bacteria {ADWG_SOURCE_CATEGORY_LRV[k]['bacteria']:g} log)",
+            help="From the water supplier's source water assessment. Sets the log reductions the train must "
+                 "achieve, and credits filtration, chlorine and UV on the ADWG health-based targets basis.")
+        _mon = ["individual_online", "combined_or_grab"]
+        _cur_mon = st.session_state.get("filter_turbidity_monitoring", "individual_online")
+        st.session_state["filter_turbidity_monitoring"] = st.selectbox(
+            "Filtered water turbidity monitoring", _mon, index=_mon.index(_cur_mon if _cur_mon in _mon else _mon[0]),
+            format_func=lambda k: {"individual_online": "Each filter, online, ≤0.2 NTU for 95% of the time",
+                                   "combined_or_grab": "Combined filtrate or grab samples"}[k],
+            help="Filtration earns a higher protozoa credit where every filter is monitored continuously.")
+
+        # ── Existing filters (optional) ───────────────────────────────────
+        with st.expander("Existing filters (optional: for the filter capacity check)"):
+            st.caption("Leave off for a new plant: the filters sized in the bill of quantities are checked. "
+                       "Describe the existing filters to check what an existing plant can deliver.")
+            _ef = dict(st.session_state.get("existing_filters") or {})
+            _on = st.checkbox("Check the existing filters described here", value=bool(_ef), key="_ef_on")
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                _n = st.number_input("Number of filters", 1, 200, int(_ef.get("number", 8)), key="_ef_n")
+                _a = st.number_input("Area per filter (m²)", 1.0, 500.0, float(_ef.get("area_m2", 50.0)), key="_ef_a")
+            _m = {m["media"]: m for m in _ef.get("media", [])}
+            with c2:
+                _ad = st.number_input("Anthracite depth (m)", 0.0, 3.0, float(_m.get("anthracite", {}).get("depth_m", 0.6)), step=0.05, key="_ef_ad")
+                _as = st.number_input("Anthracite size (mm)", 0.3, 3.0, float(_m.get("anthracite", {}).get("d_mm", 1.1)), step=0.05, key="_ef_as")
+                _sd = st.number_input("Sand depth (m)", 0.0, 3.0, float(_m.get("sand", {}).get("depth_m", 0.3)), step=0.05, key="_ef_sd")
+                _ss = st.number_input("Sand size (mm)", 0.2, 2.0, float(_m.get("sand", {}).get("d_mm", 0.55)), step=0.05, key="_ef_ss")
+            with c3:
+                _bw = st.number_input("Backwashes possible per day", 1, 2000, int(_ef.get("backwashes_per_day", 48)), key="_ef_bw")
+                _bv = st.number_input("Water used per backwash (m³)", 0.0, 5000.0, float(_ef.get("backwash_volume_m3", 250.0)), key="_ef_bv")
+                _hd = st.number_input("Head available for clogging (m)", 0.1, 10.0, float(_ef.get("available_head_m", 2.0)), step=0.1, key="_ef_hd")
+            if _on:
+                _media = [m for m in ({"media": "anthracite", "depth_m": _ad, "d_mm": _as},
+                                      {"media": "sand", "depth_m": _sd, "d_mm": _ss}) if m["depth_m"] > 0]
+                st.session_state["existing_filters"] = {"number": _n, "area_m2": _a, "media": _media,
+                                                        "backwashes_per_day": _bw, "backwash_volume_m3": _bv,
+                                                        "available_head_m": _hd}
+            else:
+                st.session_state["existing_filters"] = None
 
         # ── Design Flow ──────────────────────────────────────────────────────
         section_header("Design Flow", "💧")

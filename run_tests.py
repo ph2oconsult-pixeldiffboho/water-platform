@@ -72,6 +72,8 @@ def main():
          "Red team review: recommended plant in the exported PDF and workbook, one hydraulic criterion, gated profiles, scale, credits (8 tests)", False),
         (ROOT / "tests/test_primary_clarifier_decision.py",
          "WaterPoint decides on primary clarifiers: five conditions, user overrule, no credit without digestion (8 tests)", False),
+        (ROOT / "tests/test_aquapoint_capacity_hbt.py",
+         "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits (9 tests)", False),
         (ROOT / "tests/test_biopoint_no_prices.py",
          "BioPoint decisions rest on quantities only: no result depends on a price input (11 tests)", False),
         (ROOT / "tests/test_biopoint_boq.py",

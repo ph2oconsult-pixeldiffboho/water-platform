@@ -67,6 +67,8 @@ def _get_hint(plant_type: str, source_water: dict):
             algae_risk=algae_risk,
             variability_class="moderate",
             catchment_risk="moderate",
+            adwg_source_category=int(st.session_state.get("adwg_source_category", 0) or 0),
+            filter_turbidity_monitoring=st.session_state.get("filter_turbidity_monitoring", "individual_online"),
             treatment_objective="potable",
         )
         return run_reasoning_engine(inputs)
