@@ -67,7 +67,7 @@ def main():
         (ROOT / "tests/test_biopoint_costs_off.py",
          "BioPoint costs off: non-cost ranking, quantities, no currency on pages or in reports (10 tests)", False),
         (ROOT / "tests/test_biopoint_boq.py",
-         "BioPoint bill of quantities per pathway: package duties, storage, electrical, civil (12 tests)", False),
+         "BioPoint bill of quantities: pathways, digestion configurations, sidestream sizing, Tier 1 report (15 tests)", False),
         (ROOT / "tests/test_purepoint_boq.py",
          "PurePoint bill of quantities per reuse class: train sizing on a reuse basis (10 tests)", False),
         (ROOT / "tests/test_boq_standard.py",

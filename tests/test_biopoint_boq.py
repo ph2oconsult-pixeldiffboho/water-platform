@@ -109,8 +109,64 @@ def test_htc_sizing_and_sidestream_warning():
     feed = 50 / 1.05 / 24 / 0.85                                                         # 2.33 m³/h
     r = boq.find("HTC reactors", "C")
     assert r.quantity == 2 and f"{feed * 4 / 2:,.1f} m³ each" in r.basis
-    assert boq.find("Sidestream liquor treatment plant", "C") is not None
-    assert any("listed by flow only" in w for w in boq.warnings)
+    # sidestream plant is sized: load = 10 t/d × 5% N × 40% to liquor = 200 kg N/d → 400 m³ at 0.5 kg N/m³·d
+    assert abs(_q(boq, "Sidestream nitrogen treatment reactors", "B") - 400.0) < 0.1
+    assert boq.find("Sidestream aeration blowers", "C") is not None
+    assert boq.find("Sidestream reactors: wall concrete", "E") is not None
+    assert abs(_q(boq, "Sidestream alkalinity", "F") - 200 * 7.14 * 0.365) < 0.1
+    assert any("estimated from feed nitrogen" in w for w in boq.warnings)
+
+
+def test_sidestream_sizing_by_hand():
+    from engine.sidestream import size_sidestream, SidestreamBasis
+    sz = size_sidestream(n_load_kg_d=212.0)
+    assert sz.reactor_volume_m3 == 424.0 and not sz.load_estimated and sz.flow_estimated
+    assert abs(sz.o2_kg_d - 212 * 4.6) < 1e-6                                           # 975 kg O2/d
+    assert abs(sz.air_nm3_h - 975.2 * 1.3 / 24 / (0.279 * 0.12)) < 0.5                  # 1,578 Nm³/h
+    assert 30 < sz.blower_kw < 42                                                        # about 36 kW at 60 kPa
+    assert abs(sz.alkalinity_kg_d - 212 * 7.14) < 1e-6
+    assert sz.flow_m3_d == 212.0                                                         # at 1,000 mg/L
+    low = size_sidestream(n_load_kg_d=212.0, basis=SidestreamBasis(o2_per_kg_n=1.9))     # deammonification
+    assert abs(low.air_nm3_h / sz.air_nm3_h - 1.9 / 4.6) < 1e-6
+
+
+def test_configuration_boq_has_sized_sidestream_electrical_and_civil():
+    from engine.mad_compare import run_comparison, ComparisonSiteInputs
+    from engine.config_boq import build_config_boqs
+    r = run_comparison(ComparisonSiteInputs(), None, ["base", "pre_thp", "solidstream"])
+    boqs = {b.technology_codes[0]: b for b in build_config_boqs(r)}
+    ss, cr = boqs["solidstream"], r.configs["solidstream"]
+    assert abs(_q(ss, "Sidestream nitrogen treatment reactors", "B") - cr.centrate_nh4_kg_per_d / 0.5) < 0.1
+    duty = _q(ss, "Duty motor load", "D")
+    assert abs(_q(ss, "Estimated maximum demand", "D") - duty * 0.85 * 1.10 / 0.90) < 0.5
+    parts = sum(i.quantity for i in ss.section("E")
+                if i.unit == "m³" and ("wall concrete" in i.description or "slab concrete" in i.description))
+    assert abs(_q(ss, "Total structural concrete", "E") - parts) < 0.01
+    # the electrical load the configuration adds is its parasitic power less the base case's
+    added = (cr.elec_gross_kw - cr.elec_net_kw) - (r.configs["base"].elec_gross_kw - r.configs["base"].elec_net_kw)
+    line = ss.find("Electrical load added by the new process equipment", "C")
+    assert (line is not None) == (added > 0.5)
+    assert boqs["base"].find("Electrical load added by the new process equipment", "C") is None
+
+
+def test_tier1_report_carries_the_bill_of_quantities():
+    import io
+    from streamlit.testing.v1 import AppTest
+    from pypdf import PdfReader
+    at = AppTest.from_file(str(ROOT / "tests" / "support" / "biopoint_harness.py"), default_timeout=600)
+    at.session_state["bp_page_mod"] = "page_07_mad"; at.run()
+    [b for b in at.button if "Run" in b.label][0].click().run()
+    at.session_state["bp_page_mod"] = "page_09_compare"; at.run()
+    [b for b in at.button if "Run Comparison" in b.label][0].click().run()
+    at.session_state["bp_page_mod"] = "page_11_report"; at.run()
+    [b for b in at.button if "Generate Tier 1" in b.label][0].click().run()
+    assert not at.exception, [str(e.value)[:300] for e in at.exception]
+    text = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(bytes(at.session_state["t1_report_pdf"]))).pages)
+    assert "Bill of Quantities" in text and "Recommended configuration in full" in text
+    for word in ("Sidestream nitrogen treatment reactors", "Estimated maximum demand", "Total structural concrete",
+                 "Annual operating quantities", "Not quantified"):
+        assert word.replace("\n", " ") in " ".join(text.split()), word
+    assert not re.search(r"\$\s?[\d,.]+|CAPEX|OPEX", text)
 
 
 def test_electrical_follows_the_load_list():
