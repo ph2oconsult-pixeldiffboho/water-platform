@@ -63,23 +63,26 @@ Ranges are set from actual platform outputs at calibration time, then widened by
 
 ### S2 — Cold Climate Nitrification
 
-**Purpose:** Tests cold-temperature physics — SRT extension, NH₄ penalty, AGS energy penalty.
+**Purpose:** Tests cold-temperature physics — nitrifier kinetics, SRT extension, AGS energy penalty.
+
+Re-posed December 2026 (was 12°C, NH₄ < 3): BNR effluent ammonia now follows nitrifier kinetics at its aerobic sludge age, and on kinetics a 12-day sludge age still nitrifies at 12°C.
 
 | Parameter | Value |
 |-----------|-------|
 | Flow | 8 MLD |
-| Temperature | **12°C** |
+| Temperature | **10°C** |
+| NH₄ target | **1 mg/L** |
 | BOD / TKN | 220 / 48 mg/L |
 | Technologies | BNR, AGS, MABR, IFAS |
 
 **Expected behaviour:**
-- BNR: reactor volume increases (SRT extended per Metcalf Fig 7-42), effluent NH₄ ≤8 mg/L (×4 penalty at ≤12°C)
+- BNR: reactor volume increases with cold yield, effluent NH₄ about 1.4 mg/L (kinetics at 7.2 d aerobic sludge age) — fails the 1 mg/L target
 - AGS: energy increases vs warm (explicit cold penalty in `granular_sludge.py`)
-- MABR: relatively less affected by cold temperature
+- MABR: meets the target by biofilm nitrification (its suspended sludge age alone would not)
 
 **Failure indicators:**
 - `B02_cold_bnr_reactor_increases` fails → cold SRT extension removed from `bnr.py`
-- `B03_cold_bnr_nh4_increases` fails → cold NH₄ penalty removed from `bnr.py`
+- `B03_cold_bnr_nh4_increases` fails → nitrifier kinetics removed from `bnr.py` (checked at 8°C vs 20°C)
 - `B01_cold_ags_energy_increases` fails → cold energy penalty removed from `granular_sludge.py`
 
 ---

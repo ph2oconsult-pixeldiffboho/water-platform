@@ -79,7 +79,7 @@ class TestSelectionHierarchy:
     """
 
     def test_sole_compliant_wins_despite_higher_cost(self):
-        """S2: only MABR passes NH4<3 at 12°C — must be recommended despite 67% LCC premium."""
+        """S2 (10°C, NH4<1): only MABR meets every target — must be recommended despite its LCC premium."""
         s2 = get_by_id("S2")
         inp = WastewaterInputs(**to_inputs_dict(s2))
         scenarios = _make_scenarios(s2.technologies, inp)

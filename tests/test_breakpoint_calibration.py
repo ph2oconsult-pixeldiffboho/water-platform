@@ -7,10 +7,10 @@ Updates made after cross-checking WaterPoint against an ASM1 / layered-settler s
   1. Shared clarifier check (core/engineering/clarifier.py) and its use in the main stress engine
   2. Clarifier-limited sludge age and nitrifying capacity (core/engineering/capacity_link.py)
   3. Nitrification kinetics as a range (textbook and BSM1 sets); ammonia held at a sludge age
-  4. BNR model: effluent ammonia never better than the kinetics allow; rule kept where it is worse
+  4. BNR model: effluent ammonia follows nitrifier kinetics at the aerobic sludge age
   5. Denitrification balance (core/engineering/denitrification.py): recycle and carbon limits, range
   6. BNR / MABR with a primary clarifier: carbon sized for the nitrate shortfall
-  7. BNR solids: inorganic solids not double-counted with a primary clarifier; inert-inclusive volume reported
+  7. Solids: inorganic solids not double-counted with a primary clarifier; tanks sized for biological plus inert solids
   8. Benchmark behaviour unchanged where no primary clarifier is used
 """
 from __future__ import annotations
@@ -121,18 +121,25 @@ def _run(code, params, temp=15.0, nh4_target=1.0, **kw):
     return r, r.engineering_summary[f"{code}_performance"], r.technology_results[code]
 
 
-def test_ammonia_never_better_than_kinetics():
-    # 15 °C, sludge age 8 d (4.8 d aerobic): the temperature rule said full nitrification
+def test_ammonia_follows_kinetics():
+    # 15 °C, sludge age 8 d (4.8 d aerobic): the old temperature rule said full nitrification
     _, perf, tr = _run("bnr", {"srt_days": 8.0, "mlss_mg_l": 4500})
     assert perf["effluent_nh4_mg_l"] > 1.05 and _close(perf["effluent_nh4_mg_l"], perf["effluent_nh4_kinetic_mg_l"])
-    assert any("nitrifier kinetics" in w for w in tr.notes.warnings)
-    # a long sludge age meets the target as before
+    assert any("does not reach the target" in w for w in tr.notes.warnings)
+    # a long sludge age meets the target
     _, perf, _ = _run("bnr", {"srt_days": 15.0}, temp=20.0)
     assert perf["effluent_nh4_mg_l"] == 1.0 and perf["effluent_nh4_kinetic_mg_l"] < 1.0
-    # cold: the rule stays where it is the more conservative (benchmark S2 behaviour is unchanged)
-    _, perf, tr = _run("bnr", {"srt_days": 12.0}, temp=12.0, nh4_target=3.0)
-    assert perf["effluent_nh4_mg_l"] > perf["effluent_nh4_kinetic_mg_l"]
-    assert any("rule is kept as the conservative value" in x for x in tr.notes.assumptions)
+    # 12 °C: a 12-day sludge age holds a 3 mg/L target on kinetics (the old rule gave 6 mg/L)
+    _, perf, _ = _run("bnr", {"srt_days": 12.0}, temp=12.0, nh4_target=3.0)
+    assert perf["effluent_nh4_mg_l"] == 3.0 and perf["effluent_nh4_kinetic_mg_l"] < 1.5
+    # 10 °C and a 1 mg/L target — benchmark S2 as re-posed: the same sludge age fails
+    _, perf, _ = _run("bnr", {"srt_days": 12.0}, temp=10.0, nh4_target=1.0)
+    assert 1.2 < perf["effluent_nh4_mg_l"] < 1.8
+    # colder still, or a shorter sludge age, is worse; washout reports the ammonia available
+    _, cold, _ = _run("bnr", {"srt_days": 12.0}, temp=8.0)
+    _, short, _ = _run("bnr", {"srt_days": 6.0}, temp=10.0)
+    assert cold["effluent_nh4_mg_l"] > perf["effluent_nh4_mg_l"] and short["effluent_nh4_mg_l"] > cold["effluent_nh4_mg_l"]
+    assert short["effluent_nh4_mg_l"] <= 51.2 + 1e-6
 
 
 def test_denitrification_balance():
@@ -162,10 +169,10 @@ def test_carbon_sized_for_the_shortfall_and_solids_fixes():
     assert any("sized for the nitrate shortfall" in x for x in tr.notes.assumptions)
     assert perf["tn_balance_low_mg_l"] <= perf["tn_balance_mg_l"] <= perf["tn_balance_high_mg_l"]
     assert perf["effluent_tn_mg_l"] >= 12.0 and perf["effluent_tn_mg_l"] == max(12.0, perf["tn_recycle_floor_mg_l"])
-    # inert-inclusive tank volume is reported and flagged; close to the real 6,052 m³ train
-    assert perf["reactor_volume_incl_inerts_m3"] > perf["reactor_volume_m3"] * 1.15
-    assert 4800 < perf["reactor_volume_incl_inerts_m3"] < 6600
-    assert any("carries biological solids only" in w for w in tr.notes.warnings)
+    # the tank is sized for biological plus inert solids: close to the real 6,052 m³ train (was 3,953)
+    assert 4800 < perf["reactor_volume_m3"] < 6600
+    assert _close(perf["reactor_volume_m3"], perf["mlss_solids_production_kgds_day"] * 8.9 / 5.0, 0.01)
+    assert any("biological plus inert solids" in x for x in tr.notes.assumptions)
     # inorganic solids: only what passes the primary clarifier reaches the secondary sludge
     sec = tr.sludge.biological_sludge_kgds_day - 22000.0 * 449.3 * 0.55 / 1000.0
     assert sec < 22000.0 * 449.3 * 0.20 / 1000.0 + perf["mlss_solids_production_kgds_day"]

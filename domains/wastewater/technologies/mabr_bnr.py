@@ -251,7 +251,11 @@ class MABRBNRTechnology(BaseTechnology):
         tss_prod = vss_prod / vss_tss
 
         # Full BNR reactor volume (at conventional MLSS)
-        reactor_m3  = (vss_prod * inputs.srt_days * 1000.0) / (inputs.mlss_mg_l * vss_tss)
+        _inert_tss  = flow * inf["tss_mg_l"] * (1.0 - vss_tss) / 1000.0
+        if inputs.include_primary_clarifier:
+            _inert_tss *= (1.0 - 0.55)          # 55% of solids leave in the primary sludge
+        # mixed liquor inventory = sludge age × (biological + inert influent solids)
+        reactor_m3  = ((vss_prod / vss_tss + _inert_tss) * inputs.srt_days * 1000.0) / inputs.mlss_mg_l
 
         # Zone breakdown: aerobic zone REDUCED 30% because MABR handles 30% of nitrification
         aerobic_red   = 0.30   # aerobic zone reduction

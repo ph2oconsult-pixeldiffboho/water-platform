@@ -155,17 +155,17 @@ SCENARIOS: List[Scenario] = [
         expected={
             "bnr": {
                 # Cost — ±15% regression sentinel on calibration values
-                "capex_m":    _t(7.81,  Tol.TIGHT,    "10 MLD BNR: reactor+clarifiers+blowers"),
-                "opex_k":     _t(723,   Tol.MODERATE, "elec+sludge+maint+labour"),
-                "lcc_k":      _t(1353,  Tol.MODERATE, "CAPEX×CRF(7%,30yr)+OPEX"),
-                "cost_kl":    _t(0.371, Tol.TIGHT,    "primary utility decision metric"),
+                "capex_m":    _t(8.57,  Tol.TIGHT,    "10 MLD BNR: reactor+clarifiers+blowers"),
+                "opex_k":     _t(711,   Tol.MODERATE, "elec+sludge+maint+labour"),
+                "lcc_k":      _t(1401,  Tol.MODERATE, "CAPEX×CRF(7%,30yr)+OPEX"),
+                "cost_kl":    _t(0.384, Tol.TIGHT,    "primary utility decision metric"),
                 # Energy
-                "kwh_ml":     _t(377,   Tol.MODERATE, "Metcalf Table 12-10 BNR"),
-                "kwh_kg_nh4": _t(10.6, Tol.MODERATE, "total plant kWh / NH4 removed — BNR S1"),
+                "kwh_ml":     _t(331,   Tol.MODERATE, "Metcalf Table 12-10 BNR"),
+                "kwh_kg_nh4": _t(11.0, Tol.MODERATE, "total plant kWh / NH4 removed — BNR S1"),
                 # Sludge
                 "sludge":     _t(1478,  Tol.MODERATE, "y_obs≈0.31 incl. inorganic TSS"),
                 # Carbon — Scope 2 is deterministic (kWh×grid), check tight
-                "scope2_co2": _t(921, Tol.TIGHT, "377 kWh/ML × 10 MLD × 365 × 0.79/1000"),
+                "scope2_co2": _t(954, Tol.TIGHT, "377 kWh/ML × 10 MLD × 365 × 0.79/1000"),
                 "scope1_co2": _t(622,   Tol.MODERATE, "N2O-dominated, IPCC EF=0.016"),
                 # Effluent — tight: these are first-principles targets
                 "eff_tn":     _rng(8.5, 11.0, "tight", "target 10 mg/L at BOD/TKN=11"),
@@ -175,41 +175,47 @@ SCENARIOS: List[Scenario] = [
             "granular_sludge": {
                 "capex_m":    _t(7.0,  Tol.TIGHT,    "AGS: hydraulic-governed reactor + no clarifiers"),
                 "cost_kl":    _t(0.333, Tol.TIGHT,    "AGS $/kL at S1 — hydraulic-governed reactor"),
-                "kwh_ml":     _t(270, Tol.MODERATE, "de Kreuk 2007 AGS aeration"),
+                "kwh_ml":     _t(293, Tol.MODERATE, "de Kreuk 2007 AGS aeration"),
                 "sludge":     _t(1220,  Tol.MODERATE, "17% less than BNR (longer SRT)"),
-                "scope2_co2": _t(780, Tol.TIGHT, "347 kWh/ML × 0.79 grid"),
+                "scope2_co2": _t(844, Tol.TIGHT, "347 kWh/ML × 0.79 grid"),
                 # Footprint — physics bounds: no clarifiers → floor ~50% BNR
                 "footprint_m2": _rng(700, 1050, "moderate", "SBR reactor ~838m² ±25%"),
                 "risk_score": _rng(25.0, 32.0, "tight", "AGS: ~200 full-scale, moderate risk"),
             },
             "mabr_bnr": {
-                "capex_m":    _t(14.60, Tol.TIGHT,    "MABR membranes + BNR zone"),
-                "cost_kl":    _t(0.601, Tol.TIGHT,    "highest $/kL — CAPEX penalty"),
-                "kwh_ml":     _t(320,   Tol.MODERATE, "GE/Ovivo 2017: 15% below BNR"),
-                "kwh_kg_nh4": _t(8.7, Tol.MODERATE, "MABR total plant kWh / NH4 removed"),
-                "scope2_co2": _t(758, Tol.TIGHT, "320 kWh/ML × 0.79 grid"),
+                "capex_m":    _t(15.12, Tol.TIGHT,    "MABR membranes + BNR zone"),
+                "cost_kl":    _t(0.609, Tol.TIGHT,    "highest $/kL — CAPEX penalty"),
+                "kwh_ml":     _t(280,   Tol.MODERATE, "GE/Ovivo 2017: 15% below BNR"),
+                "kwh_kg_nh4": _t(9.3, Tol.MODERATE, "MABR total plant kWh / NH4 removed"),
+                "scope2_co2": _t(806, Tol.TIGHT, "320 kWh/ML × 0.79 grid"),
             },
             "ifas_mbbr": {
-                "capex_m":    _t(11.73, Tol.TIGHT,    "IFAS media + standard BNR zone"),
-                "cost_kl":    _t(0.485, Tol.TIGHT,    ""),
-                "kwh_ml":     _t(399,   Tol.MODERATE, "higher than BNR (media aeration)"),
-                "scope2_co2": _t(1017, Tol.TIGHT, "399 kWh/ML × 0.79 grid"),
+                "capex_m":    _t(11.66, Tol.TIGHT,    "IFAS media + standard BNR zone"),
+                "cost_kl":    _t(0.481, Tol.TIGHT,    ""),
+                "kwh_ml":     _t(387,   Tol.MODERATE, "higher than BNR (media aeration)"),
+                "scope2_co2": _t(1116, Tol.TIGHT, "399 kWh/ML × 0.79 grid"),
             },
         },
     ),
 
     # ══════════════════════════════════════════════════════════════════════
     # S2 — Cold Climate Nitrification
-    # Purpose: Test cold-T physics. SRT extension, NH4 penalty, AGS energy.
-    # Decision tension: BNR cheaper but fails NH4<3 target; MABR $12.5M
-    #   but most reliable at 12°C; AGS energy up 20% vs warm.
-    # Calibration: BNR NH4=6.0 (fails target 3); MABR NH4=3.0 (just passes)
+    # Purpose: Test cold-T physics. Nitrifier kinetics, SRT extension, AGS energy.
+    # Re-posed December 2026: 10°C and NH4 < 1 mg/L (was 12°C and NH4 < 3).
+    #   BNR effluent ammonia now follows nitrifier kinetics at its aerobic sludge
+    #   age (core/engineering/nitrification.py) instead of a ×4 step penalty. On
+    #   kinetics a 12-day sludge age nitrifies to about 1 mg/L at 12°C, so the old
+    #   pose no longer tested cold nitrification. At 10°C the same sludge age holds
+    #   about 1.4 mg/L — a safety factor below 1 against a 1 mg/L limit.
+    # Decision tension: BNR cheaper but fails NH4<1 at 10°C at a 12-day sludge
+    #   age; MABR most reliable; AGS energy up vs warm.
+    # Calibration: BNR NH4≈1.4 (fails target 1); MABR NH4=1.0 (passes)
     # ══════════════════════════════════════════════════════════════════════
     Scenario(
         id="S2", name="Cold Climate Nitrification",
         description=(
-            "8 MLD at 12°C. Nitrification is the binding constraint. "
-            "Decision tension: BNR cheaper but fails NH4<3 target at 12°C. "
+            "8 MLD at 10°C, NH4 < 1 mg/L. Nitrification is the binding constraint. "
+            "Decision tension: BNR cheaper but fails NH4<1 at 10°C at a 12-day sludge age. "
             "MABR achieves target reliably but at $12.5M vs $7.3M. "
             "AGS energy up 20% vs warm scenario (cold granule penalty)."
         ),
@@ -217,38 +223,38 @@ SCENARIOS: List[Scenario] = [
         influent_bod_mg_l=220, influent_cod_mg_l=440,
         influent_tss_mg_l=240, influent_nh4_mg_l=38,
         influent_tkn_mg_l=48,  influent_tp_mg_l=5,
-        influent_temperature_celsius=12,
-        effluent_tn_mg_l=10, effluent_nh4_mg_l=3, effluent_tp_mg_l=1,
+        influent_temperature_celsius=10,
+        effluent_tn_mg_l=10, effluent_nh4_mg_l=1, effluent_tp_mg_l=1,
         technologies=["bnr", "granular_sludge", "mabr_bnr", "ifas_mbbr"],
         expected={
             "bnr": {
-                "capex_m":    _t(7.31,  Tol.TIGHT,    "8 MLD cold BNR"),
-                "cost_kl":    _t(0.390, Tol.TIGHT,    ""),
-                "kwh_ml":     _t(339,   Tol.MODERATE, "cold BNR: less N removed → less O2"),
-                # Cold NH4 penalty: ×4 multiplier at ≤12°C (bnr.py)
-                # BNR FAILS the NH4<3 target at 12°C — this is a feature not a bug
-                "eff_nh4":    _rng(4.0, 9.0, "tight", "NH4 penalty ×4 at ≤12°C; fails target"),
+                "capex_m":    _t(7.86,  Tol.TIGHT,    "8 MLD cold BNR"),
+                "cost_kl":    _t(0.412, Tol.TIGHT,    ""),
+                "kwh_ml":     _t(302,   Tol.MODERATE, "cold BNR: less N removed → less O2"),
+                # Nitrifier kinetics at the aerobic sludge age (7.2 d of a 12-day sludge age) at 10°C
+                # BNR FAILS the NH4<1 target at 10°C — this is a feature not a bug
+                "eff_nh4":    _rng(1.2, 1.8, "tight", "kinetics: ~1.4 mg/L at 10°C; fails target 1"),
                 # Reactor volume: SRT extended (Metcalf Fig 7-42)
-                "reactor_m3": _rng(1800, 3000, "moderate", "SRT extended at 12°C"),
-                "sludge":     _t(1124,  Tol.MODERATE, "8 MLD cold BNR"),
-                "scope2_co2": _t(680, Tol.TIGHT, "339 kWh/ML × 8MLD × 365 × 0.79/1000"),
+                "reactor_m3": _rng(2900, 4000, "moderate", "cold yield + inert solids in the inventory"),
+                "sludge":     _t(1148,  Tol.MODERATE, "8 MLD cold BNR"),
+                "scope2_co2": _t(696, Tol.TIGHT, "339 kWh/ML × 8MLD × 365 × 0.79/1000"),
                 "risk_score": _rng(19.5, 23.0, "tight", "BNR cold: +1 risk point from T<15°C"),
             },
             "granular_sludge": {
-                "capex_m":    _t(6.5,  Tol.TIGHT,    "8 MLD AGS cold — hydraulic-governed reactor"),
-                "cost_kl":    _t(0.363, Tol.TIGHT,    "8 MLD AGS cold — hydraulic-governed reactor"),
+                "capex_m":    _t(6.6,  Tol.TIGHT,    "8 MLD AGS cold — hydraulic-governed reactor"),
+                "cost_kl":    _t(0.368, Tol.TIGHT,    "8 MLD AGS cold — hydraulic-governed reactor"),
                 # Cold energy penalty applied explicitly in granular_sludge.py
-                "kwh_ml":     _t(267, Tol.MODERATE, "cold penalty: +20% vs warm AGS"),
+                "kwh_ml":     _t(341, Tol.MODERATE, "cold penalty: +20% vs warm AGS"),
                 "eff_nh4":    _rng(3.0, 7.0, "tight", "granule instability NH4 penalty"),
-                "scope2_co2": _t(723, Tol.TIGHT, "AGS cold climate — hydraulic-governed reactor, higher energy"),
+                "scope2_co2": _t(787, Tol.TIGHT, "AGS cold climate — hydraulic-governed reactor, higher energy"),
             },
             "mabr_bnr": {
-                "capex_m":    _t(12.50, Tol.TIGHT,    "MABR: higher cost, reliable cold T"),
-                "cost_kl":    _t(0.622, Tol.TIGHT,    "MABR $/kL premium"),
-                "kwh_ml":     _t(291,   Tol.MODERATE, "MABR less cold-sensitive"),
+                "capex_m":    _t(12.87, Tol.TIGHT,    "MABR: higher cost, reliable cold T"),
+                "cost_kl":    _t(0.629, Tol.TIGHT,    "MABR $/kL premium"),
+                "kwh_ml":     _t(255,   Tol.MODERATE, "MABR less cold-sensitive"),
                 # MABR achieves NH4 target at 12°C — validates biofilm cold tolerance
-                "eff_nh4":    _rng(2.0, 4.5, "tight", "MABR achieves NH4<3 at 12°C — some cold penalty"),
-                "scope2_co2": _t(556, Tol.TIGHT, "lowest Scope 2 — lowest energy"),
+                "eff_nh4":    _rng(0.8, 1.3, "tight", "MABR meets NH4<1 at 10°C by biofilm nitrification"),
+                "scope2_co2": _t(589, Tol.TIGHT, "lowest Scope 2 — lowest energy"),
             },
         },
     ),
@@ -278,28 +284,28 @@ SCENARIOS: List[Scenario] = [
         technologies=["bnr", "mabr_bnr", "ifas_mbbr", "bnr_mbr"],
         expected={
             "bnr": {
-                "capex_m":    _t(8.81,  Tol.TIGHT,    "12 MLD BNR"),
-                "cost_kl":    _t(0.360, Tol.TIGHT,    "cheapest $/kL at this scenario"),
-                "kwh_ml":     _t(379,   Tol.MODERATE, "high TKN→more nitrif O2"),
-                "kwh_kg_nh4": _t(8.3, Tol.MODERATE, "BNR total plant kWh / NH4 — S3"),
+                "capex_m":    _t(9.65,  Tol.TIGHT,    "12 MLD BNR"),
+                "cost_kl":    _t(0.372, Tol.TIGHT,    "cheapest $/kL at this scenario"),
+                "kwh_ml":     _t(334,   Tol.MODERATE, "high TKN→more nitrif O2"),
+                "kwh_kg_nh4": _t(8.6, Tol.MODERATE, "BNR total plant kWh / NH4 — S3"),
                 "sludge":     _t(1816,  Tol.MODERATE, "12 MLD standard yield"),
-                "scope2_co2": _t(1117, Tol.TIGHT, "deterministic"),
+                "scope2_co2": _t(1156, Tol.TIGHT, "deterministic"),
                 "eff_nh4":    _rng(0.8, 1.3, "tight", "target 1 mg/L achievable at 18°C"),
             },
             "mabr_bnr": {
-                "capex_m":    _t(17.76, Tol.TIGHT,    "MABR 2× BNR CAPEX at 12 MLD"),
-                "cost_kl":    _t(0.611, Tol.TIGHT,    "highest $/kL — hard to justify vs BNR"),
-                "kwh_ml":     _t(317,   Tol.MODERATE, "MABR energy advantage"),
-                "kwh_kg_nh4": _t(6.6, Tol.MODERATE, "MABR total plant kWh / NH4 — S3"),
-                "scope2_co2": _t(899,   Tol.TIGHT,    "deterministic"),
+                "capex_m":    _t(18.33, Tol.TIGHT,    "MABR 2× BNR CAPEX at 12 MLD"),
+                "cost_kl":    _t(0.619, Tol.TIGHT,    "highest $/kL — hard to justify vs BNR"),
+                "kwh_ml":     _t(276,   Tol.MODERATE, "MABR energy advantage"),
+                "kwh_kg_nh4": _t(7.0, Tol.MODERATE, "MABR total plant kWh / NH4 — S3"),
+                "scope2_co2": _t(957,   Tol.TIGHT,    "deterministic"),
                 "eff_nh4":    _rng(0.8, 1.3, "tight", "MABR reliable nitrif at 18°C"),
             },
             "bnr_mbr": {
-                "capex_m":    _t(13.61, Tol.TIGHT,    "BNR+MBR — justified if reuse planned"),
-                "cost_kl":    _t(0.562, Tol.TIGHT,    ""),
-                "kwh_ml":     _t(488,   Tol.MODERATE, "MBR scour dominates energy"),
-                "kwh_kg_nh4": _t(11.5,  Tol.MODERATE, "MBR: highest kWh/kgNH4 total plant basis"),
-                "scope2_co2": _t(1484, Tol.TIGHT, "highest Scope 2 — highest energy"),
+                "capex_m":    _t(14.57, Tol.TIGHT,    "BNR+MBR — justified if reuse planned"),
+                "cost_kl":    _t(0.578, Tol.TIGHT,    ""),
+                "kwh_ml":     _t(439,   Tol.MODERATE, "MBR scour dominates energy"),
+                "kwh_kg_nh4": _t(11.2,  Tol.MODERATE, "MBR: highest kWh/kgNH4 total plant basis"),
+                "scope2_co2": _t(1518, Tol.TIGHT, "highest Scope 2 — highest energy"),
                 "eff_nh4":    _rng(0.8, 1.3, "tight", "target 1 mg/L — MBR consistent nitrif"),
             },
         },
@@ -330,26 +336,26 @@ SCENARIOS: List[Scenario] = [
         technologies=["bnr", "granular_sludge", "bnr_mbr", "ifas_mbbr"],
         expected={
             "bnr": {
-                "capex_m":    _t(11.36, Tol.TIGHT,    "20 MLD scale economy"),
-                "cost_kl":    _t(0.311, Tol.TIGHT,    "BNR lowest $/kL at 20 MLD"),
-                "kwh_ml":     _t(359,   Tol.MODERATE, ""),
-                "scope2_co2": _t(1759, Tol.TIGHT, "deterministic"),
+                "capex_m":    _t(12.45, Tol.TIGHT,    "20 MLD scale economy"),
+                "cost_kl":    _t(0.319, Tol.TIGHT,    "BNR lowest $/kL at 20 MLD"),
+                "kwh_ml":     _t(315,   Tol.MODERATE, ""),
+                "scope2_co2": _t(1819, Tol.TIGHT, "deterministic"),
                 # Footprint physics: HRT 5-8hr → reactor 2400-3800 m³ + 2 clarifiers
-                "footprint_m2": _rng(1900, 2950, "moderate", "20MLD BNR reactor+2 clarifiers"),
+                "footprint_m2": _rng(2600, 3700, "moderate", "20MLD BNR reactor (incl. inert solids) + clarifiers"),
             },
             "granular_sludge": {
                 "capex_m":    _t(9.7,  Tol.TIGHT,    "AGS no clarifiers — hydraulic-governed reactor 20 MLD"),
                 "cost_kl":    _t(0.269, Tol.TIGHT,    "AGS cheapest $/kL 20 MLD — hydraulic-governed reactor"),
-                "kwh_ml":     _t(250, Tol.MODERATE, ""),
-                "scope2_co2": _t(1441, Tol.TIGHT, "deterministic"),
+                "kwh_ml":     _t(273, Tol.MODERATE, ""),
+                "scope2_co2": _t(1575, Tol.TIGHT, "deterministic"),
                 # AGS footprint physics: SBR reactor only, no clarifiers
                 "footprint_m2": _rng(1300, 2000, "moderate", "20MLD AGS SBR, no clarifiers"),
             },
             "bnr_mbr": {
-                "capex_m":    _t(19.01, Tol.TIGHT,    "MBR 67% more CAPEX than BNR"),
-                "cost_kl":    _t(0.498, Tol.TIGHT,    "60% premium over BNR — hard to justify"),
-                "kwh_ml":     _t(460,   Tol.MODERATE, "MBR scour"),
-                "scope2_co2": _t(2324, Tol.TIGHT, "deterministic"),
+                "capex_m":    _t(20.20, Tol.TIGHT,    "MBR 67% more CAPEX than BNR"),
+                "cost_kl":    _t(0.507, Tol.TIGHT,    "60% premium over BNR — hard to justify"),
+                "kwh_ml":     _t(412,   Tol.MODERATE, "MBR scour"),
+                "scope2_co2": _t(2377, Tol.TIGHT, "deterministic"),
                 "footprint_m2": _rng(1600, 3400, "moderate", "BNR zone dominates at 20 MLD"),
             },
         },
@@ -380,19 +386,19 @@ SCENARIOS: List[Scenario] = [
         technologies=["bnr", "ifas_mbbr"],
         expected={
             "bnr": {
-                "capex_m":    _t(7.04,  Tol.TIGHT,    "low BOD → smaller reactor than S1"),
-                "cost_kl":    _t(0.314, Tol.TIGHT,    "low BOD: cheap despite TN failure"),
-                "kwh_ml":     _t(262,   Tol.MODERATE, "low BOD load → less O2 demand"),
+                "capex_m":    _t(7.38,  Tol.TIGHT,    "low BOD → smaller reactor than S1"),
+                "cost_kl":    _t(0.320, Tol.TIGHT,    "low BOD: cheap despite TN failure"),
+                "kwh_ml":     _t(242,   Tol.MODERATE, "low BOD load → less O2 demand"),
                 "sludge":     _t(741,   Tol.MODERATE, "half the sludge of S1 at same flow"),
-                "scope2_co2": _t(754,   Tol.TIGHT,    "deterministic"),
+                "scope2_co2": _t(697,   Tol.TIGHT,    "deterministic"),
                 # TN MUST exceed target — carbon limitation detection test
                 "eff_tn":     _rng(14.0, 25.0, "tight", "COD/TKN=5.3→TN carbon-limited"),
             },
             "ifas_mbbr": {
-                "capex_m":    _t(11.61, Tol.TIGHT,    "IFAS: higher CAPEX than BNR"),
-                "cost_kl":    _t(0.442, Tol.TIGHT,    "IFAS 41% more expensive than BNR here"),
-                "kwh_ml":     _t(279,   Tol.MODERATE, "low BOD load"),
-                "scope2_co2": _t(803,   Tol.TIGHT,    "deterministic"),
+                "capex_m":    _t(11.58, Tol.TIGHT,    "IFAS: higher CAPEX than BNR"),
+                "cost_kl":    _t(0.441, Tol.TIGHT,    "IFAS 41% more expensive than BNR here"),
+                "kwh_ml":     _t(277,   Tol.MODERATE, "low BOD load"),
+                "scope2_co2": _t(798,   Tol.TIGHT,    "deterministic"),
                 # IFAS worse than BNR under C-limited — less dedicated anoxic zone
                 "eff_tn":     _rng(17.0, 24.0, "tight", "IFAS: actual=20.2, C-limited >BNR"),
             },
@@ -426,26 +432,26 @@ SCENARIOS: List[Scenario] = [
         technologies=["bnr", "mabr_bnr", "granular_sludge"],
         expected={
             "bnr": {
-                "capex_m":    _t(8.82,  Tol.TIGHT,    "same CAPEX as S1 — elec doesn't affect"),
-                "cost_kl":    _t(0.392, Tol.TIGHT,    "higher than S1 due to $0.22 elec"),
-                "kwh_ml":     _t(384,   Tol.MODERATE, ""),
-                "opex_k":     _t(1006,  Tol.MODERATE, "39% more than S1 due to $0.22 elec"),
-                "scope2_co2": _t(1121, Tol.TIGHT, "deterministic"),
-                "kwh_kg_nh4": _t(10.8, Tol.MODERATE, "BNR total plant kWh / NH4 — S6"),
+                "capex_m":    _t(9.69,  Tol.TIGHT,    "same CAPEX as S1 — elec doesn't affect"),
+                "cost_kl":    _t(0.400, Tol.TIGHT,    "higher than S1 due to $0.22 elec"),
+                "kwh_ml":     _t(336,   Tol.MODERATE, ""),
+                "opex_k":     _t(972,  Tol.MODERATE, "39% more than S1 due to $0.22 elec"),
+                "scope2_co2": _t(1161, Tol.TIGHT, "deterministic"),
+                "kwh_kg_nh4": _t(11.2, Tol.MODERATE, "BNR total plant kWh / NH4 — S6"),
             },
             "mabr_bnr": {
-                "capex_m":    _t(16.97, Tol.TIGHT,    "CAPEX unchanged"),
-                "cost_kl":    _t(0.618, Tol.TIGHT,    "highest $/kL even at high elec"),
-                "kwh_ml":     _t(275, Tol.MODERATE, "14% below BNR"),
-                "opex_k":     _t(1340,  Tol.MODERATE, "higher OPEX despite lower energy (labour+maint)"),
-                "scope2_co2": _t(932, Tol.TIGHT, ""),
+                "capex_m":    _t(17.57, Tol.TIGHT,    "CAPEX unchanged"),
+                "cost_kl":    _t(0.623, Tol.TIGHT,    "highest $/kL even at high elec"),
+                "kwh_ml":     _t(287, Tol.MODERATE, "14% below BNR"),
+                "opex_k":     _t(1311,  Tol.MODERATE, "higher OPEX despite lower energy (labour+maint)"),
+                "scope2_co2": _t(991, Tol.TIGHT, ""),
             },
             "granular_sludge": {
                 "capex_m":    _t(7.5,  Tol.TIGHT,    "AGS cheapest CAPEX at high electricity"),
                 "cost_kl":    _t(0.334, Tol.TIGHT,    "AGS wins LCC at high electricity — hydraulic-governed"),
-                "kwh_ml":     _t(275,   Tol.MODERATE, "8% below BNR"),
-                "opex_k":     _t(911,   Tol.MODERATE, "cheapest OPEX"),
-                "scope2_co2": _t(951, Tol.TIGHT, ""),
+                "kwh_ml":     _t(297,   Tol.MODERATE, "8% below BNR"),
+                "opex_k":     _t(859,   Tol.MODERATE, "cheapest OPEX"),
+                "scope2_co2": _t(1028, Tol.TIGHT, ""),
             },
         },
     ),
@@ -476,28 +482,28 @@ SCENARIOS: List[Scenario] = [
         technologies=["bnr", "granular_sludge", "bnr_mbr"],
         expected={
             "bnr": {
-                "capex_m":    _t(13.81, Tol.TIGHT,    "25 MLD scale economy"),
-                "cost_kl":    _t(0.347, Tol.TIGHT,    ""),
+                "capex_m":    _t(15.19, Tol.TIGHT,    "25 MLD scale economy"),
+                "cost_kl":    _t(0.354, Tol.TIGHT,    ""),
                 "sludge":     _t(4083,  Tol.MODERATE, "25 MLD at BOD=280"),
-                "opex_k":     _t(2053,  Tol.MODERATE, "high sludge disposal dominates"),
-                "lcc_k":      _t(3165,  Tol.MODERATE, ""),
+                "opex_k":     _t(2006,  Tol.MODERATE, "high sludge disposal dominates"),
+                "lcc_k":      _t(3230,  Tol.MODERATE, ""),
                 "sludge_opex_k": _t(671, Tol.MODERATE, "sludge disposal = 33% of OPEX"),
-                "scope2_co2": _t(2460, Tol.TIGHT, "deterministic"),
+                "scope2_co2": _t(2547, Tol.TIGHT, "deterministic"),
             },
             "granular_sludge": {
                 "capex_m":    _t(10.9, Tol.TIGHT,    "AGS at 25 MLD — hydraulic-governed reactor"),
                 "cost_kl":    _t(0.289, Tol.TIGHT,    "AGS wins $/kL — hydraulic-governed reactor"),
                 "sludge":     _t(3356,  Tol.MODERATE, "18% less than BNR at same flow"),
-                "opex_k":     _t(1843,  Tol.MODERATE, "lower sludge disposal saves $210k"),
-                "lcc_k":      _t(2716,  Tol.MODERATE, "AGS wins LCC by $449k/yr"),
-                "scope2_co2": _t(2101, Tol.TIGHT, "deterministic"),
+                "opex_k":     _t(1762,  Tol.MODERATE, "lower sludge disposal saves $210k"),
+                "lcc_k":      _t(2638,  Tol.MODERATE, "AGS wins LCC by $449k/yr"),
+                "scope2_co2": _t(2261, Tol.TIGHT, "deterministic"),
             },
             "bnr_mbr": {
-                "capex_m":    _t(23.90, Tol.TIGHT,    "MBR: 73% more CAPEX than BNR"),
-                "cost_kl":    _t(0.542, Tol.TIGHT,    "56% premium over BNR — hard to justify"),
-                "opex_k":     _t(3025,  Tol.MODERATE, "MBR + high sludge cost"),
-                "lcc_k":      _t(4950,  Tol.MODERATE, "$1785k/yr more than BNR"),
-                "scope2_co2": _t(3139, Tol.TIGHT, "highest energy → highest Scope 2"),
+                "capex_m":    _t(25.39, Tol.TIGHT,    "MBR: 73% more CAPEX than BNR"),
+                "cost_kl":    _t(0.551, Tol.TIGHT,    "56% premium over BNR — hard to justify"),
+                "opex_k":     _t(2983,  Tol.MODERATE, "MBR + high sludge cost"),
+                "lcc_k":      _t(5029,  Tol.MODERATE, "$1785k/yr more than BNR"),
+                "scope2_co2": _t(3215, Tol.TIGHT, "highest energy → highest Scope 2"),
             },
         },
     ),
@@ -528,11 +534,11 @@ SCENARIOS: List[Scenario] = [
         technologies=["bnr_mbr", "granular_sludge", "bnr"],
         expected={
             "bnr_mbr": {
-                "capex_m":    _t(11.81, Tol.TIGHT,    "BNR+MBR: 48% more than plain BNR"),
-                "cost_kl":    _t(0.573, Tol.TIGHT,    "MBR premium justified for RO protection"),
-                "kwh_ml":     _t(473,   Tol.MODERATE, "MBR highest energy — scour dominates"),
-                "kwh_kg_nh4": _t(13.9,  Tol.MODERATE, "MBR: highest kWh/kgNH4"),
-                "scope2_co2": _t(1193, Tol.TIGHT, "deterministic"),
+                "capex_m":    _t(12.68, Tol.TIGHT,    "BNR+MBR: 48% more than plain BNR"),
+                "cost_kl":    _t(0.590, Tol.TIGHT,    "MBR premium justified for RO protection"),
+                "kwh_ml":     _t(424,   Tol.MODERATE, "MBR highest energy — scour dominates"),
+                "kwh_kg_nh4": _t(12.5,  Tol.MODERATE, "MBR: highest kWh/kgNH4"),
+                "scope2_co2": _t(1222, Tol.TIGHT, "deterministic"),
                 # Effluent quality — MBR physical separation, tight bounds
                 "eff_bod":    _rng(1.5,  4.5, "tight", "MBR: soluble BOD 2-4 mg/L passes membrane"),
                 "eff_tss":    _rng(0.5,  1.2, "tight", "MBR: membrane absolute barrier, typically 0.5-1 mg/L"),
@@ -541,17 +547,17 @@ SCENARIOS: List[Scenario] = [
             },
             "granular_sludge": {
                 "capex_m":    _t(7.0,   Tol.TIGHT,    "AGS cheapest option — hydraulic-governed reactor"),
-                "cost_kl":    _t(0.340, Tol.MODERATE, "AGS cheapest $/kL for reuse"),
-                "kwh_ml":     _t(291, Tol.MODERATE, ""),
-                "scope2_co2": _t(766, Tol.TIGHT, "deterministic"),
+                "cost_kl":    _t(0.387, Tol.MODERATE, "AGS cheapest $/kL for reuse"),
+                "kwh_ml":     _t(288, Tol.MODERATE, ""),
+                "scope2_co2": _t(831, Tol.TIGHT, "deterministic"),
                 # AGS + ferric P removal: TP target is tight
                 "eff_tp":     _rng(0.15, 0.45, "tight", "AGS+ferric: actual=0.3, ferric polishing"),
                 "eff_tn":     _rng(4.0,  5.5, "tight", "tight TN target"),
             },
             "bnr": {
-                "capex_m":    _t(7.98,  Tol.TIGHT,    "BNR: adequate TN/NH4 but TSS risk"),
-                "cost_kl":    _t(0.375, Tol.TIGHT,    ""),
-                "scope2_co2": _t(942, Tol.TIGHT, "deterministic"),
+                "capex_m":    _t(8.90,  Tol.TIGHT,    "BNR: adequate TN/NH4 but TSS risk"),
+                "cost_kl":    _t(0.392, Tol.TIGHT,    ""),
+                "scope2_co2": _t(986, Tol.TIGHT, "deterministic"),
                 "eff_tn":     _rng(4.0,  5.5, "tight", ""),
                 "eff_nh4":    _rng(0.8,  1.3, "tight", "target 1 mg/L"),
             },

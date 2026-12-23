@@ -159,7 +159,7 @@ def run_behaviour(r: Runner, base_a) -> None:
 
     # B3: cold → BNR effluent NH4 increases
     w = _m("bnr", **base8, influent_temperature_celsius=20)["eff_nh4"]
-    c = _m("bnr", **base8, influent_temperature_celsius=12)["eff_nh4"]
+    c = _m("bnr", **base8, influent_temperature_celsius=8)["eff_nh4"]     # kinetics: a 12-day sludge age still nitrifies at 12°C
     r.check("B03_cold_bnr_nh4_increases",     c > w,
             f"warm={w:.1f} cold={c:.1f} mg/L — Metcalf Eq 7-98 nitrif rate vs T")
 

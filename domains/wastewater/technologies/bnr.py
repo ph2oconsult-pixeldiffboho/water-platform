@@ -299,7 +299,9 @@ class BNRTechnology(BaseTechnology):
                 f"for TN target {eff_tn:.0f} mg/L — Metcalf Table 7-32"
             )
 
-        reactor_m3 = (vss_prod * design_srt * 1000.0) / (inputs.mlss_mg_l * vss_to_tss)
+        # Mixed liquor inventory = sludge age × all solids held at that age: biological solids plus the inert
+        # influent solids that reach the bioreactor. (Biological solids alone undersize the tank.)
+        reactor_m3 = ((tss_prod + inorg_tss) * design_srt * 1000.0) / inputs.mlss_mg_l
         aerobic_frac = max(0.0, 1.0 - inputs.anaerobic_fraction - anoxic_frac)
         v_an = reactor_m3 * inputs.anaerobic_fraction
         v_ax = reactor_m3 * anoxic_frac
@@ -309,24 +311,12 @@ class BNRTechnology(BaseTechnology):
         r.performance.reactor_volume_m3          = round(reactor_m3, 0)
         r.performance.hydraulic_retention_time_hr = round(hrt, 1)
 
-        # ── 4b. Mixed liquor inventory including inert solids (reported) ───
-        # The sizing above carries biological solids only. Unbiodegradable particulate
-        # organics that reach the bioreactor (taken as 25% of its feed VSS, Metcalf & Eddy
-        # nbVSS range 20–40%) also accumulate at the sludge age and occupy tank volume.
-        _nbvss_kg     = 0.25 * _tss_to_bio * vss_to_tss
-        _mlss_solids  = tss_prod + _nbvss_kg                              # kg TSS/d held at the sludge age
-        reactor_inerts_m3 = _mlss_solids * design_srt * 1000.0 / inputs.mlss_mg_l
-        r.performance.additional.update({
-            "reactor_volume_incl_inerts_m3": round(reactor_inerts_m3, 0),
-            "mlss_solids_production_kgds_day": round(_mlss_solids, 0),
-        })
-        if reactor_inerts_m3 > reactor_m3 * 1.15:
-            r.notes.warn(
-                f"⚠️ Reactor volume {reactor_m3:,.0f} m³ carries biological solids only. Including "
-                f"unbiodegradable influent solids ({_nbvss_kg:,.0f} kg/d) the same sludge age and MLSS "
-                f"need about {reactor_inerts_m3:,.0f} m³ ({reactor_inerts_m3 / reactor_m3 - 1:+.0%}). "
-                "Check tank volume against the larger figure before relying on the CAPEX."
-            )
+        _nbvss_kg = 0.0     # inert solids are carried in inorg_tss (section 3)
+        r.performance.additional["mlss_solids_production_kgds_day"] = round(tss_prod + inorg_tss, 0)
+        r.notes.add_assumption(
+            f"Reactor sized for biological plus inert solids: {tss_prod + inorg_tss:,.0f} kg TSS/d at "
+            f"{design_srt:.1f} d and {inputs.mlss_mg_l:,.0f} mg/L ({tss_prod:,.0f} biological, {inorg_tss:,.0f} inert)."
+        )
 
         # ── 4c. Denitrification balance (reported; sizes carbon for the shortfall) ──
         from core.engineering.denitrification import predict_tn
@@ -479,44 +469,23 @@ class BNRTechnology(BaseTechnology):
         # At T < 15°C nitrification kinetics slow — Metcalf Fig 7-42.
         # At T < 12°C or SRT < 10d, reliable nitrification is marginal.
         T = inputs.design_temperature_celsius
-        if T < 12.0 or design_srt < 8.0:
-            # Poor nitrification — NH4 may not meet target
-            eff_nh4_actual = min(eff_nh4 * 4.0, inf["tn_mg_l"] * nh4_frac * 0.6)
+        # Nitrifier kinetics set the ammonia a mixed aerobic zone holds at its aerobic sludge age
+        # (core/engineering/nitrification.py). Where that is at or below the target the target is
+        # reported; where it is above, the kinetic value is reported, up to the ammonia available.
+        from core.engineering.nitrification import effluent_nh4_at_srt
+        _aer_srt  = design_srt * aerobic_frac
+        _nh4_cap  = inf["tn_mg_l"] * nh4_frac
+        _nh4_kin  = min(effluent_nh4_at_srt(_aer_srt, T, inputs.do_aerobic_mg_l), _nh4_cap)
+        r.performance.additional["effluent_nh4_kinetic_mg_l"] = round(_nh4_kin, 2)
+        if _nh4_kin > eff_nh4 * 1.02:
+            eff_nh4_actual = _nh4_kin
             r.notes.warn(
-                f"⚠️ T={T}°C, SRT={design_srt:.1f}d — nitrification unreliable. "
+                f"⚠️ T={T}°C, aerobic sludge age {_aer_srt:.1f} d — nitrification does not reach the target. "
                 f"Modelled effluent NH4 = {eff_nh4_actual:.1f} mg/L (target {eff_nh4:.1f} mg/L). "
-                "Consider IFAS, MABR, or longer SRT."
-            )
-        elif T < 15.0:
-            # Marginal nitrification — NH4 may be 2-3× target
-            eff_nh4_actual = min(eff_nh4 * 2.0, inf["tn_mg_l"] * nh4_frac * 0.4)
-            r.notes.warn(
-                f"⚠️ T={T}°C — nitrification marginal. "
-                f"Modelled effluent NH4 = {eff_nh4_actual:.1f} mg/L (target {eff_nh4:.1f} mg/L). "
-                "Confirm SRT adequacy with detailed design."
+                "Consider a longer sludge age, IFAS or MABR."
             )
         else:
             eff_nh4_actual = eff_nh4  # full nitrification achievable
-
-        # Kinetic floor: the ammonia a mixed aerobic zone holds at this aerobic sludge age.
-        # Applied only where it is worse than the rule above, so the model is never less
-        # conservative than before. The estimate is reported either way.
-        from core.engineering.nitrification import effluent_nh4_at_srt
-        _nh4_cap  = inf["tn_mg_l"] * nh4_frac
-        _nh4_kin  = min(effluent_nh4_at_srt(design_srt * aerobic_frac, T, inputs.do_aerobic_mg_l), _nh4_cap)
-        r.performance.additional["effluent_nh4_kinetic_mg_l"] = round(_nh4_kin, 2)
-        if _nh4_kin > eff_nh4_actual * 1.05:
-            r.notes.warn(
-                f"⚠️ Aerobic sludge age {design_srt * aerobic_frac:.1f} d at {T}°C holds about {_nh4_kin:.1f} mg/L ammonia "
-                f"by nitrifier kinetics — above the {eff_nh4_actual:.1f} mg/L the temperature rule gives. "
-                "The kinetic value is reported."
-            )
-            eff_nh4_actual = _nh4_kin
-        elif eff_nh4_actual > max(_nh4_kin, eff_nh4) * 1.5:
-            r.notes.add_assumption(
-                f"Temperature rule gives {eff_nh4_actual:.1f} mg/L ammonia; nitrifier kinetics at an aerobic sludge age of "
-                f"{design_srt * aerobic_frac:.1f} d suggest about {_nh4_kin:.1f} mg/L. The rule is kept as the conservative value."
-            )
 
         # ── Effluent TN: carbon-availability constraint ───────────────
         # The target eff_tn is only achievable if sufficient BOD is available

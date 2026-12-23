@@ -211,7 +211,9 @@ class IFASMBBRTechnology(BaseTechnology):
         # For sizing here, we derive required volume from suspended fraction SRT.
         y_obs_sus  = 0.35    # kgVSS/kgBOD for suspended fraction
         vss_tss    = 0.80
-        reactor_m3 = (y_obs_sus * bod_removed * inputs.srt_days * 1000.0) / (inputs.mlss_mg_l * vss_tss)
+        # mixed liquor inventory = sludge age × (biological + inert influent solids)
+        _inert_tss = flow * inf["tss_mg_l"] * (1.0 - vss_tss) / 1000.0
+        reactor_m3 = ((y_obs_sus * bod_removed / vss_tss + _inert_tss) * inputs.srt_days * 1000.0) / inputs.mlss_mg_l
 
         # ── Media area: sized from NITRIFICATION DEMAND not reactor fill ──
         # IFAS media only needs to provide the nitrification capacity required.
