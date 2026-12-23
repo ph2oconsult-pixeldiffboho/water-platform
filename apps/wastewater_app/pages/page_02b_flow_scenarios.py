@@ -358,7 +358,8 @@ def _render_results(
     with st.expander("📊 Adjusted Loads and Concentrations", expanded=True):
         import pandas as pd
         rows = [
-            {"Parameter": "Flow",        "DWA",
+            {"Parameter": "Flow",
+             "DWA": fsi.base_flow_mld,
              f"{result.scenario_type}": result.adjusted_flow_mld,
              "Unit": "MLD"},
             {"Parameter": "BOD",

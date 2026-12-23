@@ -56,6 +56,8 @@ def main():
          "Costs switched off: non-cost ranking, BoQ in report and pages, no currency (9 tests)", False),
         (ROOT / "tests/test_filter_solids_forward.py",
          "AquaPoint Filter Comparator: forward run length from the solids capture model (11 tests)", False),
+        (ROOT / "tests/test_ui_navigation.py",
+         "Suite launcher: every WaterPoint page routed, sidebar not forced closed (6 tests)", False),
         (ROOT / "tests/test_cost_wording.py",
          "Cost wording removed from displayed advisory text (8 tests)", False),
         (ROOT / "tests/test_boq.py",

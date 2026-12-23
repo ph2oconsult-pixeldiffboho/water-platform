@@ -166,34 +166,28 @@ def render():
                     feas    = feasibility.get(tk, {})
                     ok      = plant_type in td.get("applicable_plants", [])
                     checked = tk in selected_technologies
-                    border  = "#4a9eff" if checked else ("#3a2a2a" if not ok else "#2a3a52")
-                    bg      = "#0d1e30" if checked else "#111d2b"
-
-                    st.markdown(
-                        f'<div style="border:1px solid {border};border-radius:8px;'
-                        f'padding:0.7rem;margin-bottom:0.3rem;background:{bg}">',
-                        unsafe_allow_html=True,
-                    )
-                    if st.checkbox(f"**{td['label']}**", value=checked,
-                                   key=f"tech_{tk}", disabled=not ok):
-                        new_selected.append(tk)
-                    st.markdown(
-                        f'<div style="font-size:0.78rem;color:#8899aa;margin-top:-0.3rem">'
-                        f'{td["description"]}</div>',
-                        unsafe_allow_html=True,
-                    )
-                    for flag in feas.get("flags", []):
+                    # A real bordered container: raw <div> wrappers cannot enclose
+                    # Streamlit widgets (each markdown call is closed on its own).
+                    with st.container(border=True):
+                        if st.checkbox(f"**{td['label']}**", value=checked,
+                                       key=f"tech_{tk}", disabled=not ok):
+                            new_selected.append(tk)
                         st.markdown(
-                            f'<div style="font-size:0.72rem;color:#f39c12;margin-top:0.2rem">⚠ {flag}</div>',
+                            f'<div style="font-size:0.875rem;color:#4b5563;margin-top:-0.3rem">'
+                            f'{td["description"]}</div>',
                             unsafe_allow_html=True,
                         )
-                    if not ok:
-                        st.markdown(
-                            f'<div style="font-size:0.72rem;color:#e74c3c;margin-top:0.2rem">'
-                            f'✗ Not applicable for {PLANT_TYPES[plant_type]["label"]}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    st.markdown("</div>", unsafe_allow_html=True)
+                        for flag in feas.get("flags", []):
+                            st.markdown(
+                                f'<div style="font-size:0.8125rem;color:#9a5b00;margin-top:0.2rem">⚠ {flag}</div>',
+                                unsafe_allow_html=True,
+                            )
+                        if not ok:
+                            st.markdown(
+                                f'<div style="font-size:0.8125rem;color:#b42318;margin-top:0.2rem">'
+                                f'✗ Not applicable for {PLANT_TYPES[plant_type]["label"]}</div>',
+                                unsafe_allow_html=True,
+                            )
 
     st.session_state["selected_technologies"] = new_selected
 
