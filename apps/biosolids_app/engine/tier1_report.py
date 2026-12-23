@@ -23,6 +23,18 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
     PageBreak, Image, KeepTogether, HRFlowable,
 )
+try:
+    from engine.report_filter import Paragraph, Table      # cost content removed when costs are off
+except ImportError:
+    from .report_filter import Paragraph, Table
+
+
+def _costs_on() -> bool:
+    try:
+        from engine.cost_basis import costs_enabled
+    except ImportError:
+        from .cost_basis import costs_enabled
+    return costs_enabled()
 from reportlab.platypus.tableofcontents import TableOfContents
 from reportlab.lib.utils import ImageReader
 
@@ -5849,83 +5861,84 @@ def _opex_ghg_section(story, S, d: Tier1ReportData, section_num: int):
         S["caption"]))
     story.append(_sp(3))
 
-    # ── Tornado chart ─────────────────────────────────────────────────────
-    story.append(_p("Sensitivity — Ranked Impact (Tornado Chart)", S["h2"]))
-    story.append(_p(
-        "The tornado chart below ranks the five key assumptions by their "
-        "impact on the estimated OPEX saving. "
-        "Methane uplift is the dominant driver: at 10% uplift, the saving "
-        "is $3.4M/yr; at 35%, it reaches $9.4M/yr. "
-        "Disposal cost and cake DS are secondary drivers. "
-        "This confirms that BMP testing is the single most important "
-        "evidence-gathering action available.",
-        S["body"]))
-    story.append(_sp(2))
-    try:
-        import matplotlib as _mpl2; _mpl2.use("Agg")
-        import matplotlib.pyplot as _plt2
-        import matplotlib.patches as _mp2
-        import io as _io3
-        _central = 6.43 * _scale_f
-        _params = [
-            ("Methane uplift\n(10% vs 35%)",
-             3.4*_scale_f, 9.4*_scale_f),
-            ("Disposal unit cost\n(\u221225% vs +25%)",
-             4.6*_scale_f, 8.2*_scale_f),
-            ("Cake DS%\n(\u22125% vs +5%)",
-             5.2*_scale_f, 7.7*_scale_f),
-            ("Electricity price\n(\u221230% vs +30%)",
-             5.1*_scale_f, 7.7*_scale_f),
-            ("PN/A avoided cost\n(excl. vs incl.)",
-             6.1*_scale_f, 6.8*_scale_f),
-        ]
-        _tfig, _tax = _plt2.subplots(figsize=(8.5, 4.2), facecolor="white")
-        _n = len(_params)
-        _yp = list(range(_n-1, -1, -1))
-        _CLO="#ef9a9a"; _CHI="#a5d6a7"; _CCV="#1565c0"
-        for _i, (_lbl, _lo, _hi) in enumerate(_params):
-            _y = _yp[_i]
-            _tax.barh(_y, _central-_lo, left=_lo, height=0.5, color=_CLO, alpha=0.85, zorder=2)
-            _tax.barh(_y, _hi-_central, left=_central, height=0.5, color=_CHI, alpha=0.85, zorder=2)
-            _tax.text(_lo-0.05*_scale_f, _y, f"${_lo:.1f}M", ha="right", va="center", fontsize=8, color="#b71c1c")
-            _tax.text(_hi+0.05*_scale_f, _y, f"${_hi:.1f}M", ha="left", va="center", fontsize=8, color="#2e7d32")
-            _tax.text(-0.3*_scale_f, _y, _lbl, ha="right", va="center", fontsize=8.5, color="#37474f", multialignment="right")
-        _tax.axvline(x=_central, color=_CCV, lw=2, zorder=3)
-        _tax.text(_central, _n-0.3, f"Central\n${_central:.1f}M",
-            ha="center", va="bottom", fontsize=8, color=_CCV, fontweight="bold")
-        _tax.set_xlim(1.5*_scale_f, 11.5*_scale_f)
-        _tax.set_ylim(-0.6, _n-0.3)
-        _tax.set_xlabel("Annual OPEX saving vs Conventional AD ($M/yr)", fontsize=9)
-        _tax.set_title(
-            "Sensitivity Analysis \u2014 OPEX Saving (Separate+THP vs Conv AD)\n"
-            "Bars show impact of moving each assumption from low to high estimate",
-            fontsize=10, fontweight="bold", color="#1a3a5c", pad=8)
-        _tax.set_xticks([v*_scale_f for v in [2,3,4,5,6,7,8,9,10]])
-        _tax.set_xticklabels([f"${v:.0f}M" for v in [2*_scale_f,3*_scale_f,4*_scale_f,5*_scale_f,6*_scale_f,7*_scale_f,8*_scale_f,9*_scale_f,10*_scale_f]], fontsize=8)
-        _tax.grid(axis="x", alpha=0.3, lw=0.7, color="#cfd8dc")
-        _tax.set_yticks([])
-        _tax.spines["top"].set_visible(False)
-        _tax.spines["right"].set_visible(False)
-        _tax.spines["left"].set_visible(False)
-        _lp=_mp2.Patch(color=_CLO,alpha=0.85,label="Low estimate")
-        _hp=_mp2.Patch(color=_CHI,alpha=0.85,label="High estimate")
-        _tax.legend(handles=[_lp,_hp],loc="lower right",fontsize=8,framealpha=0.9)
-        _plt2.tight_layout(pad=0.5)
-        _tbuf=_io3.BytesIO()
-        _tfig.savefig(_tbuf,format="png",dpi=150,bbox_inches="tight",facecolor="white")
-        _plt2.close(_tfig); _tbuf.seek(0)
-        from reportlab.platypus import Image as _RLI2
-        story.append(_RLI2(_tbuf, width=160*mm, height=79*mm, kind="proportional"))
+    if _costs_on():           # the tornado chart plots operating cost saving
+        # ── Tornado chart ─────────────────────────────────────────────────────
+        story.append(_p("Sensitivity — Ranked Impact (Tornado Chart)", S["h2"]))
         story.append(_p(
-            "<i>Methane uplift is the dominant driver, accounting for $6M of the total "
-            "sensitivity range. "
-            "The recommendation is robust at central assumptions but sensitive "
-            "to the biogas uplift confirmation. "
-            "BMP testing (Decision 3) directly resolves the largest uncertainty.</i>",
-            S["caption"]))
-    except Exception as _et:
-        story.append(_p(f"Tornado chart unavailable: {_et}", S["small"]))
-    story.append(_sp(4))
+            "The tornado chart below ranks the five key assumptions by their "
+            "impact on the estimated OPEX saving. "
+            "Methane uplift is the dominant driver: at 10% uplift, the saving "
+            "is $3.4M/yr; at 35%, it reaches $9.4M/yr. "
+            "Disposal cost and cake DS are secondary drivers. "
+            "This confirms that BMP testing is the single most important "
+            "evidence-gathering action available.",
+            S["body"]))
+        story.append(_sp(2))
+        try:
+            import matplotlib as _mpl2; _mpl2.use("Agg")
+            import matplotlib.pyplot as _plt2
+            import matplotlib.patches as _mp2
+            import io as _io3
+            _central = 6.43 * _scale_f
+            _params = [
+                ("Methane uplift\n(10% vs 35%)",
+                 3.4*_scale_f, 9.4*_scale_f),
+                ("Disposal unit cost\n(\u221225% vs +25%)",
+                 4.6*_scale_f, 8.2*_scale_f),
+                ("Cake DS%\n(\u22125% vs +5%)",
+                 5.2*_scale_f, 7.7*_scale_f),
+                ("Electricity price\n(\u221230% vs +30%)",
+                 5.1*_scale_f, 7.7*_scale_f),
+                ("PN/A avoided cost\n(excl. vs incl.)",
+                 6.1*_scale_f, 6.8*_scale_f),
+            ]
+            _tfig, _tax = _plt2.subplots(figsize=(8.5, 4.2), facecolor="white")
+            _n = len(_params)
+            _yp = list(range(_n-1, -1, -1))
+            _CLO="#ef9a9a"; _CHI="#a5d6a7"; _CCV="#1565c0"
+            for _i, (_lbl, _lo, _hi) in enumerate(_params):
+                _y = _yp[_i]
+                _tax.barh(_y, _central-_lo, left=_lo, height=0.5, color=_CLO, alpha=0.85, zorder=2)
+                _tax.barh(_y, _hi-_central, left=_central, height=0.5, color=_CHI, alpha=0.85, zorder=2)
+                _tax.text(_lo-0.05*_scale_f, _y, f"${_lo:.1f}M", ha="right", va="center", fontsize=8, color="#b71c1c")
+                _tax.text(_hi+0.05*_scale_f, _y, f"${_hi:.1f}M", ha="left", va="center", fontsize=8, color="#2e7d32")
+                _tax.text(-0.3*_scale_f, _y, _lbl, ha="right", va="center", fontsize=8.5, color="#37474f", multialignment="right")
+            _tax.axvline(x=_central, color=_CCV, lw=2, zorder=3)
+            _tax.text(_central, _n-0.3, f"Central\n${_central:.1f}M",
+                ha="center", va="bottom", fontsize=8, color=_CCV, fontweight="bold")
+            _tax.set_xlim(1.5*_scale_f, 11.5*_scale_f)
+            _tax.set_ylim(-0.6, _n-0.3)
+            _tax.set_xlabel("Annual OPEX saving vs Conventional AD ($M/yr)", fontsize=9)
+            _tax.set_title(
+                "Sensitivity Analysis \u2014 OPEX Saving (Separate+THP vs Conv AD)\n"
+                "Bars show impact of moving each assumption from low to high estimate",
+                fontsize=10, fontweight="bold", color="#1a3a5c", pad=8)
+            _tax.set_xticks([v*_scale_f for v in [2,3,4,5,6,7,8,9,10]])
+            _tax.set_xticklabels([f"${v:.0f}M" for v in [2*_scale_f,3*_scale_f,4*_scale_f,5*_scale_f,6*_scale_f,7*_scale_f,8*_scale_f,9*_scale_f,10*_scale_f]], fontsize=8)
+            _tax.grid(axis="x", alpha=0.3, lw=0.7, color="#cfd8dc")
+            _tax.set_yticks([])
+            _tax.spines["top"].set_visible(False)
+            _tax.spines["right"].set_visible(False)
+            _tax.spines["left"].set_visible(False)
+            _lp=_mp2.Patch(color=_CLO,alpha=0.85,label="Low estimate")
+            _hp=_mp2.Patch(color=_CHI,alpha=0.85,label="High estimate")
+            _tax.legend(handles=[_lp,_hp],loc="lower right",fontsize=8,framealpha=0.9)
+            _plt2.tight_layout(pad=0.5)
+            _tbuf=_io3.BytesIO()
+            _tfig.savefig(_tbuf,format="png",dpi=150,bbox_inches="tight",facecolor="white")
+            _plt2.close(_tfig); _tbuf.seek(0)
+            from reportlab.platypus import Image as _RLI2
+            story.append(_RLI2(_tbuf, width=160*mm, height=79*mm, kind="proportional"))
+            story.append(_p(
+                "<i>Methane uplift is the dominant driver, accounting for $6M of the total "
+                "sensitivity range. "
+                "The recommendation is robust at central assumptions but sensitive "
+                "to the biogas uplift confirmation. "
+                "BMP testing (Decision 3) directly resolves the largest uncertainty.</i>",
+                S["caption"]))
+        except Exception as _et:
+            story.append(_p(f"Tornado chart unavailable: {_et}", S["small"]))
+        story.append(_sp(4))
 
     story.append(_sp(5))
 
@@ -8270,7 +8283,7 @@ def _disclaimer_section(story, S, d: Tier1ReportData):
 def _executive_dashboard(story, S, d: Tier1ReportData):
     """One-page Board-ready executive dashboard — confidence, risk, assumptions, numbers."""
     from reportlab.lib.units import mm
-    from reportlab.platypus import Table, TableStyle, Paragraph, Spacer
+    from reportlab.platypus import TableStyle, Spacer   # Paragraph and Table: module-level filtered versions
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib import colors
 

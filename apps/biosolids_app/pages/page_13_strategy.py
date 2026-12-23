@@ -18,7 +18,10 @@ ph2o Consulting - BioPoint V2
 import os as _os
 import sys as _sys
 
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 
 # --- Load the V2 spine, mirroring the bridge's path handling so the spine's
 #     bare sibling imports resolve on Streamlit Cloud without shadowing stdlib. ---

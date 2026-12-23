@@ -13,6 +13,14 @@ from typing import Optional, List
 # PART 11 — OPTIMISATION ENGINE
 # ===========================================================================
 
+def _costs_on() -> bool:
+    try:
+        from engine.cost_basis import costs_enabled
+    except ImportError:
+        from .cost_basis import costs_enabled
+    return costs_enabled()
+
+
 # Scoring dimensions and default weights per optimisation priority
 _DIMENSION_WEIGHTS = {
     "lowest_cost": {
@@ -58,6 +66,22 @@ _DIMENSION_WEIGHTS = {
 }
 
 
+def active_dimension_weights(optimisation_priority: str) -> dict:
+    """
+    The weight set the score uses. With costs switched off the cost dimension is dropped
+    and the rest renormalised; "lowest_cost" is not a valid priority and falls back to balanced.
+    """
+    try:
+        from engine.cost_basis import costs_enabled, non_cost_weights
+    except ImportError:                                    # imported as a package
+        from .cost_basis import costs_enabled, non_cost_weights
+    if costs_enabled():
+        return _DIMENSION_WEIGHTS.get(optimisation_priority, _DIMENSION_WEIGHTS["balanced"])
+    if optimisation_priority in ("lowest_cost", "cost_minimisation"):
+        optimisation_priority = "balanced"
+    return non_cost_weights(_DIMENSION_WEIGHTS.get(optimisation_priority, _DIMENSION_WEIGHTS["balanced"]))
+
+
 def score_flowsheet(flowsheet, all_flowsheets: list,
                     optimisation_priority: str) -> dict:
     """
@@ -73,8 +97,7 @@ def score_flowsheet(flowsheet, all_flowsheets: list,
     mb = flowsheet.mass_balance
     product = flowsheet.product_pathway
 
-    weights = _DIMENSION_WEIGHTS.get(optimisation_priority,
-                                      _DIMENSION_WEIGHTS["balanced"])
+    weights = active_dimension_weights(optimisation_priority)
 
     # --- COST SCORE (0-100, higher = lower cost) ---
     # Net annual value — normalise across candidates
@@ -163,6 +186,7 @@ def score_flowsheet(flowsheet, all_flowsheets: list,
         "strategic_fit":     round(strategic_score, 1),
     }
 
+    breakdown = {dim: v for dim, v in breakdown.items() if dim in weights}
     total = sum(breakdown[dim] * weights[dim] for dim in breakdown)
 
     return {"total": round(total, 1), "breakdown": breakdown, "weights": weights}
@@ -244,8 +268,8 @@ def build_output_card(flowsheet) -> FlowsheetOutputCard:
         f"{flowsheet.name}: {flowsheet.description} "
         f"Mass reduction {mb.total_mass_reduction_pct:.0f}%. "
         f"Energy {eb.energy_status}. "
-        f"Net annual value ${econ.net_annual_value:,.0f}. "
-        f"Overall risk: {risk.overall_risk}."
+        + (f"Net annual value ${econ.net_annual_value:,.0f}. " if _costs_on() else "")
+        + f"Overall risk: {risk.overall_risk}."
     )
 
     return FlowsheetOutputCard(
@@ -327,8 +351,10 @@ def build_board_output(ranked_flowsheets: list) -> BoardOutput:
     headline = (
         f"Preferred pathway is {best.name.lower()} — "
         f"it delivers {mb.total_mass_reduction_pct:.0f}% mass reduction, "
-        f"{'positive' if econ.net_annual_value >= 0 else 'negative'} net annual economics "
-        f"(${econ.net_annual_value:,.0f}/yr), and {risk.overall_risk.lower()} overall risk — "
+        + (f"{'positive' if econ.net_annual_value >= 0 else 'negative'} net annual economics "
+           f"(${econ.net_annual_value:,.0f}/yr), " if _costs_on() else
+           f"a {eb.energy_status or 'not assessed'} energy balance, ")
+        + f"and {risk.overall_risk.lower()} overall risk — "
         f"but viability remains sensitive to "
         f"{_key_sensitivity(best)}."
     )

@@ -2,7 +2,10 @@
 apps/biosolids_app/pages/page_01_inputs.py
 BioPoint V1 — Inputs page.
 """
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 
 
 def render():
@@ -78,11 +81,18 @@ def render():
         )
 
         st.subheader("Strategy")
+        # Keys match the scoring engine's priority sets. The cost priority is offered
+        # only when cost estimation is switched on.
+        _prio = ["balanced", "highest_resilience", "lowest_carbon", "lowest_disposal_dependency"]
+        if costs_enabled():
+            _prio.append("lowest_cost")
+        _cur = {"cost_minimisation": "lowest_cost", "carbon_optimised": "lowest_carbon"}.get(
+            st.session_state.get("bp_priority", "balanced"), st.session_state.get("bp_priority", "balanced"))
+        if _cur not in _prio:
+            _cur = "balanced"
         st.session_state["bp_priority"] = st.selectbox(
-            "Optimisation priority",
-            ["balanced", "highest_resilience", "cost_minimisation", "carbon_optimised"],
-            index=["balanced","highest_resilience","cost_minimisation","carbon_optimised"].index(
-                st.session_state.get("bp_priority", "balanced"))
+            "Optimisation priority", _prio, index=_prio.index(_cur),
+            format_func=lambda k: k.replace("_", " ").capitalize(),
         )
         st.session_state["bp_reg"] = st.selectbox(
             "Regulatory pressure",
@@ -111,41 +121,48 @@ def render():
         )
 
     with col3:
-        st.subheader("Economics")
-        st.session_state["bp_disposal"] = st.number_input(
-            "Disposal cost ($/tDS)", 50.0, 600.0,
-            st.session_state.get("bp_disposal", 180.0), step=10.0
-        )
-        st.session_state["bp_electricity"] = st.number_input(
-            "Electricity ($/kWh)", 0.10, 0.50,
-            st.session_state.get("bp_electricity", 0.18), step=0.01,
-            format="%.2f"
-        )
-        st.session_state["bp_fuel"] = st.number_input(
-            "Fuel price ($/GJ)", 8.0, 30.0,
-            st.session_state.get("bp_fuel", 14.0), step=1.0
-        )
-        st.session_state["bp_transport"] = st.number_input(
-            "Transport ($/t·km)", 0.10, 0.60,
-            st.session_state.get("bp_transport", 0.25), step=0.05,
-            format="%.2f"
-        )
+        if costs_enabled():
+            st.subheader("Economics")
+            st.session_state["bp_disposal"] = st.number_input(
+                "Disposal cost ($/tDS)", 50.0, 600.0,
+                st.session_state.get("bp_disposal", 180.0), step=10.0
+            )
+            st.session_state["bp_electricity"] = st.number_input(
+                "Electricity ($/kWh)", 0.10, 0.50,
+                st.session_state.get("bp_electricity", 0.18), step=0.01,
+                format="%.2f"
+            )
+            st.session_state["bp_fuel"] = st.number_input(
+                "Fuel price ($/GJ)", 8.0, 30.0,
+                st.session_state.get("bp_fuel", 14.0), step=1.0
+            )
+            st.session_state["bp_transport"] = st.number_input(
+                "Transport ($/t·km)", 0.10, 0.60,
+                st.session_state.get("bp_transport", 0.25), step=0.05,
+                format="%.2f"
+            )
+        else:
+            st.subheader("Logistics")
         st.session_state["bp_avg_km"] = st.number_input(
             "Avg transport distance (km)", 5.0, 300.0,
             st.session_state.get("bp_avg_km", 50.0), step=5.0
         )
-        st.session_state["bp_carbon_price"] = st.number_input(
-            "Carbon price ($/tCO₂e)", 0.0, 300.0,
-            st.session_state.get("bp_carbon_price", 40.0), step=5.0
-        )
-        st.session_state["bp_discount_rate"] = st.number_input(
-            "Discount rate (%)", 3.0, 15.0,
-            st.session_state.get("bp_discount_rate", 7.0), step=0.5
-        )
-        st.session_state["bp_asset_life"] = st.number_input(
-            "Asset life (years)", 10, 40,
-            int(st.session_state.get("bp_asset_life", 25)), step=5
-        )
+        if costs_enabled():
+            st.session_state["bp_carbon_price"] = st.number_input(
+                "Carbon price ($/tCO₂e)", 0.0, 300.0,
+                st.session_state.get("bp_carbon_price", 40.0), step=5.0
+            )
+            st.session_state["bp_discount_rate"] = st.number_input(
+                "Discount rate (%)", 3.0, 15.0,
+                st.session_state.get("bp_discount_rate", 7.0), step=0.5
+            )
+            st.session_state["bp_asset_life"] = st.number_input(
+                "Asset life (years)", 10, 40,
+                int(st.session_state.get("bp_asset_life", 25)), step=5
+            )
+        else:
+            st.caption("Cost estimation is switched off. BioPoint ranks pathways on non-cost "
+                       "dimensions and reports quantities (mass, energy, haulage, products), not currency.")
 
     st.divider()
 

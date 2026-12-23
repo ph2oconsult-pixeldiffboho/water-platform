@@ -57,8 +57,32 @@ CONFIG_LABELS_SHORT = {
 }
 
 # ── Driver definitions ─────────────────────────────────────────────────────
-DRIVER_IDS = ["energy", "biosolids", "dewatering", "return_load",
-              "carbon", "opex", "capex", "headroom"]
+ALL_DRIVER_IDS = ["energy", "biosolids", "dewatering", "return_load",
+                  "carbon", "opex", "capex", "headroom"]
+COST_DRIVER_IDS = ("opex", "capex")
+
+
+def active_driver_ids() -> list:
+    """Drivers used for scoring and display: without the cost drivers when costs are off."""
+    try:
+        from engine.cost_basis import costs_enabled
+    except ImportError:
+        from .cost_basis import costs_enabled
+    if costs_enabled():
+        return list(ALL_DRIVER_IDS)
+    return [d for d in ALL_DRIVER_IDS if d not in COST_DRIVER_IDS]
+
+
+class _ActiveDrivers:
+    """Behaves as the list of active drivers, evaluated each time it is used."""
+    def __iter__(self):        return iter(active_driver_ids())
+    def __len__(self):         return len(active_driver_ids())
+    def __getitem__(self, i):  return active_driver_ids()[i]
+    def __contains__(self, x): return x in active_driver_ids()
+    def __repr__(self):        return repr(active_driver_ids())
+
+
+DRIVER_IDS = _ActiveDrivers()
 
 DRIVER_LABELS = {
     "energy":      "Energy Recovery",
@@ -1199,7 +1223,7 @@ def _weighted_totals(configs: Dict[ConfigID, ConfigResult],
                      weights: Dict[str, int]) -> Dict[ConfigID, ConfigResult]:
     """Compute weighted total score for each config."""
     included = {k: v for k, v in configs.items() if v.included}
-    total_weight = sum(weights.values())
+    total_weight = sum(weights.get(d, 1) for d in DRIVER_IDS)
 
     for cfg_id, cr in included.items():
         wt = sum(cr.driver_scores.get(d, 1) * weights.get(d, 1)

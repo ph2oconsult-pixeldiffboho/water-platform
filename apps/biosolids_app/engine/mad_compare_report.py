@@ -25,6 +25,10 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
     HRFlowable, PageBreak, KeepTogether,
 )
+try:
+    from engine.report_filter import Paragraph, Table      # cost content removed when costs are off
+except ImportError:
+    from .report_filter import Paragraph, Table
 
 # Re-use palette from mad_report
 PH2O_BLUE  = colors.HexColor("#1a3a5c")
@@ -331,7 +335,47 @@ def _config_narratives(story, S, result):
 
 
 # ── OPEX comparison ────────────────────────────────────────────────────────
+def _operating_quantities_section(story, S, result):
+    """Section 3 with costs off: annual operating quantities, unpriced."""
+    story.append(_p("3. Annual Operating Quantities", S["h1"]))
+    story.append(_rule())
+    story.append(_p(
+        "Operating quantities for each configuration, for pricing by an estimator with local "
+        "market and project knowledge. Quantities, not currency. All figures are screening-grade ±20%.",
+        S["body"]))
+    included = [result.configs[k] for k in result.included_ids]
+    rows = [["Quantity"] + [cr.config_label for cr in included]]
+    rows.append(["Wet cake to disposal (t/yr)"] + [f"{cr.wet_cake_t_per_year:,.0f}" for cr in included])
+    rows.append(["Cake dry solids (%)"] + [f"{cr.cake_ds_pct:.0f}" for cr in included])
+    rows.append(["Truck loads (per day)"] + [f"{cr.trucks_per_day:.1f}" for cr in included])
+    rows.append(["Biogas (m³/d)"] + [f"{cr.biogas_m3_per_d:,.0f}" for cr in included])
+    rows.append(["Net electricity (MWh/yr)"] + [f"{cr.elec_annual_mwh:,.0f}" for cr in included])
+    rows.append(["THP steam demand (kW)"] + [f"{cr.thp_steam_demand_kw:,.0f}" for cr in included])
+    rows.append(["Heat self-sufficient"] + [("Yes" if cr.heat_self_sufficient else "No") for cr in included])
+    if any(cr.polymer_kg_per_tds for cr in included):
+        rows.append(["Polymer dose (kg/tDS)"] + [f"{cr.polymer_kg_per_tds:.1f}" for cr in included])
+    rows.append(["Centrate ammonia return (kg N/d)"] + [f"{cr.centrate_nh4_kg_per_d:,.0f}" for cr in included])
+    rows.append(["Sidestream treatment required"] + [("Yes" if cr.sidestream_treatment_reqd else "No") for cr in included])
+    n = len(included)
+    cw_label = 58*mm
+    cw_col = (CONTENT_W_P - cw_label) / n
+    tbl = Table(rows, colWidths=[cw_label] + [cw_col]*n)
+    tbl.setStyle(_tbl_style_base())
+    story.append(tbl)
+    story.append(_sp(3))
+    story.append(_p(
+        "Not quantified: labour, maintenance and consumables other than those listed. "
+        "Net electricity is positive for export.",
+        S["caption"]))
+
+
 def _opex_section(story, S, result):
+    try:
+        from engine.cost_basis import costs_enabled
+    except ImportError:
+        from .cost_basis import costs_enabled
+    if not costs_enabled():
+        return _operating_quantities_section(story, S, result)
     story.append(_p("3. Operating Cost (OPEX) Comparison", S["h1"]))
     story.append(_rule())
     story.append(_p(

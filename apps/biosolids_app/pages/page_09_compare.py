@@ -5,7 +5,10 @@ ph2o Consulting — BioPoint V1 — v25B02
 """
 import sys
 from pathlib import Path
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 import pandas as pd
 
 _APP_DIR = Path(__file__).resolve().parent.parent
@@ -54,7 +57,7 @@ CONFIG_INFO = {
         "title": "Base Case",
         "subtitle": "Conventional AD",
         "desc": "No THP, no recup upgrade. Establishes the performance baseline.",
-        "tag": "Lowest risk & cost",
+        "tag": "Lowest risk & cost" if costs_enabled() else "Lowest risk",
         "tag_colour": "#546e7a",
     },
     "recup": {
@@ -208,20 +211,22 @@ def render():
                 st.session_state.get("cmp_recup_was_ts", 5.5), step=0.5, key="cmp_recup_was_ts")
 
         with si3:
-            st.markdown("**Economics & GHG**")
-            elec_buy  = st.number_input("Electricity buy ($/kWh)", 0.05, 0.50,
-                st.session_state.get("cmp_elec_buy", 0.18), step=0.01,
-                format="%.2f", key="cmp_elec_buy")
-            elec_sell = st.number_input("Electricity sell ($/kWh)", 0.05, 0.30,
-                st.session_state.get("cmp_elec_sell", 0.10), step=0.01,
-                format="%.2f", key="cmp_elec_sell")
-            disposal  = st.number_input("Disposal ($/wet tonne)", 20.0, 400.0,
-                st.session_state.get("cmp_disposal", 80.0), step=5.0, key="cmp_disposal")
+            _st_real.markdown("**Economics & GHG**" if costs_enabled() else "**Logistics & GHG**")
+            if costs_enabled():
+                elec_buy  = st.number_input("Electricity buy ($/kWh)", 0.05, 0.50,
+                    st.session_state.get("cmp_elec_buy", 0.18), step=0.01,
+                    format="%.2f", key="cmp_elec_buy")
+                elec_sell = st.number_input("Electricity sell ($/kWh)", 0.05, 0.30,
+                    st.session_state.get("cmp_elec_sell", 0.10), step=0.01,
+                    format="%.2f", key="cmp_elec_sell")
+                disposal  = st.number_input("Disposal ($/wet tonne)", 20.0, 400.0,
+                    st.session_state.get("cmp_disposal", 80.0), step=5.0, key="cmp_disposal")
             transport_km = st.number_input("Transport distance (km)", 5.0, 300.0,
                 st.session_state.get("cmp_transport_km", 50.0), step=5.0, key="cmp_transport_km")
-            polymer_cost = st.number_input("Polymer cost ($/kg)", 1.0, 10.0,
-                st.session_state.get("cmp_polymer_cost", 3.50), step=0.25,
-                format="%.2f", key="cmp_polymer_cost")
+            if costs_enabled():
+                polymer_cost = st.number_input("Polymer cost ($/kg)", 1.0, 10.0,
+                    st.session_state.get("cmp_polymer_cost", 3.50), step=0.25,
+                    format="%.2f", key="cmp_polymer_cost")
             plant_tkn = st.number_input("Plant TKN (kg N/day)", 50.0, 10000.0,
                 st.session_state.get("cmp_plant_tkn", 500.0), step=50.0, key="cmp_plant_tkn",
                 help="Used to calculate centrate NH4 return as % of plant TKN")

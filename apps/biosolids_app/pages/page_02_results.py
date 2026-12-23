@@ -2,7 +2,10 @@
 apps/biosolids_app/pages/page_02_results.py
 BioPoint V1 — Pathway Rankings & Summary Results.
 """
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 import pandas as pd
 import sys
 from pathlib import Path
@@ -122,7 +125,9 @@ def render():
             "Rank":        fs.rank,
             "Pathway":     fs.name,
             "Score":       round(fs.score, 1),
-            "Net $/yr":    f"+${net:,.0f}" if net >= 0 else f"−${abs(net):,.0f}",
+            **({"Net $/yr": f"+${net:,.0f}" if net >= 0 else f"−${abs(net):,.0f}"} if costs_enabled() else
+               {"Residual (wet t/d)": round(fs.mass_balance.residual_wet_mass_tpd, 1),
+                "Net energy (MWh/d)": round(fs.energy_balance.net_energy_kwh_per_day / 1000.0, 1)}),
             "Mass red.":   f"{fs.mass_balance.total_mass_reduction_pct:.0f}%",
             "Drying gate": "✅" if (ddr and ddr.can_rank_as_preferred) else "❌",
             "PFAS (ITS)":  itsc.its_level_short if itsc else "—",
@@ -148,8 +153,12 @@ def render():
             )
             st.markdown(f"**{icon} #{fs.rank} {fs.name}**")
             st.metric("Score", f"{fs.score:.1f}")
-            st.metric("Net $/yr",
-                f"+${net:,.0f}" if net >= 0 else f"−${abs(net):,.0f}")
+            if costs_enabled():
+                st.metric("Net $/yr",
+                    f"+${net:,.0f}" if net >= 0 else f"−${abs(net):,.0f}")
+            else:
+                st.metric("Residual to disposal",
+                    f"{fs.mass_balance.residual_wet_mass_tpd:,.1f} wet t/d")
             st.metric("Mass reduction",
                 f"{fs.mass_balance.total_mass_reduction_pct:.0f}%")
             if ddr:
@@ -177,22 +186,39 @@ def render():
                 st.markdown(f"• {t[:130]}")
 
     # ── Economics table ───────────────────────────────────────────────────
-    with st.expander("Full economics — all pathways"):
-        econ_rows = []
-        for fs in fss:
-            ec = fs.economics
-            econ_rows.append({
-                "Pathway": fs.name,
-                "CAPEX ($M)": f"{ec.capex_total_m_dollars:.1f}",
-                "Ann. CAPEX ($/yr)": f"{ec.annualised_capex_per_year:,.0f}",
-                "OPEX ($/yr)": f"{ec.total_opex_per_year:,.0f}",
-                "Avoided ($/yr)": f"{ec.total_avoided_per_year:,.0f}",
-                "Net ($/yr)": (
-                    f"+${ec.net_annual_value:,.0f}" if ec.net_annual_value >= 0
-                    else f"−${abs(ec.net_annual_value):,.0f}"
-                ),
-            })
-        st.dataframe(pd.DataFrame(econ_rows), use_container_width=True, hide_index=True)
+    if not costs_enabled():
+        from engine.quantities import all_quantities, columns, quantities_to_csv, NOT_QUANTIFIED
+        _q = pd.DataFrame(all_quantities(fss))
+        st.subheader("Quantities — all pathways")
+        st.caption("Unpriced annual quantities for an estimator with local market and project knowledge. "
+                   "Equipment is not sized: capital scope is given as the duty the plant must be built for.")
+        _t1, _t2 = _st_real.tabs(["Capital scope (duty)", "Annual operating quantities"])
+        with _t1:
+            _st_real.dataframe(_q[columns("capital")], use_container_width=True, hide_index=True)
+        with _t2:
+            _st_real.dataframe(_q[columns("operating")], use_container_width=True, hide_index=True)
+        _st_real.download_button("⬇ Download quantities (CSV)", quantities_to_csv(_q.to_dict("records")),
+                                 file_name="biopoint_quantities.csv", mime="text/csv", key="bp_q_csv")
+        with _st_real.expander("Not quantified"):
+            for _n in NOT_QUANTIFIED:
+                _st_real.markdown(f"- {_n}")
+    else:
+        with st.expander("Full economics — all pathways"):
+            econ_rows = []
+            for fs in fss:
+                ec = fs.economics
+                econ_rows.append({
+                    "Pathway": fs.name,
+                    "CAPEX ($M)": f"{ec.capex_total_m_dollars:.1f}",
+                    "Ann. CAPEX ($/yr)": f"{ec.annualised_capex_per_year:,.0f}",
+                    "OPEX ($/yr)": f"{ec.total_opex_per_year:,.0f}",
+                    "Avoided ($/yr)": f"{ec.total_avoided_per_year:,.0f}",
+                    "Net ($/yr)": (
+                        f"+${ec.net_annual_value:,.0f}" if ec.net_annual_value >= 0
+                        else f"−${abs(ec.net_annual_value):,.0f}"
+                    ),
+                })
+            st.dataframe(pd.DataFrame(econ_rows), use_container_width=True, hide_index=True)
 
     # ── Decision Intelligence Layer ───────────────────────────────────────
     _render_biosolids_dil(result)
@@ -302,7 +328,8 @@ def _render_biosolids_dil(result: dict) -> None:
                         col2.caption(f"Changes **sizing**: {'Yes' if d.changes_sizing else 'No'}")
                         col3.caption(f"Changes **compliance**: {'Yes' if d.changes_compliance_confidence else 'No'}")
                         col1.caption(f"Changes **product viability**: {'Yes ⚠️' if d.changes_product_viability else 'No'}")
-                        col2.caption(f"Changes **lifecycle cost**: {'Yes' if d.changes_lifecycle_cost else 'No'}")
+                        if costs_enabled():
+                            col2.caption(f"Changes **lifecycle cost**: {'Yes' if d.changes_lifecycle_cost else 'No'}")
                         col3.caption(f"Changes **risk materially**: {'Yes ⚠️' if d.changes_risk_materially else 'No'}")
                         st.markdown(f"**Rationale:** {d.rationale}")
                 st.markdown("---")

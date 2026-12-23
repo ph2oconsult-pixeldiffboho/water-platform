@@ -8,7 +8,10 @@ mixing system, and chemistry; gets full diagnostic output immediately.
 
 All inputs are independent of the main BioPoint inputs page.
 """
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 import pandas as pd
 import sys
 from pathlib import Path

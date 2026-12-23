@@ -2,7 +2,10 @@
 apps/biosolids_app/pages/page_05_pyrolysis.py
 BioPoint V1 — Pyrolysis Operating Envelope & Trade-Off Curve.
 """
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 import pandas as pd
 
 
@@ -28,45 +31,56 @@ def render():
         return
 
     # ── Board message ─────────────────────────────────────────────────────
-    st.markdown(f"> **{pt.board_message}**")
+    if costs_enabled():
+        st.markdown(f"> **{pt.board_message}**")
 
-    # ── Recommendation ────────────────────────────────────────────────────
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        st.metric("Recommended mode", pt.recommended_mode)
-    with c2:
-        st.metric("Recommended temp", f"{pt.recommended_temp:.0f}°C")
-    with c3:
-        st.metric("Total value at rec. temp", f"${pt.recommended_value_per_tds:.0f}/tDS")
+    if not costs_enabled():
+        _st_real.info(
+            "The operating-mode recommendation and the value curves on this page depend on energy, biochar "
+            "and carbon prices, which BioPoint no longer estimates. The physical trade-off across the three "
+            "operating modes and the 300–800°C envelope is shown below; choose the mode on product, energy "
+            "and PFAS objectives."
+        )
+        if pt.recommended_mode == "COMPLIANCE-LED":
+            st.error("PFAS confirmed — compliance drives the operating mode. PFAS destruction takes priority.")
+    else:
+        # ── Recommendation ────────────────────────────────────────────────────
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            st.metric("Recommended mode", pt.recommended_mode)
+        with c2:
+            st.metric("Recommended temp", f"{pt.recommended_temp:.0f}°C")
+        with c3:
+            st.metric("Total value at rec. temp", f"${pt.recommended_value_per_tds:.0f}/tDS")
 
-    if pt.recommended_mode == "COMPLIANCE-LED":
-        st.error("PFAS confirmed — compliance drives the operating mode. PFAS destruction takes priority.")
-    st.caption(pt.recommendation_rationale[:300])
+        if pt.recommended_mode == "COMPLIANCE-LED":
+            st.error("PFAS confirmed — compliance drives the operating mode. PFAS destruction takes priority.")
+        st.caption(pt.recommendation_rationale[:300])
 
-    # ── Value vs temperature chart ────────────────────────────────────────
-    st.subheader("Value vs temperature ($/tDS)")
+        # ── Value vs temperature chart ────────────────────────────────────────
+        st.subheader("Value vs temperature ($/tDS)")
 
-    chart_data = pd.DataFrame({
-        "Temperature (°C)": pt.chart_temps,
-        "Total value": pt.chart_total_value,
-        "Energy value": pt.chart_energy_value,
-        "Biochar value": pt.chart_biochar_value,
-        "Carbon credits": pt.chart_carbon_value,
-    }).set_index("Temperature (°C)")
+        chart_data = pd.DataFrame({
+            "Temperature (°C)": pt.chart_temps,
+            "Total value": pt.chart_total_value,
+            "Energy value": pt.chart_energy_value,
+            "Biochar value": pt.chart_biochar_value,
+            "Carbon credits": pt.chart_carbon_value,
+        }).set_index("Temperature (°C)")
 
-    st.line_chart(chart_data, height=300)
+        st.line_chart(chart_data, height=300)
 
-    # ── Optima ────────────────────────────────────────────────────────────
-    o1, o2, o3 = st.columns(3)
-    with o1:
-        st.metric("Optimal for energy", f"{pt.optimal_energy_temp:.0f}°C",
-                  f"${pt.optimal_energy_value:.0f}/tDS")
-    with o2:
-        st.metric("Optimal for product", f"{pt.optimal_product_temp:.0f}°C",
-                  f"${pt.optimal_product_value:.0f}/tDS")
-    with o3:
-        st.metric("Optimal balanced", f"{pt.optimal_balanced_temp:.0f}°C",
-                  f"${pt.optimal_balanced_value:.0f}/tDS")
+        # ── Optima ────────────────────────────────────────────────────────────
+        o1, o2, o3 = st.columns(3)
+        with o1:
+            st.metric("Optimal for energy", f"{pt.optimal_energy_temp:.0f}°C",
+                      f"${pt.optimal_energy_value:.0f}/tDS")
+        with o2:
+            st.metric("Optimal for product", f"{pt.optimal_product_temp:.0f}°C",
+                      f"${pt.optimal_product_value:.0f}/tDS")
+        with o3:
+            st.metric("Optimal balanced", f"{pt.optimal_balanced_temp:.0f}°C",
+                      f"${pt.optimal_balanced_value:.0f}/tDS")
 
     # ── Three-mode comparison ─────────────────────────────────────────────
     st.subheader("Three operating modes — side by side")
@@ -82,10 +96,10 @@ def render():
             "R50": row["stability_r50"],
             "N ret.": f"{row['N_retention_pct']:.0f}%",
             "PFAS conf.": row["pfas_confidence"],
-            "Energy $/tDS": f"${row['energy_val_per_tds']:.1f}",
-            "Biochar $/tDS": f"${row['biochar_val_per_tds']:.1f}",
-            "Credits $/tDS": f"${row['carbon_val_per_tds']:.1f}",
-            "Total $/tDS": f"${row['total_val_per_tds']:.1f}",
+            **({"Energy $/tDS": f"${row['energy_val_per_tds']:.1f}",
+                "Biochar $/tDS": f"${row['biochar_val_per_tds']:.1f}",
+                "Credits $/tDS": f"${row['carbon_val_per_tds']:.1f}",
+                "Total $/tDS": f"${row['total_val_per_tds']:.1f}"} if costs_enabled() else {}),
             "Best for": row["best_for"][:40],
         })
     st.dataframe(pd.DataFrame(mode_rows), use_container_width=True, hide_index=True)
