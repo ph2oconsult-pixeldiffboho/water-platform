@@ -150,8 +150,14 @@ def _disposal_triggers(pathway_result, logistics_result, production_result,
         # Combined escalation rate: disposal_cost_pct + volume_growth
         vol_growth_pct = (production_result.growth_rate_pct_yr
                           if production_result else 2.0)
-        combined_rate = escalation_pct_yr + vol_growth_pct
-        # Years until cost doubles: rule of 72
+        try:
+            from engine.cost_basis import costs_enabled as _costs_on
+        except ImportError:
+            from .cost_basis import costs_enabled as _costs_on
+        _priced = _costs_on()
+        # Costs off: the trigger is the growth in the quantity sent to disposal, with no price escalation.
+        combined_rate = (escalation_pct_yr + vol_growth_pct) if _priced else vol_growth_pct
+        # Years until cost (or, with costs off, quantity) doubles: rule of 72
         years_to_double = 72.0 / combined_rate if combined_rate > 0 else 99.0
 
         if band in ("HIGH", "VERY_HIGH"):
@@ -161,28 +167,35 @@ def _disposal_triggers(pathway_result, logistics_result, production_result,
             evidence = [
                 f"Disposal cost band already {band}.",
                 f"At {combined_rate:.0f}%/yr combined escalation, costs double in {years_to_double:.0f} years.",
+            ] if _priced else [
+                f"Disposal route burden already {band}.",
+                f"At {combined_rate:.1f}%/yr growth, the quantity to disposal doubles in {years_to_double:.0f} years.",
             ]
         elif band == "MEDIUM" and years_to_double < 10:
             status = "APPROACHING"
             yrs = years_to_double * 0.6
             sev = "MODERATE"
-            evidence = [f"Disposal cost escalating — trigger within ~{yrs:.0f} years."]
+            evidence = [f"Disposal cost escalating — trigger within ~{yrs:.0f} years."] if _priced else \
+                       [f"Quantity to disposal growing — trigger within ~{yrs:.0f} years."]
         else:
             status = "INACTIVE"
             yrs = years_to_double
             sev = "LOW"
-            evidence = [f"Disposal cost manageable — monitor escalation rate."]
+            evidence = [f"Disposal cost manageable — monitor escalation rate."] if _priced else \
+                       [f"Disposal route burden manageable — monitor growth in the quantity to disposal."]
 
         triggers.append(Trigger(
             trigger_id="DISP_COST",
-            name="Disposal cost escalation",
+            name="Disposal cost escalation" if _priced else "Disposal route burden",
             category="DISPOSAL",
             status=status,
             years_to_trigger=yrs,
-            description=f"Disposal costs escalating at ~{escalation_pct_yr:.0f}%/yr above CPI, "
-                        f"compounded by {vol_growth_pct:.1f}%/yr volume growth.",
+            description=(f"Disposal costs escalating at ~{escalation_pct_yr:.0f}%/yr above CPI, "
+                         f"compounded by {vol_growth_pct:.1f}%/yr volume growth.") if _priced else
+                        f"Quantity to disposal growing at {vol_growth_pct:.1f}%/yr on a {band} burden route.",
             evidence=evidence,
-            escalation_action="Review disposal route — thermal or beneficial reuse reduces cost exposure.",
+            escalation_action="Review disposal route — thermal or beneficial reuse reduces cost exposure." if _priced
+                              else "Review disposal route — thermal or beneficial reuse reduces disposal dependence.",
             escalation_urgency="NEAR-TERM" if status == "TRIGGERED" else "PLANNED",
             severity=sev,
         ))

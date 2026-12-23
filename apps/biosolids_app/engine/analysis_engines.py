@@ -794,9 +794,17 @@ def run_risk_engine(flowsheet, mb, dc, eb, compat,
     market_r = conf_map.get(product.product_market_confidence, "High")
     if product.product_type == "none":
         market_r = "Low"  # No product market needed
-    if econ.carbon_credit_per_year > econ.total_revenue_per_year * 0.5:
+    try:
+        from engine.cost_basis import costs_enabled as _costs_on
+    except ImportError:
+        from .cost_basis import costs_enabled as _costs_on
+    if _costs_on():
+        if econ.carbon_credit_per_year > econ.total_revenue_per_year * 0.5:
+            market_r = "High"
+            key_risks.append("Carbon credit revenue > 50% of total — high carbon market dependency.")
+    elif (getattr(carbon, "co2e_sequestered_t_per_day", 0.0) or 0.0) > 0 and carbon.carbon_credit_confidence == "low":
         market_r = "High"
-        key_risks.append("Carbon credit revenue > 50% of total — high carbon market dependency.")
+        key_risks.append("Relies on carbon sequestration being recognised, which is unvalidated — high carbon market dependency.")
 
     # --- REGULATORY RISK ---
     reg_map = {"low": "Low", "moderate": "Moderate", "high": "High"}

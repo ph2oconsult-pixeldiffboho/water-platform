@@ -22,6 +22,10 @@ ph2o Consulting — BioPoint V1
 """
 
 from dataclasses import dataclass, field
+try:
+    from engine.cost_basis import costs_enabled, disposal_security
+except ImportError:                                        # imported as a package
+    from .cost_basis import costs_enabled, disposal_security
 from typing import Optional
 
 
@@ -137,13 +141,14 @@ def run_inevitability(all_flowsheets: list, feedstock, assets, strategic,
     # Disposal market driver
     disposal_active = (
         reg == "high" or
-        assets.disposal_cost_per_tds > 350 or
+        ((assets.disposal_cost_per_tds > 350) if costs_enabled() else (disposal_security(assets) == "constrained")) or
         strategic.optimisation_priority == "lowest_disposal_dependency"
     )
     if disposal_active:
         disposal_narrative = (
-            f"Disposal constraint is active: cost ${assets.disposal_cost_per_tds:.0f}/tDS "
-            f"and regulatory pressure is {reg}. "
+            (f"Disposal constraint is active: cost ${assets.disposal_cost_per_tds:.0f}/tDS " if costs_enabled()
+             else f"Disposal constraint is active: the disposal route is {disposal_security(assets)} ")
+            + f"and regulatory pressure is {reg}. "
             "As disposal markets tighten, thermal routes that eliminate disposal dependency "
             "become inevitable — the question is timing and pathway choice, not whether."
         )

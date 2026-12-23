@@ -71,6 +71,9 @@ class AssetInputs:
     local_power_price_per_kwh: float = 0.12        # $/kWh
     fuel_price_per_gj: float = 12.0                # $/GJ (natural gas)
     disposal_cost_per_tds: float = 300.0           # $/tonne DS
+    # How secure the disposal or reuse route is: "secure" | "tightening" | "constrained".
+    # Used in place of the disposal price when cost estimation is off (engine/cost_basis.py).
+    disposal_route_security: str = "tightening"
     transport_cost_per_tonne_km: float = 0.25      # $/tonne/km
     average_transport_distance_km: float = 50.0
 

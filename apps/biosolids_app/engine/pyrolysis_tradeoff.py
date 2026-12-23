@@ -332,6 +332,13 @@ def run_trade_off_curve(
         "for energy, product value, or compliance."
     )
 
+    try:
+        from engine.cost_basis import costs_enabled as _costs_on
+    except ImportError:
+        from .cost_basis import costs_enabled as _costs_on
+    if not _costs_on():
+        _to_physical_basis(curve, points, pfas_present)
+
     # Chart-ready lists
     curve.chart_temps        = [pt.temp_c for pt in points]
     curve.chart_total_value  = [pt.total_value_per_tds for pt in points]
@@ -450,6 +457,48 @@ def _find_optimal(points: list, objective: str) -> tuple:
     else:  # balanced — maximise total
         best = max(points, key=lambda p: p.total_value_per_tds)
     return (best.temp_c, best.total_value_per_tds)
+
+
+_VALUE_FIELDS = ("energy_value_per_tds", "biochar_price_per_tonne", "biochar_value_per_tds",
+                 "carbon_credit_per_tds", "total_value_per_tds", "total_value_per_day")
+
+
+def _to_physical_basis(curve, points, pfas_present) -> None:
+    """
+    Costs off: remove every priced quantity from the curve and state the trade-off physically.
+    The optima are the temperatures of greatest pyrogas energy, greatest biochar yield and
+    greatest stable carbon. No operating mode is recommended unless PFAS makes it a
+    compliance matter, because the choice between energy and product is the owner's objective.
+    """
+    for pt in list(points) + [curve.low_temp_point, curve.mid_temp_point, curve.high_temp_point]:
+        if pt is None:
+            continue
+        for f in _VALUE_FIELDS:
+            if hasattr(pt, f):
+                setattr(pt, f, 0.0)
+    for row in curve.comparison_table.values():
+        for k in ("energy_val_per_tds", "biochar_val_per_tds", "carbon_val_per_tds", "total_val_per_tds"):
+            row[k] = 0.0
+    curve.electricity_price_per_mwh = curve.electricity_price_per_kwh = 0.0
+    curve.carbon_price_per_tco2e = 0.0
+    best = lambda key: max(points, key=key).temp_c if points else 0.0
+    curve.optimal_energy_temp = best(lambda p: p.pyrogas_energy_kwh_d)
+    curve.optimal_product_temp = best(lambda p: p.biochar_yield_pct)
+    curve.optimal_balanced_temp = best(lambda p: p.biochar_yield_t_per_day * p.stable_carbon_fraction)
+    curve.optimal_energy_value = curve.optimal_product_value = curve.optimal_balanced_value = 0.0
+    curve.recommended_value_per_tds = 0.0
+    curve.energy_component_pct = curve.biochar_component_pct = curve.carbon_component_pct = 0.0
+    if pfas_present == "confirmed":
+        curve.recommended_mode, curve.recommended_temp = "COMPLIANCE-LED", 720.0
+        curve.recommendation_rationale = (
+            "PFAS is confirmed, so the operating temperature is set by destruction requirements, "
+            "not by energy or product objectives.")
+    else:
+        curve.recommended_mode, curve.recommended_temp = "OBJECTIVE-LED", 0.0
+        curve.recommendation_rationale = (
+            f"Pyrogas energy is greatest at {curve.optimal_energy_temp:.0f}°C, biochar yield at "
+            f"{curve.optimal_product_temp:.0f}°C and stable carbon retained at {curve.optimal_balanced_temp:.0f}°C. "
+            "Which to favour is the owner's objective.")
 
 
 def _recommend_mode(mid_pt: TradeOffPoint,

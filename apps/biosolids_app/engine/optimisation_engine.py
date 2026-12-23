@@ -13,6 +13,13 @@ from typing import Optional, List
 # PART 11 — OPTIMISATION ENGINE
 # ===========================================================================
 
+def _credits_claimed(carbon) -> bool:
+    """A carbon credit is relied on: by revenue with costs on, by sequestered carbon with costs off."""
+    if _costs_on():
+        return carbon.carbon_credit_revenue_per_day > 0
+    return (getattr(carbon, "co2e_sequestered_t_per_day", 0.0) or 0.0) > 0
+
+
 def _costs_on() -> bool:
     try:
         from engine.cost_basis import costs_enabled
@@ -149,7 +156,13 @@ def score_flowsheet(flowsheet, all_flowsheets: list,
     conf_map = {"high": 100, "moderate": 60, "low": 20}
     rev_conf_val = conf_map.get(econ.revenue_confidence, 20)
     # Penalty if product revenue is dominant
-    if econ.total_revenue_per_year > 0:
+    if not _costs_on():
+        # Costs off: no revenue is assumed from products, so there is no product share. The
+        # confidence rating above is qualitative and stays. The score is reduced where the
+        # pathway relies on carbon sequestration being recognised.
+        product_rev_frac = 0.0
+        carbon_rev_frac = 1.0 if (getattr(carbon, "co2e_sequestered_t_per_day", 0.0) or 0.0) > 0 else 0.0
+    elif econ.total_revenue_per_year > 0:
         product_rev_frac = econ.product_sales_per_year / econ.total_revenue_per_year
         carbon_rev_frac = econ.carbon_credit_per_year / econ.total_revenue_per_year
     else:
@@ -384,9 +397,10 @@ def build_board_output(ranked_flowsheets: list) -> BoardOutput:
             f"A credible {product.product_type} market or disposal route must be confirmed "
             "before financial commitment."
         )
-    if carbon.carbon_credit_confidence == "low" and carbon.carbon_credit_revenue_per_day > 0:
+    if carbon.carbon_credit_confidence == "low" and _credits_claimed(carbon):
         conditions.append(
-            "Carbon credit revenue assumed but unvalidated — treat as upside, not base case."
+            "Carbon credit revenue assumed but unvalidated — treat as upside, not base case." if _costs_on() else
+            "Carbon sequestration is assumed but its recognition is unvalidated — treat as upside, not base case."
         )
     if eb.energy_closure_risk:
         conditions.append(
@@ -429,8 +443,10 @@ def build_board_output(ranked_flowsheets: list) -> BoardOutput:
         reason = (
             f"{fs.name}: score {fs.score:.0f}/100 — "
         )
-        if econ_other.net_annual_value < econ.net_annual_value:
+        if _costs_on() and econ_other.net_annual_value < econ.net_annual_value:
             reason += f"weaker economics (${econ_other.net_annual_value:,.0f}/yr); "
+        if not _costs_on() and fs.energy_balance.net_energy_kwh_per_day < eb.net_energy_kwh_per_day:
+            reason += f"weaker energy balance ({fs.energy_balance.net_energy_kwh_per_day / 1000.0:,.1f} MWh/d net); "
         if mb_other.total_mass_reduction_pct < mb.total_mass_reduction_pct:
             reason += f"lower mass reduction ({mb_other.total_mass_reduction_pct:.0f}%); "
         if risk_other.overall_risk == "High" and risk.overall_risk != "High":
@@ -462,6 +478,6 @@ def _key_sensitivity(flowsheet) -> str:
         return "drying energy demand and auxiliary fuel cost"
     if product.product_market_confidence == "low":
         return f"{product.product_type} market confidence and real sludge calorific value"
-    if carbon.carbon_credit_confidence == "low" and carbon.carbon_credit_revenue_per_day > 0:
+    if carbon.carbon_credit_confidence == "low" and _credits_claimed(carbon):
         return "carbon credit market and sequestration permanence"
     return "feedstock characterisation and process vendor performance data"

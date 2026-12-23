@@ -4,6 +4,15 @@ BioPoint V1 — Tier 1 Report Data Assembly & Gate Checking.
 ph2o Consulting — v25B02
 """
 from __future__ import annotations
+
+
+def _t1_costs_on() -> bool:
+    try:
+        from engine.cost_basis import costs_enabled
+    except ImportError:
+        from .cost_basis import costs_enabled
+    return costs_enabled()
+
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any, Tuple
 
@@ -973,7 +982,7 @@ def narrative_comparison_executive(d: Tier1ReportData) -> str:
                 "digester capacity is being planned, as THP can be incorporated "
                 "into the new facility scope. "
             )
-            if runner_cr and r_opex < w_opex and opex_penalty > 100000:
+            if _t1_costs_on() and runner_cr and r_opex < w_opex and opex_penalty > 100000:
                 rec_text += (
                     f"<b>Note: {runner_cr.config_label} delivers a stronger "
                     f"OPEX outcome (${opex_penalty/1e6:.1f}M/yr additional saving). "

@@ -167,8 +167,10 @@ def run_biopoint_v1(inputs: BioPointV1Inputs) -> dict:
     resilience_priority = (inputs.strategic.optimisation_priority == "highest_resilience")
     # Plant capacity constrained: flag if disposal_cost high + regulatory pressure high
     # (proxy for a system under stress that can't absorb extra return loads)
+    from engine.cost_basis import costs_enabled as _costs_on, disposal_security as _disposal_security
     capacity_constrained = (
-        inputs.assets.disposal_cost_per_tds > 300 and
+        ((inputs.assets.disposal_cost_per_tds > 300) if _costs_on()
+         else (_disposal_security(inputs.assets) == "constrained")) and
         inputs.strategic.regulatory_pressure == "high"
     )
     coupling_classification = run_coupling_classification(
@@ -488,7 +490,7 @@ def run_biopoint_v1(inputs: BioPointV1Inputs) -> dict:
     # --- BOARD OUTPUT ---
     board = build_board_output(flowsheets)
 
-    return {
+    _result = {
         "flowsheets":             flowsheets,
         "board_output":           board,
         "thermal_comparison":     thermal_comparison,
@@ -507,3 +509,9 @@ def run_biopoint_v1(inputs: BioPointV1Inputs) -> dict:
         "vendor_validation":      vendor_validation,
         "warnings":               warnings,
     }
+
+    # Costs off: no narrative may state a price or depend on one (engine/cost_basis.py).
+    from engine.cost_basis import costs_enabled as _costs_on2, strip_priced_text
+    if not _costs_on2():
+        strip_priced_text(_result)
+    return _result

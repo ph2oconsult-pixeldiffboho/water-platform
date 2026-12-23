@@ -470,7 +470,7 @@ def _build_pathway_result(
         result.board_dominant_value = (
             f"Carbon product revenue (biochar at "
             f"${product.market_value_mid:.0f}/t mid estimate)"
-        )
+        ) if _tb_costs_on() else f"Carbon product ({product.product_label})"
     elif sc == "ENERGY-LED":
         result.board_dominant_value = "Energy recovery and avoided disposal cost"
     else:
@@ -785,8 +785,15 @@ def _classify_system(ptype: str, its_level: int, product: CarbonProductAssessmen
     # PRODUCT-LED: Significant biochar value, good marketability
     if (ptype in ("pyrolysis", "HTC", "HTC_sidestream") and
             product.product_marketable in ("YES", "CONDITIONAL") and
-            product.market_value_mid > 100 and
+            ((product.market_value_mid > 100) if _tb_costs_on()
+             else str(product.product_type_key).startswith("biochar_")) and
             product.biochar_yield_pct_ds >= 25):
+        if not _tb_costs_on():
+            return (
+                "PRODUCT-LED",
+                f"Carbon product ({product.product_label}, {product.biochar_yield_pct_ds:.0f}% DS yield) is the "
+                "primary driver. The pathway depends significantly on biochar offtake being confirmed."
+            )
         return (
             "PRODUCT-LED",
             f"Carbon product ({product.product_label}) at ${product.market_value_mid:.0f}/t "
@@ -905,6 +912,14 @@ def _integrated_score(product: CarbonProductAssessment,
 # SYSTEM BESTS
 # ---------------------------------------------------------------------------
 
+def _tb_costs_on() -> bool:
+    try:
+        from engine.cost_basis import costs_enabled
+    except ImportError:
+        from .cost_basis import costs_enabled
+    return costs_enabled()
+
+
 def _assign_system_bests(system: ThermalBiocharSystem, results: dict):
     if not results:
         return
@@ -914,10 +929,18 @@ def _assign_system_bests(system: ThermalBiocharSystem, results: dict):
     system.best_pfas_pathway = pfas_order[0].pathway_name if pfas_order else ""
 
     # Best product: highest mid market revenue
-    prod_order = sorted(
-        [r for r in results.values() if r.product and r.product.market_revenue_mid_yr > 0],
-        key=lambda r: r.product.market_revenue_mid_yr, reverse=True
-    )
+    if _tb_costs_on():
+        prod_order = sorted(
+            [r for r in results.values() if r.product and r.product.market_revenue_mid_yr > 0],
+            key=lambda r: r.product.market_revenue_mid_yr, reverse=True
+        )
+    else:
+        # Costs off: the greatest tonnage of a marketable carbon product.
+        prod_order = sorted(
+            [r for r in results.values() if r.product and r.product.biochar_yield_t_per_day > 0
+             and r.product.product_marketable in ("YES", "CONDITIONAL")],
+            key=lambda r: r.product.biochar_yield_t_per_day, reverse=True
+        )
     system.best_product_pathway = prod_order[0].pathway_name if prod_order else ""
 
     # Best energy: highest energy recovery %
