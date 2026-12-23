@@ -6,6 +6,7 @@ Scenario B = named preset treatment train.
 ph2o Consulting | Water Utility Planning Platform
 """
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 from ..engine import run_full_analysis, TECHNOLOGIES, LIFECYCLE_DEFAULTS, MCA_DEFAULT_WEIGHTS
 from ..engine.reasoning import SourceWaterInputs, run_reasoning_engine
 from ..engine.reasoning.lrv import get_lrv_for_archetype, ARCHETYPE_DEFAULT_BARRIERS
@@ -22,7 +23,7 @@ SCENARIO_PRESETS = {
         "label": "Direct Filtration",
         "archetype": "A",
         "icon": "⚡",
-        "description": "Coagulation → Filtration → UV → Chlorination. No clarification. Lowest cost, lowest footprint. Suitable only for stable, low-turbidity source waters.",
+        "description": "Coagulation → Filtration → UV → Chlorination. No clarification. Lowest footprint. Suitable only for stable, low-turbidity source waters.",
         "technologies": [
             "screening", "coagulation_flocculation",
             "rapid_gravity_filtration", "uv_disinfection", "chlorination",
@@ -396,6 +397,10 @@ def render():
     npv_b    = r_b["lifecycle_cost"]["npv_total_AUD"]
     opex_a   = r_a["opex"]["total_annual_opex_AUD"]
     opex_b   = r_b["opex"]["total_annual_opex_AUD"]
+    mwh_a    = r_a["energy"]["annual_energy_MWh"]["typical"]
+    mwh_b    = r_b["energy"]["annual_energy_MWh"]["typical"]
+    chem_a   = r_a.get("quantities", {}).get("annual_chemicals_t", 0)
+    chem_b   = r_b.get("quantities", {}).get("annual_chemicals_t", 0)
     energy_a = r_a["energy"]["specific_energy_kWh_ML"]["typical"]
     energy_b = r_b["energy"]["specific_energy_kWh_ML"]["typical"]
     co2_a    = r_a["environmental"]["unit_CO2_kg_per_kL"]
@@ -449,8 +454,12 @@ def render():
             """, unsafe_allow_html=True)
 
     _kpi_compare(k1, "MCA Score",       mca_a,    mca_b,    lambda v: f"{v:.0f}/100")
-    _kpi_compare(k2, "CAPEX",           capex_a,  capex_b,  format_currency, higher_is_better=False)
-    _kpi_compare(k3, "NPV (30yr)",      npv_a,    npv_b,    format_currency, higher_is_better=False)
+    if costs_enabled():
+        _kpi_compare(k2, "CAPEX",           capex_a,  capex_b,  format_currency, higher_is_better=False)
+        _kpi_compare(k3, "NPV (30yr)",      npv_a,    npv_b,    format_currency, higher_is_better=False)
+    else:
+        _kpi_compare(k2, "Energy (MWh/yr)",    mwh_a,  mwh_b,  lambda v: f"{v:,.0f}", higher_is_better=False)
+        _kpi_compare(k3, "Chemicals (t/yr)",   chem_a, chem_b, lambda v: f"{v:,.0f}", higher_is_better=False)
     _kpi_compare(k4, "Energy (kWh/ML)", energy_a, energy_b, lambda v: f"{v:.0f}", higher_is_better=False)
     _kpi_compare(k5, "CO₂ (kg/kL)",    co2_a,    co2_b,    lambda v: f"{v:.3f}", higher_is_better=False)
 
@@ -480,16 +489,24 @@ def render():
         # MCA
         rows_html += _metric_row("MCA Score (0–100)", mca_a, mca_b,
                                   higher_is_better=True, fmt="int")
-        # Cost
-        rows_html += _metric_row("CAPEX (typical)", capex_a, capex_b,
-                                  higher_is_better=False, fmt="currency",
-                                  format_fn=format_currency)
-        rows_html += _metric_row("NPV 30-year", npv_a, npv_b,
-                                  higher_is_better=False, fmt="currency",
-                                  format_fn=format_currency)
-        rows_html += _metric_row("Annual OPEX", opex_a, opex_b,
-                                  higher_is_better=False, fmt="currency",
-                                  format_fn=format_currency)
+        if costs_enabled():
+            rows_html += _metric_row("CAPEX (typical)", capex_a, capex_b,
+                                      higher_is_better=False, fmt="currency",
+                                      format_fn=format_currency)
+            rows_html += _metric_row("NPV 30-year", npv_a, npv_b,
+                                      higher_is_better=False, fmt="currency",
+                                      format_fn=format_currency)
+            rows_html += _metric_row("Annual OPEX", opex_a, opex_b,
+                                      higher_is_better=False, fmt="currency",
+                                      format_fn=format_currency)
+        else:
+            rows_html += _metric_row("Annual Electricity (MWh/yr)", mwh_a, mwh_b,
+                                      higher_is_better=False, suffix=" MWh/yr")
+            rows_html += _metric_row("Annual Chemicals (t/yr, 100%)", chem_a, chem_b,
+                                      higher_is_better=False, suffix=" t/yr")
+            rows_html += _metric_row("Unit Processes in Train", len(r_a.get("quantities", {}).get("sections", {}).get("B Capital scope — unit processes", [])),
+                                      len(r_b.get("quantities", {}).get("sections", {}).get("B Capital scope — unit processes", [])),
+                                      higher_is_better=False, fmt="int")
         # Energy
         rows_html += _metric_row("Specific Energy (kWh/ML)", energy_a, energy_b,
                                   higher_is_better=False, suffix=" kWh/ML")
@@ -555,13 +572,16 @@ def render():
 
         c1, c2 = st.columns(2)
         with c1:
-            section_header("Cost ($M)", "💰")
+            section_header("Cost ($M)" if costs_enabled() else "Annual Operating Quantities", "💰" if costs_enabled() else "📦")
             st.markdown(_bar_chart_html(
                 "Scenario A", "Scenario B",
                 [
                     ("CAPEX", capex_a/1e6, capex_b/1e6, False),
                     ("NPV 30yr", npv_a/1e6, npv_b/1e6, False),
                     ("Annual OPEX", opex_a/1e6, opex_b/1e6, False),
+                ] if costs_enabled() else [
+                    ("Electricity (MWh/yr)", mwh_a, mwh_b, False),
+                    ("Chemicals (t/yr)", chem_a, chem_b, False),
                 ],
             ), unsafe_allow_html=True)
 
@@ -572,6 +592,7 @@ def render():
             mca_metrics = [
                 (k.replace("_", " ").title(), mca_scores_a.get(k, 0), mca_scores_b.get(k, 0), True)
                 for k in ["water_quality", "lifecycle_cost", "risk", "energy", "environmental", "regulatory_compliance"]
+                if costs_enabled() or k != "lifecycle_cost"
             ]
             st.markdown(_bar_chart_html("Scenario A", "Scenario B", mca_metrics), unsafe_allow_html=True)
 

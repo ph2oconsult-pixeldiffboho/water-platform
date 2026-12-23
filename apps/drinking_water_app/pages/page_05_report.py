@@ -3,6 +3,7 @@ AquaPoint — Page 5: Report Export
 Generates a structured plain-text / markdown summary report.
 """
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 from datetime import date
 from ..engine.constants import TECHNOLOGIES, PLANT_TYPES, APP_NAME, APP_VERSION
 from ..ui_helpers import section_header, success_box, info_box
@@ -61,8 +62,14 @@ def _build_report_text(inputs: dict, results: dict) -> str:
     lines.append("")
     lines.append("## Executive Summary")
     lines.append(f"- **MCA Score:** {mca['total_score']:.0f}/100")
-    lines.append(f"- **NPV (30yr):** {_format_currency(lcost['npv_total_AUD'])} AUD")
-    lines.append(f"- **Annual OPEX:** {_format_currency(opex['total_annual_opex_AUD'])} AUD/yr ({opex['unit_opex_AUD_ML']:.0f} AUD/ML)")
+    _costs = costs_enabled()
+    _q = results.get("quantities", {})
+    if _costs:
+        lines.append(f"- **NPV (30yr):** {_format_currency(lcost['npv_total_AUD'])} AUD")
+        lines.append(f"- **Annual OPEX:** {_format_currency(opex['total_annual_opex_AUD'])} AUD/yr ({opex['unit_opex_AUD_ML']:.0f} AUD/ML)")
+    else:
+        lines.append(f"- **Annual Electricity:** {_q.get('annual_energy_MWh', 0):,.0f} MWh/yr (typical)")
+        lines.append(f"- **Annual Chemicals:** {_q.get('annual_chemicals_t', 0):,.1f} t/yr (100% basis)")
     lines.append(f"- **Specific Energy:** {energy['specific_energy_kWh_ML']['typical']:.0f} kWh/ML (typical)")
     lines.append(f"- **ADWG Compliance:** {'Predicted compliant' if tp['overall_compliant'] else 'Exceedance predicted — review required'}")
     lines.append(f"- **Overall Risk:** {risk.get('overall', {}).get('overall_label', '—')}")
@@ -89,35 +96,54 @@ def _build_report_text(inputs: dict, results: dict) -> str:
     lines.append("## 3. Energy")
     lines.append(f"- Specific Energy: {energy['specific_energy_kWh_ML']['low']:.0f} – {energy['specific_energy_kWh_ML']['high']:.0f} kWh/ML (typical: {energy['specific_energy_kWh_ML']['typical']:.0f})")
     lines.append(f"- Annual Energy: {energy['annual_energy_MWh']['typical']:,.0f} MWh/yr (typical)")
-    lines.append(f"- Annual Energy Cost: {_format_currency(energy['annual_cost_AUD']['typical'])} AUD/yr (typical)")
+    if _costs:
+        lines.append(f"- Annual Energy Cost: {_format_currency(energy['annual_cost_AUD']['typical'])} AUD/yr (typical)")
     lines.append("")
     lines.append("## 4. Chemical Use")
-    lines.append(f"- Total Annual Chemical Cost: {_format_currency(chem['total_annual_cost_AUD'])} AUD/yr")
+    if _costs:
+        lines.append(f"- Total Annual Chemical Cost: {_format_currency(chem['total_annual_cost_AUD'])} AUD/yr")
     for chem_key, chem_data in chem["chemicals"].items():
-        lines.append(f"  - {chem_data['label']}: {chem_data['dose_mg_L']} mg/L, {chem_data['annual_kg']:,.0f} kg/yr, {_format_currency(chem_data['annual_cost_AUD'])}/yr")
+        lines.append(f"  - {chem_data['label']}: {chem_data['dose_mg_L']} mg/L, {chem_data['annual_kg']:,.0f} kg/yr"
+                     + (f", {_format_currency(chem_data['annual_cost_AUD'])}/yr" if _costs else
+                        f" (100% basis), {chem_data.get('annual_m3_commercial', 0):,.1f} m³/yr as product"))
     lines.append("")
-    lines.append("## 5. Capital Cost (CAPEX)")
-    lines.append(f"- Low: {_format_currency(capex['total_capex_AUD']['low'])} AUD")
-    lines.append(f"- Typical: {_format_currency(capex['total_capex_AUD']['typical'])} AUD (incl. {capex['contingency_pct']:.0f}% contingency)")
-    lines.append(f"- High: {_format_currency(capex['total_capex_AUD']['high'])} AUD")
-    lines.append(f"*(Class 4–5 estimate, ±40–50%)*")
-    lines.append("")
-    lines.append("## 6. Operating Cost (OPEX)")
-    lines.append(f"- Total Annual OPEX: {_format_currency(opex['total_annual_opex_AUD'])} AUD/yr")
-    lines.append(f"- Unit OPEX: {opex['unit_opex_AUD_ML']:.0f} AUD/ML")
-    lines.append(f"  - Energy: {_format_currency(opex['energy_AUD'])}/yr")
-    lines.append(f"  - Chemicals: {_format_currency(opex['chemicals_AUD'])}/yr")
-    lines.append(f"  - Maintenance: {_format_currency(opex['maintenance_AUD'])}/yr")
-    lines.append(f"  - Labour: {_format_currency(opex['labour_AUD'])}/yr")
-    lines.append(f"  - Membrane Replacement: {_format_currency(opex['membrane_replacement_AUD'])}/yr")
-    lines.append(f"  - Media Replacement: {_format_currency(opex['media_replacement_AUD'])}/yr")
-    lines.append("")
-    lines.append("## 7. Lifecycle Cost (NPV)")
-    lines.append(f"- CAPEX (Year 0): {_format_currency(lcost['capex_AUD'])} AUD ({lcost['capex_fraction_pct']:.0f}% of NPV)")
-    lines.append(f"- PV of OPEX: {_format_currency(lcost['pv_opex_AUD'])} AUD ({lcost['opex_fraction_pct']:.0f}% of NPV)")
-    lines.append(f"- **Total NPV: {_format_currency(lcost['npv_total_AUD'])} AUD**")
-    lines.append(f"- Parameters: {lcost['analysis_period_years']}yr, {lcost['discount_rate_pct']:.1f}% discount, {lcost['opex_escalation_pct']:.1f}% OPEX escalation")
-    lines.append("")
+    if not _costs:
+        lines.append("## 5. Capital Scope and Quantities")
+        lines.append("AquaPoint does not estimate capital cost, operating cost in currency or lifecycle cost. "
+                     "The quantities below are for pricing by an estimator with local market and project knowledge. "
+                     "Units are not sized.")
+        lines.append("")
+        for _name, _rows in _q.get("sections", {}).items():
+            lines.append(f"**{_name}**")
+            lines.append("")
+            lines.append("| Item | Description | Quantity | Unit | Basis |")
+            lines.append("|---|---|---|---|---|")
+            for _r in _rows:
+                lines.append(f"| {_r['Item']} | {_r['Description']} | {_r['Quantity']} | {_r['Unit']} | {_r['Basis']} |")
+            lines.append("")
+    if _costs:
+        lines.append("## 5. Capital Cost (CAPEX)")
+        lines.append(f"- Low: {_format_currency(capex['total_capex_AUD']['low'])} AUD")
+        lines.append(f"- Typical: {_format_currency(capex['total_capex_AUD']['typical'])} AUD (incl. {capex['contingency_pct']:.0f}% contingency)")
+        lines.append(f"- High: {_format_currency(capex['total_capex_AUD']['high'])} AUD")
+        lines.append(f"*(Class 4–5 estimate, ±40–50%)*")
+        lines.append("")
+        lines.append("## 6. Operating Cost (OPEX)")
+        lines.append(f"- Total Annual OPEX: {_format_currency(opex['total_annual_opex_AUD'])} AUD/yr")
+        lines.append(f"- Unit OPEX: {opex['unit_opex_AUD_ML']:.0f} AUD/ML")
+        lines.append(f"  - Energy: {_format_currency(opex['energy_AUD'])}/yr")
+        lines.append(f"  - Chemicals: {_format_currency(opex['chemicals_AUD'])}/yr")
+        lines.append(f"  - Maintenance: {_format_currency(opex['maintenance_AUD'])}/yr")
+        lines.append(f"  - Labour: {_format_currency(opex['labour_AUD'])}/yr")
+        lines.append(f"  - Membrane Replacement: {_format_currency(opex['membrane_replacement_AUD'])}/yr")
+        lines.append(f"  - Media Replacement: {_format_currency(opex['media_replacement_AUD'])}/yr")
+        lines.append("")
+        lines.append("## 7. Lifecycle Cost (NPV)")
+        lines.append(f"- CAPEX (Year 0): {_format_currency(lcost['capex_AUD'])} AUD ({lcost['capex_fraction_pct']:.0f}% of NPV)")
+        lines.append(f"- PV of OPEX: {_format_currency(lcost['pv_opex_AUD'])} AUD ({lcost['opex_fraction_pct']:.0f}% of NPV)")
+        lines.append(f"- **Total NPV: {_format_currency(lcost['npv_total_AUD'])} AUD**")
+        lines.append(f"- Parameters: {lcost['analysis_period_years']}yr, {lcost['discount_rate_pct']:.1f}% discount, {lcost['opex_escalation_pct']:.1f}% OPEX escalation")
+        lines.append("")
     lines.append("## 8. Risk Assessment")
     overall = risk.get("overall", {})
     lines.append(f"- Implementation Risk: {overall.get('implementation_label', '—')}")
@@ -150,7 +176,8 @@ def _build_report_text(inputs: dict, results: dict) -> str:
     lines.append("---")
     lines.append("")
     lines.append("*This report is generated by AquaPoint for decision-support purposes. "
-                 "All cost estimates are Class 4–5 (±40–50%). "
+                 + ("All cost estimates are Class 4–5 (±40–50%). " if costs_enabled() else
+                    "Costs are not estimated; quantities are for pricing by others. ") +
                  "Engage registered engineers for detailed design and procurement. "
                  "ph2o Consulting | Water Utility Planning Platform.*")
 

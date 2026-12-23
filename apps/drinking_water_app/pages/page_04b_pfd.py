@@ -7,6 +7,7 @@ User selects one. PFD is generated automatically from that selection.
 Selected train is written back to session state for the results page.
 """
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 from ..engine.constants import TECHNOLOGIES
 from ..engine.reasoning import SourceWaterInputs, run_reasoning_engine
 from ..engine import run_full_analysis
@@ -368,8 +369,7 @@ def render():
                         {score.archetype_label}</div>
                     <div style="font-size:0.72rem;color:#555;margin-bottom:0.5rem">
                         <b>Score: {score.overall_score:.1f}/10</b></div>
-                    {_score_bar("CAPEX", score.capex)}
-                    {_score_bar("OPEX", score.opex)}
+                    {(_score_bar("CAPEX", score.capex) + _score_bar("OPEX", score.opex)) if costs_enabled() else (_score_bar("Energy", score.energy_demand) + _score_bar("Chemicals", score.chemical_demand))}
                     {_score_bar("Operability", score.operability)}
                     {_score_bar("Event Response", score.event_response)}
                     {_score_bar("Barrier Redundancy", score.barrier_redundancy)}
@@ -592,7 +592,7 @@ def render():
                     "CCPP✓":          "✓" if o.ccpp_compliant else "✗",
                     "All✓":           "✓✓✓" if o.fully_compliant else "—",
                     "Lime (mg/L)":    f"{o.lime_dose_mg_l:.0f}",
-                    "Cost ($M/yr)":   f"{o.total_chemical_cost_AUD/1e6:.2f}",
+                    **({"Cost ($M/yr)": f"{o.total_chemical_cost_AUD/1e6:.2f}"} if costs_enabled() else {}),
                     "Sludge (t/d)":   f"{o.sludge_production_t_d:.1f}",
                 })
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
@@ -605,8 +605,8 @@ def render():
                     f"{rec.bypass_flow_ML_d:.1f} ML/d bypass | "
                     f"Hardness {rec.blended_hardness_mg_l:.0f} mg/L | "
                     f"CCPP {rec.ccpp_approx:+.1f} mg/L | "
-                    f"Lime {rec.lime_dose_mg_l:.0f} mg/L | "
-                    f"${rec.total_chemical_cost_AUD/1e6:.2f}M/yr"
+                    f"Lime {rec.lime_dose_mg_l:.0f} mg/L"
+                    + (f" | ${rec.total_chemical_cost_AUD/1e6:.2f}M/yr" if costs_enabled() else "")
                 )
             else:
                 st.warning(

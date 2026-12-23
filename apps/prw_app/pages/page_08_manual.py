@@ -532,11 +532,11 @@ Required response is to replace lamp before resuming production at the affected 
             "PurePoint runs a single integrated reasoning engine. Unlike WaterPoint and AquaPoint "
             "which pair a quantitative calc engine with a qualitative reasoning engine, PurePoint's "
             "engine is reasoning-first — every output is derived from structured logic applied to "
-            "effluent quality inputs, not from empirical cost or energy models."
+            "effluent quality inputs, not from empirical energy models."
         )
         st.markdown("""
 - **Reasoning engine** — qualitative and semi-quantitative: effluent classification, LRV barrier accounting, chemical matrix, train selection, CCP framework, failure mode analysis, WaterPoint interface sensitivities
-- **No separate calc engine** — PurePoint does not calculate CAPEX, OPEX, energy demand, or carbon. These are scope items for a future PurePoint v2.0 calc layer.
+- **No separate calc engine** — PurePoint does not calculate energy demand or carbon; these are scope items for a future PurePoint v2.0 calc layer. Like the rest of the suite it does not estimate cost.
         """)
         st.markdown(
             "The reasoning engine is not a lookup table — it is a structured engineering logic system "
@@ -742,7 +742,8 @@ All constants (LRV requirements, barrier credits, treatment trains, chemical mat
         st.markdown("---")
         st.markdown("## What PurePoint Intelligence does not do (v1.0)")
         st.markdown("""
-- Does not calculate CAPEX, OPEX, energy demand, or carbon — these are planned for v2.0
+- Does not calculate energy demand or carbon — these are planned for v2.0
+- Does not estimate capital or operating cost (suite-wide basis: quantities, not currency)
 - Does not perform QMRA — LRV is used as a deterministic proxy
 - Does not validate barrier performance — it assumes barriers are operating within their design envelopes
 - Does not assess concentrate management for RO trains

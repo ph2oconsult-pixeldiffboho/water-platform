@@ -6,6 +6,9 @@ ph2o Consulting | Water Utility Planning Platform
 """
 import streamlit as st
 from ..engine import run_full_analysis, TECHNOLOGIES, LIFECYCLE_DEFAULTS, MCA_DEFAULT_WEIGHTS
+from ..engine.calculations import active_mca_weights
+from ..engine.quantities import quantities_to_csv
+from core.costing.cost_mode import costs_enabled
 from ..engine.reasoning import SourceWaterInputs, run_reasoning_engine
 from ..ui_helpers import (
     section_header, warning_box, info_box, success_box, error_box,
@@ -40,7 +43,24 @@ def _calc_inputs() -> dict:
         "electricity_cost_AUD_kWh": st.session_state.get("electricity_cost", 0.12),
         "coagulant":                st.session_state.get("coagulant", "alum"),
         "mca_weights":              st.session_state.get("mca_weights", MCA_DEFAULT_WEIGHTS),
+        "peak_factor":              st.session_state.get("peak_factor", 1.5),
     }
+
+
+def _render_quantities(q: dict, prefixes: tuple, key: str) -> None:
+    """Show the quantity sections whose name starts with one of the prefixes."""
+    import pandas as pd
+    for name, rows in q.get("sections", {}).items():
+        if not name.startswith(prefixes):
+            continue
+        section_header(name, "▸")
+        df = pd.DataFrame(rows)[["Item", "Description", "Quantity", "Unit", "Basis"]]
+        df["Quantity"] = df["Quantity"].astype(str)
+        st.dataframe(df, use_container_width=True, hide_index=True)
+    st.download_button(
+        "⬇ Download quantities (CSV)", quantities_to_csv(q),
+        file_name="aquapoint_quantities.csv", mime="text/csv", key=f"dl_q_{key}",
+    )
 
 
 def _reasoning_inputs(plant_type: str, sw: dict) -> SourceWaterInputs:
@@ -138,8 +158,13 @@ def render():
 
     k1, k2, k3, k4 = st.columns(4)
     with k1: render_kpi_card("MCA Score",     f"{mca_score:.0f}", "/ 100")
-    with k2: render_kpi_card("CAPEX",         format_currency(capex_v))
-    with k3: render_kpi_card("NPV (30 yr)",   format_currency(npv))
+    _q = results.get("quantities", {})
+    if costs_enabled():
+        with k2: render_kpi_card("CAPEX",         format_currency(capex_v))
+        with k3: render_kpi_card("NPV (30 yr)",   format_currency(npv))
+    else:
+        with k2: render_kpi_card("Annual Energy", f"{_q.get('annual_energy_MWh', 0):,.0f}", "MWh/yr")
+        with k3: render_kpi_card("Chemicals",     f"{_q.get('annual_chemicals_t', 0):,.0f}", "t/yr (100%)")
     with k4: render_kpi_card("Specific Energy", f"{energy_v:.0f}", "kWh/ML")
 
     # Reasoning context strip
@@ -172,8 +197,8 @@ def render():
         "💧 Water Quality",
         "⚡ Energy",
         "🧪 Chemicals",
-        "🏗️ CAPEX",
-        "💰 OPEX & NPV",
+        "🏗️ CAPEX" if costs_enabled() else "📦 Capital Scope",
+        "💰 OPEX & NPV" if costs_enabled() else "📦 Operating Quantities",
         "⚠️ Risk",
         "🌿 Environment",
         "📋 Regulatory",
@@ -298,7 +323,12 @@ def render():
         with c2:
             render_kpi_card("Annual Energy (typical)", f"{en.get('annual_energy_MWh',{}).get('typical',0)/1000:.1f}", "GWh/yr")
         with c3:
-            render_kpi_card("Annual Energy Cost", format_currency(en.get("annual_cost_AUD",{}).get("typical",0)))
+            if costs_enabled():
+                render_kpi_card("Annual Energy Cost", format_currency(en.get("annual_cost_AUD",{}).get("typical",0)))
+            else:
+                render_kpi_card("Annual Energy (low to high)",
+                                f"{en.get('annual_energy_MWh',{}).get('low',0)/1000:.1f} – "
+                                f"{en.get('annual_energy_MWh',{}).get('high',0)/1000:.1f}", "GWh/yr")
 
         # Benchmark comparison
         bench = en.get("benchmark_kWh_ML", {})
@@ -339,112 +369,137 @@ def render():
 
     # ══ TAB 4 — CHEMICALS ════════════════════════════════════════════════════
     with tabs[3]:
-        section_header("Chemical Use & Cost", "🧪")
+        section_header("Chemical Use & Cost" if costs_enabled() else "Chemical Use", "🧪")
         cu = results.get("chemical_use", {})
         chemicals = cu.get("chemicals", {})
 
         if chemicals:
-            render_kpi_card("Total Annual Chemical Cost",
-                            format_currency(cu.get("total_annual_cost_AUD", 0)))
+            if costs_enabled():
+                render_kpi_card("Total Annual Chemical Cost",
+                                format_currency(cu.get("total_annual_cost_AUD", 0)))
+            else:
+                render_kpi_card("Total Annual Chemicals",
+                                f"{results.get('quantities', {}).get('annual_chemicals_t', 0):,.1f}", "t/yr (100%)")
             st.markdown("<br>", unsafe_allow_html=True)
             hdr = st.columns([2, 2, 2, 2])
-            for i, lbl in enumerate(["Chemical", "Dose (mg/L)", "Annual (t)", "Annual Cost"]):
+            for i, lbl in enumerate(["Chemical", "Dose (mg/L)", "Annual (t, 100%)",
+                                     "Annual Cost" if costs_enabled() else "Product (m³/yr)"]):
                 hdr[i].markdown(f"<span style='font-size:0.7rem;color:#8899aa'>{lbl}</span>", unsafe_allow_html=True)
             for ck, cd in chemicals.items():
                 row = st.columns([2, 2, 2, 2])
                 row[0].markdown(f"<span style='font-size:0.82rem;color:#1a1a2e'>{cd['label']}</span>", unsafe_allow_html=True)
                 row[1].markdown(f"<span style='font-size:0.82rem;color:#8899aa'>{cd['dose_mg_L']:.1f}</span>", unsafe_allow_html=True)
                 row[2].markdown(f"<span style='font-size:0.82rem;color:#8899aa'>{cd['annual_kg']/1000:.1f}</span>", unsafe_allow_html=True)
-                row[3].markdown(f"<span style='font-size:0.82rem;color:#1a1a2e'>{format_currency(cd['annual_cost_AUD'])}</span>", unsafe_allow_html=True)
+                _last = format_currency(cd['annual_cost_AUD']) if costs_enabled() else f"{cd.get('annual_m3_commercial', 0):,.1f}"
+                row[3].markdown(f"<span style='font-size:0.82rem;color:#1a1a2e'>{_last}</span>", unsafe_allow_html=True)
         else:
             info_box("No chemical consumption data — check technology selection includes coagulation or disinfection.")
 
     # ══ TAB 5 — CAPEX ════════════════════════════════════════════════════════
-    with tabs[4]:
-        section_header("Capital Cost Estimate", "🏗️")
-        cx = results.get("capex", {})
-        totals = cx.get("total_capex_AUD", {})
+    if not costs_enabled():
+        with tabs[4]:
+            section_header("Capital Scope", "📦")
+            info_box(
+                "AquaPoint does not estimate capital cost. This is the scope the engine defines: the unit "
+                "processes in the train with their design duty, and the chemical systems with daily product "
+                "volumes for storage and delivery sizing. Units are not sized; see section D for what is not quantified."
+            )
+            _render_quantities(results.get("quantities", {}), ("A ", "B ", "D "), "cap")
+        with tabs[5]:
+            section_header("Annual Operating Quantities", "📦")
+            info_box(
+                "Operating cost is not reported in currency. These are the annual quantities to price "
+                "locally: electricity and chemicals. Labour, maintenance and media or membrane replacement "
+                "are not quantified."
+            )
+            _render_quantities(results.get("quantities", {}), ("C ",), "op")
+    if costs_enabled():
+        with tabs[4]:
+            section_header("Capital Cost Estimate", "🏗️")
+            cx = results.get("capex", {})
+            totals = cx.get("total_capex_AUD", {})
 
-        c1, c2, c3 = st.columns(3)
-        with c1: render_kpi_card("CAPEX Low",     format_currency(totals.get("low", 0)))
-        with c2: render_kpi_card("CAPEX Typical", format_currency(totals.get("typical", 0)))
-        with c3: render_kpi_card("CAPEX High",    format_currency(totals.get("high", 0)))
+            c1, c2, c3 = st.columns(3)
+            with c1: render_kpi_card("CAPEX Low",     format_currency(totals.get("low", 0)))
+            with c2: render_kpi_card("CAPEX Typical", format_currency(totals.get("typical", 0)))
+            with c3: render_kpi_card("CAPEX High",    format_currency(totals.get("high", 0)))
 
-        info_box(
-            f"Includes {cx.get('contingency_pct',20):.0f}% contingency. "
-            f"Scaled using economy-of-scale exponent 0.65 from 10 ML/d reference. "
-            f"Order-of-magnitude estimate only — detailed design required."
-        )
-
-        section_header("CAPEX by Technology (typical)", "▸")
-        bd = cx.get("technology_breakdown_AUD", {})
-        total_typ = cx.get("subtotal_AUD", {}).get("typical", 1)
-        for tech, costs in bd.items():
-            lbl = TECHNOLOGIES.get(tech, {}).get("label", tech)
-            typ = costs.get("typical", 0)
-            pct = typ / max(total_typ, 1) * 100
-            st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;'
-                f'padding:0.3rem 0;border-bottom:1px solid #e2e8f0;font-size:0.82rem">'
-                f'<span style="color:#334155;min-width:200px">{lbl}</span>'
-                f'<div style="flex:1;margin:0 1rem;background:#f0f4f8;border-radius:3px;height:8px">'
-                f'<div style="width:{pct:.0f}%;background:#4a9eff;height:100%;border-radius:3px"></div></div>'
-                f'<span style="color:#1a1a2e;font-weight:600;min-width:80px;text-align:right">'
-                f'{format_currency(typ)}</span></div>',
-                unsafe_allow_html=True,
+            info_box(
+                f"Includes {cx.get('contingency_pct',20):.0f}% contingency. "
+                f"Scaled using economy-of-scale exponent 0.65 from 10 ML/d reference. "
+                f"Order-of-magnitude estimate only — detailed design required."
             )
 
+            section_header("CAPEX by Technology (typical)", "▸")
+            bd = cx.get("technology_breakdown_AUD", {})
+            total_typ = cx.get("subtotal_AUD", {}).get("typical", 1)
+            for tech, costs in bd.items():
+                lbl = TECHNOLOGIES.get(tech, {}).get("label", tech)
+                typ = costs.get("typical", 0)
+                pct = typ / max(total_typ, 1) * 100
+                st.markdown(
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;'
+                    f'padding:0.3rem 0;border-bottom:1px solid #e2e8f0;font-size:0.82rem">'
+                    f'<span style="color:#334155;min-width:200px">{lbl}</span>'
+                    f'<div style="flex:1;margin:0 1rem;background:#f0f4f8;border-radius:3px;height:8px">'
+                    f'<div style="width:{pct:.0f}%;background:#4a9eff;height:100%;border-radius:3px"></div></div>'
+                    f'<span style="color:#1a1a2e;font-weight:600;min-width:80px;text-align:right">'
+                    f'{format_currency(typ)}</span></div>',
+                    unsafe_allow_html=True,
+                )
+
     # ══ TAB 6 — OPEX & NPV ═══════════════════════════════════════════════════
-    with tabs[5]:
-        section_header("Operating Cost & Lifecycle NPV", "💰")
-        op  = results.get("opex", {})
-        lc2 = results.get("lifecycle_cost", {})
+    if costs_enabled():
+        with tabs[5]:
+            section_header("Operating Cost & Lifecycle NPV", "💰")
+            op  = results.get("opex", {})
+            lc2 = results.get("lifecycle_cost", {})
 
-        c1, c2, c3 = st.columns(3)
-        with c1: render_kpi_card("Annual OPEX",   format_currency(op.get("total_annual_opex_AUD", 0)))
-        with c2: render_kpi_card("Unit OPEX",     f"{op.get('unit_opex_AUD_ML', 0):.0f}", "AUD/ML")
-        with c3: render_kpi_card("30-yr NPV",     format_currency(lc2.get("npv_total_AUD", 0)))
+            c1, c2, c3 = st.columns(3)
+            with c1: render_kpi_card("Annual OPEX",   format_currency(op.get("total_annual_opex_AUD", 0)))
+            with c2: render_kpi_card("Unit OPEX",     f"{op.get('unit_opex_AUD_ML', 0):.0f}", "AUD/ML")
+            with c3: render_kpi_card("30-yr NPV",     format_currency(lc2.get("npv_total_AUD", 0)))
 
-        section_header("OPEX Breakdown", "▸")
-        opex_items = [
-            ("Energy",               op.get("energy_AUD", 0)),
-            ("Chemicals",            op.get("chemicals_AUD", 0)),
-            ("Maintenance",          op.get("maintenance_AUD", 0)),
-            ("Labour",               op.get("labour_AUD", 0)),
-            ("Membrane replacement", op.get("membrane_replacement_AUD", 0)),
-            ("Media replacement",    op.get("media_replacement_AUD", 0)),
-        ]
-        total_opex = op.get("total_annual_opex_AUD", 1)
-        rows_html = ""
-        for lbl, val in opex_items:
-            if val > 0:
-                pct = val / max(total_opex, 1) * 100
-                rows_html += _kv(lbl, format_currency(val))
-        st.markdown(rows_html, unsafe_allow_html=True)
+            section_header("OPEX Breakdown", "▸")
+            opex_items = [
+                ("Energy",               op.get("energy_AUD", 0)),
+                ("Chemicals",            op.get("chemicals_AUD", 0)),
+                ("Maintenance",          op.get("maintenance_AUD", 0)),
+                ("Labour",               op.get("labour_AUD", 0)),
+                ("Membrane replacement", op.get("membrane_replacement_AUD", 0)),
+                ("Media replacement",    op.get("media_replacement_AUD", 0)),
+            ]
+            total_opex = op.get("total_annual_opex_AUD", 1)
+            rows_html = ""
+            for lbl, val in opex_items:
+                if val > 0:
+                    pct = val / max(total_opex, 1) * 100
+                    rows_html += _kv(lbl, format_currency(val))
+            st.markdown(rows_html, unsafe_allow_html=True)
 
-        section_header("NPV Composition", "▸")
-        capex_frac = lc2.get("capex_fraction_pct", 0)
-        opex_frac  = lc2.get("opex_fraction_pct", 0)
-        st.markdown(f"""
-            <div style="background:#f0f4f8;border-radius:8px;padding:0.8rem;margin:0.5rem 0">
-                <div style="display:flex;height:20px;border-radius:4px;overflow:hidden;margin-bottom:0.4rem">
-                    <div style="width:{capex_frac:.0f}%;background:#4a9eff"></div>
-                    <div style="width:{opex_frac:.0f}%;background:#2ecc71"></div>
+            section_header("NPV Composition", "▸")
+            capex_frac = lc2.get("capex_fraction_pct", 0)
+            opex_frac  = lc2.get("opex_fraction_pct", 0)
+            st.markdown(f"""
+                <div style="background:#f0f4f8;border-radius:8px;padding:0.8rem;margin:0.5rem 0">
+                    <div style="display:flex;height:20px;border-radius:4px;overflow:hidden;margin-bottom:0.4rem">
+                        <div style="width:{capex_frac:.0f}%;background:#4a9eff"></div>
+                        <div style="width:{opex_frac:.0f}%;background:#2ecc71"></div>
+                    </div>
+                    <div style="font-size:0.78rem;display:flex;gap:1.5rem">
+                        <span><span style="color:#4a9eff">■</span>
+                              <span style="color:#8899aa"> CAPEX {capex_frac:.0f}%
+                              ({format_currency(lc2.get('capex_AUD',0))})</span></span>
+                        <span><span style="color:#2ecc71">■</span>
+                              <span style="color:#8899aa"> PV OPEX {opex_frac:.0f}%
+                              ({format_currency(lc2.get('pv_opex_AUD',0))})</span></span>
+                    </div>
                 </div>
-                <div style="font-size:0.78rem;display:flex;gap:1.5rem">
-                    <span><span style="color:#4a9eff">■</span>
-                          <span style="color:#8899aa"> CAPEX {capex_frac:.0f}%
-                          ({format_currency(lc2.get('capex_AUD',0))})</span></span>
-                    <span><span style="color:#2ecc71">■</span>
-                          <span style="color:#8899aa"> PV OPEX {opex_frac:.0f}%
-                          ({format_currency(lc2.get('pv_opex_AUD',0))})</span></span>
-                </div>
-            </div>
-        """, unsafe_allow_html=True)
-        info_box(
-            f"30-year analysis | Discount rate: {lc2.get('discount_rate_pct',7):.1f}% | "
-            f"OPEX escalation: {lc2.get('opex_escalation_pct',2.5):.1f}%/yr"
-        )
+            """, unsafe_allow_html=True)
+            info_box(
+                f"30-year analysis | Discount rate: {lc2.get('discount_rate_pct',7):.1f}% | "
+                f"OPEX escalation: {lc2.get('opex_escalation_pct',2.5):.1f}%/yr"
+            )
 
     # ══ TAB 7 — RISK ═════════════════════════════════════════════════════════
     with tabs[6]:
@@ -676,7 +731,7 @@ def render():
                     "All \u2713":        "\u2713\u2713\u2713" if o.fully_compliant else "\u2014",
                     "Lime (mg/L)":       f"{o.lime_dose_mg_l:.0f}",
                     "Soda (mg/L)":       f"{o.soda_ash_dose_mg_l:.0f}",
-                    "Cost ($M/yr)":      f"{o.total_chemical_cost_AUD/1e6:.2f}",
+                    **({"Cost ($M/yr)": f"{o.total_chemical_cost_AUD/1e6:.2f}"} if costs_enabled() else {}),
                     "Sludge (t/d)":      f"{o.sludge_production_t_d:.1f}",
                 })
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
@@ -691,7 +746,7 @@ def render():
                     f"Blended hardness {rec.blended_hardness_mg_l:.0f} mg/L | "
                     f"CCPP {rec.ccpp_approx:+.1f} mg/L | "
                     f"Lime {rec.lime_dose_mg_l:.0f} mg/L | "
-                    f"Cost ${rec.total_chemical_cost_AUD/1e6:.2f}M/yr | "
+                    + (f"Cost ${rec.total_chemical_cost_AUD/1e6:.2f}M/yr | " if costs_enabled() else "") +
                     f"Sludge {rec.sludge_production_t_d:.1f} t/d."
                 )
             else:
@@ -718,39 +773,43 @@ Restores alkalinity and drives CCPP into \u22125 to 0 range.
 
     with tabs[11]:
         section_header("Analysis Parameters", "⚙️")
-        col_s1, col_s2 = st.columns(2)
-        with col_s1:
-            st.session_state["analysis_period"] = st.number_input(
-                "Analysis Period (years)", 10, 50,
-                value=int(st.session_state.get("analysis_period", LIFECYCLE_DEFAULTS["analysis_period_years"])),
-                step=5, key="set_analysis_period",
-            )
-            st.session_state["discount_rate"] = st.number_input(
-                "Discount Rate (%)", 1.0, 15.0,
-                value=float(st.session_state.get("discount_rate", LIFECYCLE_DEFAULTS["discount_rate_pct"])),
-                step=0.5, format="%.1f", key="set_discount",
-            )
-            st.session_state["opex_escalation"] = st.number_input(
-                "OPEX Escalation (%/yr)", 0.0, 8.0,
-                value=float(st.session_state.get("opex_escalation", LIFECYCLE_DEFAULTS["opex_escalation_pct"])),
-                step=0.5, format="%.1f", key="set_escalation",
-            )
-        with col_s2:
-            st.session_state["capex_contingency"] = st.number_input(
-                "CAPEX Contingency (%)", 0.0, 50.0,
-                value=float(st.session_state.get("capex_contingency", LIFECYCLE_DEFAULTS["capex_contingency_pct"])),
-                step=5.0, format="%.0f", key="set_contingency",
-            )
-            st.session_state["electricity_cost"] = st.number_input(
-                "Electricity Cost (AUD/kWh)", 0.05, 0.50,
-                value=float(st.session_state.get("electricity_cost", 0.12)),
-                step=0.01, format="%.3f", key="set_elec",
-            )
+        if not costs_enabled():
+            info_box("Cost estimation is switched off, so there are no financial parameters to set. "
+                     "Adjust the scoring weights below.")
+        if costs_enabled():
+            col_s1, col_s2 = st.columns(2)
+            with col_s1:
+                st.session_state["analysis_period"] = st.number_input(
+                    "Analysis Period (years)", 10, 50,
+                    value=int(st.session_state.get("analysis_period", LIFECYCLE_DEFAULTS["analysis_period_years"])),
+                    step=5, key="set_analysis_period",
+                )
+                st.session_state["discount_rate"] = st.number_input(
+                    "Discount Rate (%)", 1.0, 15.0,
+                    value=float(st.session_state.get("discount_rate", LIFECYCLE_DEFAULTS["discount_rate_pct"])),
+                    step=0.5, format="%.1f", key="set_discount",
+                )
+                st.session_state["opex_escalation"] = st.number_input(
+                    "OPEX Escalation (%/yr)", 0.0, 8.0,
+                    value=float(st.session_state.get("opex_escalation", LIFECYCLE_DEFAULTS["opex_escalation_pct"])),
+                    step=0.5, format="%.1f", key="set_escalation",
+                )
+            with col_s2:
+                st.session_state["capex_contingency"] = st.number_input(
+                    "CAPEX Contingency (%)", 0.0, 50.0,
+                    value=float(st.session_state.get("capex_contingency", LIFECYCLE_DEFAULTS["capex_contingency_pct"])),
+                    step=5.0, format="%.0f", key="set_contingency",
+                )
+                st.session_state["electricity_cost"] = st.number_input(
+                    "Electricity Cost (AUD/kWh)", 0.05, 0.50,
+                    value=float(st.session_state.get("electricity_cost", 0.12)),
+                    step=0.01, format="%.3f", key="set_elec",
+                )
 
         section_header("MCA Weights", "▸")
         wts = dict(st.session_state.get("mca_weights", MCA_DEFAULT_WEIGHTS))
         w_cols = st.columns(3)
-        wt_keys = list(MCA_DEFAULT_WEIGHTS.keys())
+        wt_keys = [k for k in MCA_DEFAULT_WEIGHTS.keys() if costs_enabled() or k != "lifecycle_cost"]
         for i, wk in enumerate(wt_keys):
             with w_cols[i % 3]:
                 wts[wk] = st.slider(
@@ -759,8 +818,11 @@ Restores alkalinity and drives CCPP into \u22125 to 0 range.
                     value=float(wts.get(wk, MCA_DEFAULT_WEIGHTS[wk])),
                     step=0.05, key=f"wt_{wk}",
                 )
-        total_wt = sum(wts.values())
-        if abs(total_wt - 1.0) > 0.01:
+        total_wt = sum(v for k, v in wts.items() if k in wt_keys)
+        if not costs_enabled():
+            st.caption("Weights are rescaled to sum to 1.0. Shown rescaled: " + ", ".join(
+                f"{k.replace('_', ' ')} {v:.2f}" for k, v in active_mca_weights(wts).items()))
+        elif abs(total_wt - 1.0) > 0.01:
             warning_box(f"MCA weights sum to {total_wt:.2f} — they should sum to 1.0. Results will be scaled.")
         st.session_state["mca_weights"] = wts
 

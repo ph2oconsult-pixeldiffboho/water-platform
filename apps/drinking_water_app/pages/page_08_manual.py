@@ -20,6 +20,17 @@ def render():
         </div>
     """, unsafe_allow_html=True)
 
+    from core.costing.cost_mode import costs_enabled
+    if not costs_enabled():
+        st.info(
+            "**Cost estimation is switched off.** AquaPoint no longer reports capital cost, operating cost in "
+            "dollars or lifecycle cost, and the MCA score and archetype scoring use non-cost criteria. The Results "
+            "page gives **capital scope** (unit processes and chemical systems) and **annual operating quantities** "
+            "(electricity and chemicals) for an estimator with local market and project knowledge to price. "
+            "Passages in this manual that describe CAPEX, OPEX, NPV or price inputs describe the retained "
+            "costing code and do not apply to current outputs."
+        )
+
     tabs = st.tabs([
         "🚀 Getting Started",
         "🔄 Workflow Guide",

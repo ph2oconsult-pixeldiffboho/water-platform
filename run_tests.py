@@ -60,6 +60,8 @@ def main():
          "AquaPoint PointMix: hydraulic and mixing toolkit page (9 tests)", False),
         (ROOT / "tests/test_ui_navigation.py",
          "Suite launcher: every WaterPoint page routed, sidebar not forced closed (6 tests)", False),
+        (ROOT / "tests/test_aquapoint_costs_off.py",
+         "AquaPoint costs off: non-cost scoring, quantities, no currency on pages (9 tests)", False),
         (ROOT / "tests/test_cost_wording.py",
          "Cost wording removed from displayed advisory text (8 tests)", False),
         (ROOT / "tests/test_boq.py",

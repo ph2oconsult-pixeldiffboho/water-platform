@@ -134,7 +134,7 @@ if _active is None:
             "title": "Wastewater Treatment",
             "description": (
                 "Activated sludge, BNR, MBR and advanced biological processes. "
-                "Lifecycle costing, carbon analysis, and risk assessment."
+                "Bill of quantities, carbon analysis, and risk assessment."
             ),
             "key": "wastewater",
             "status": "ready",
@@ -471,7 +471,7 @@ else:
         This platform provides concept-stage decision support across the full water cycle.
         All four applications share a common engine for:
 
-        - **Lifecycle costing** — CAPEX, OPEX, and annualised cost
+        - **Quantities, not currency** — unpriced capital scope and annual operating quantities for local estimating
         - **Carbon accounting** — Scope 1, 2 and 3 emissions with avoided credit
         - **Risk assessment** — Technical, implementation, operational and regulatory risk
         - **Scenario comparison** — Side-by-side multi-option analysis

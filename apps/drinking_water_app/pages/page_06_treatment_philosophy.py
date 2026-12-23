@@ -4,6 +4,7 @@ Runs the full Gate 1–5 reasoning engine and renders structured output.
 ph2o Consulting | Water Utility Planning Platform
 """
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 from ..engine.reasoning import (
     SourceWaterInputs, run_reasoning_engine, ARCHETYPES,
 )
@@ -644,7 +645,8 @@ def render():
         section_header("Tier 1–4 Comparative Scoring", "📊")
         info_box(
             "Tier 1 is a pass/fail safety gate — failure removes an archetype from consideration. "
-            "Tier 2 (robustness) carries 50% of overall weight. Tier 3 (resources) 30%, Tier 4 (cost/risk) 20%."
+            "Tier 2 (robustness) carries 50% of overall weight. Tier 3 (resources) 30%, "
+            + ("Tier 4 (cost/risk) 20%." if costs_enabled() else "Tier 4 (expandability and delivery risk) 20%.")
         )
         for s in result.scores:
             is_pref = s.archetype_key == result.preferred_archetype_key
@@ -663,8 +665,12 @@ def render():
                                     f"Var {s.variability_robustness:.0f} · Event {s.event_response:.0f} · Barrier {s.barrier_redundancy:.0f} · Ops {s.operability:.0f}")
                     render_kpi_card("Tier 3 Resources",   f"{s.tier3_score:.1f}", "/ 10",
                                     f"Energy {s.energy_demand:.0f} · Chem {s.chemical_demand:.0f} · Residuals {s.residuals_burden:.0f}")
-                    render_kpi_card("Tier 4 Cost / Risk", f"{s.tier4_score:.1f}", "/ 10",
-                                    f"CAPEX {s.capex:.0f} · OPEX {s.opex:.0f} · Expand {s.expandability:.0f}")
+                    if costs_enabled():
+                        render_kpi_card("Tier 4 Cost / Risk", f"{s.tier4_score:.1f}", "/ 10",
+                                        f"CAPEX {s.capex:.0f} · OPEX {s.opex:.0f} · Expand {s.expandability:.0f}")
+                    else:
+                        render_kpi_card("Tier 4 Delivery", f"{s.tier4_score:.1f}", "/ 10",
+                                        f"Expand {s.expandability:.0f} · Delivery risk {s.delivery_risk:.0f}")
                     render_kpi_card("Overall",            ov_str)
                 st.markdown(f"**Recommendation:** {_strength_pill(s.recommendation_strength)}", unsafe_allow_html=True)
 

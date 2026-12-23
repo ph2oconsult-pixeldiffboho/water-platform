@@ -2,6 +2,7 @@
 AquaPoint — Page 1: Project Setup
 """
 import streamlit as st
+from core.costing.cost_mode import costs_enabled
 from ..engine.constants import PLANT_TYPES, LIFECYCLE_DEFAULTS, APP_NAME
 from ..ui_helpers import section_header, info_box
 
@@ -97,9 +98,9 @@ def render():
 
         coag_notes = {
             "alum": "Typical dose 5–80 mg/L. Best performance at pH 6.5–8.0. "
-                    "Generates aluminium hydroxide floc. Lower unit cost than ferric.",
+                    "Generates aluminium hydroxide floc.",
             "ferric_chloride": "Typical dose 10–80 mg/L. Effective across pH 4–9. "
-                               "Superior Fe/Mn co-precipitation. Higher unit cost. "
+                               "Superior Fe/Mn co-precipitation. "
                                "Preferred for high-turbidity surface water and iron-bearing groundwater.",
         }
         from ..ui_helpers import info_box as _ib
@@ -152,59 +153,64 @@ def render():
             st.metric("Peak Day Flow (L/s)", f"{flow_ML_d * peak_factor * 1e6 / 86400:.1f}")
 
     with col2:
-        # ── Lifecycle Parameters ─────────────────────────────────────────────
-        section_header("Lifecycle Parameters", "📊")
+        analysis_period = st.session_state.get("analysis_period", LIFECYCLE_DEFAULTS["analysis_period_years"])
+        discount_rate = st.session_state.get("discount_rate", LIFECYCLE_DEFAULTS["discount_rate_pct"])
+        contingency = st.session_state.get("capex_contingency", int(LIFECYCLE_DEFAULTS["capex_contingency_pct"]))
+        electricity_cost = st.session_state.get("electricity_cost", 0.12)
+        if costs_enabled():
+            # ── Lifecycle Parameters ─────────────────────────────────────────────
+            section_header("Lifecycle Parameters", "📊")
 
-        analysis_period = st.number_input(
-            "Analysis Period (years)",
-            min_value=10,
-            max_value=50,
-            value=st.session_state.get("analysis_period", LIFECYCLE_DEFAULTS["analysis_period_years"]),
-            step=5,
-        )
-        st.session_state["analysis_period"] = analysis_period
+            analysis_period = st.number_input(
+                "Analysis Period (years)",
+                min_value=10,
+                max_value=50,
+                value=st.session_state.get("analysis_period", LIFECYCLE_DEFAULTS["analysis_period_years"]),
+                step=5,
+            )
+            st.session_state["analysis_period"] = analysis_period
 
-        discount_rate = st.number_input(
-            "Discount Rate (%)",
-            min_value=1.0,
-            max_value=15.0,
-            value=st.session_state.get("discount_rate", LIFECYCLE_DEFAULTS["discount_rate_pct"]),
-            step=0.5,
-            format="%.1f",
-        )
-        st.session_state["discount_rate"] = discount_rate
+            discount_rate = st.number_input(
+                "Discount Rate (%)",
+                min_value=1.0,
+                max_value=15.0,
+                value=st.session_state.get("discount_rate", LIFECYCLE_DEFAULTS["discount_rate_pct"]),
+                step=0.5,
+                format="%.1f",
+            )
+            st.session_state["discount_rate"] = discount_rate
 
-        opex_escalation = st.number_input(
-            "OPEX Escalation Rate (%/yr)",
-            min_value=0.0,
-            max_value=8.0,
-            value=st.session_state.get("opex_escalation", LIFECYCLE_DEFAULTS["opex_escalation_pct"]),
-            step=0.5,
-            format="%.1f",
-        )
-        st.session_state["opex_escalation"] = opex_escalation
+            opex_escalation = st.number_input(
+                "OPEX Escalation Rate (%/yr)",
+                min_value=0.0,
+                max_value=8.0,
+                value=st.session_state.get("opex_escalation", LIFECYCLE_DEFAULTS["opex_escalation_pct"]),
+                step=0.5,
+                format="%.1f",
+            )
+            st.session_state["opex_escalation"] = opex_escalation
 
-        contingency = st.slider(
-            "CAPEX Contingency (%)",
-            min_value=5,
-            max_value=40,
-            value=st.session_state.get("capex_contingency", int(LIFECYCLE_DEFAULTS["capex_contingency_pct"])),
-            step=5,
-        )
-        st.session_state["capex_contingency"] = contingency
+            contingency = st.slider(
+                "CAPEX Contingency (%)",
+                min_value=5,
+                max_value=40,
+                value=st.session_state.get("capex_contingency", int(LIFECYCLE_DEFAULTS["capex_contingency_pct"])),
+                step=5,
+            )
+            st.session_state["capex_contingency"] = contingency
 
-        # ── Electricity Cost ─────────────────────────────────────────────────
-        section_header("Energy Cost", "⚡")
+            # ── Electricity Cost ─────────────────────────────────────────────────
+            section_header("Energy Cost", "⚡")
 
-        electricity_cost = st.number_input(
-            "Electricity Cost (AUD/kWh)",
-            min_value=0.05,
-            max_value=0.50,
-            value=st.session_state.get("electricity_cost", 0.12),
-            step=0.01,
-            format="%.3f",
-        )
-        st.session_state["electricity_cost"] = electricity_cost
+            electricity_cost = st.number_input(
+                "Electricity Cost (AUD/kWh)",
+                min_value=0.05,
+                max_value=0.50,
+                value=st.session_state.get("electricity_cost", 0.12),
+                step=0.01,
+                format="%.3f",
+            )
+            st.session_state["electricity_cost"] = electricity_cost
 
         # ── Summary Card ─────────────────────────────────────────────────────
         st.markdown("<br>", unsafe_allow_html=True)
@@ -214,11 +220,15 @@ def render():
             ("Plant Type", selected_plant["label"]),
             ("Avg Day Flow", f"{flow_ML_d:.1f} ML/d"),
             ("Peak Day Flow", f"{flow_ML_d * peak_factor:.1f} ML/d"),
+        ] + ([
             ("Analysis Period", f"{analysis_period} years"),
             ("Discount Rate", f"{discount_rate:.1f}%"),
             ("Contingency", f"{contingency}%"),
             ("Electricity", f"${electricity_cost:.3f}/kWh"),
-        ]
+        ] if costs_enabled() else [
+            ("Annual Production", f"{flow_ML_d * 365:,.0f} ML/yr"),
+            ("Outputs", "Quantities, not currency"),
+        ])
 
         for label, val in summary_items:
             st.markdown(f"""
