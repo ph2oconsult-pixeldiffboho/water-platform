@@ -333,6 +333,39 @@ def _analyse_nereda(wp: WaterPointInput) -> WaterPointResult:
 
 # ── 1. System stress ──────────────────────────────────────────────────────────
 
+_SUSPENDED_GROWTH_WITH_CLARIFIER = ("bnr", "ifas_mbbr", "mabr_bnr", "mabr_oxyfas", "")
+
+
+def clarifier_flux_check(wp: WaterPointInput):
+    """
+    SVI-based clarifier check (core.engineering.clarifier), or None when the clarifier
+    area, MLSS or SVI is not available or the technology has no secondary clarifier.
+    """
+    if getattr(wp, "technology_code", "") not in _SUSPENDED_GROWTH_WITH_CLARIFIER:
+        return None
+    area = getattr(wp, "clarifier_area_m2", None)
+    mlss, svi, q = getattr(wp, "mlss_mgL", None), getattr(wp, "svi_mLg", None), wp.average_flow_mld
+    if not (area and mlss and svi and q):
+        return None
+    from core.engineering.clarifier import assess_clarifier
+    event = max(getattr(wp, "flow_adjusted_flow_mld", None) or 0.0, getattr(wp, "peak_flow_mld", None) or 0.0)
+    return assess_clarifier(q, area, mlss, svi, event_flow_mld=event or None, ras_ratio=getattr(wp, "ras_ratio", None))
+
+
+def clarifier_limited_capacity_check(wp: WaterPointInput):
+    """Clarifier-limited sludge age and nitrifying capacity (core.engineering.capacity_link), or None."""
+    from core.engineering.capacity_link import clarifier_limited_capacity
+    temp, target = getattr(wp, "temperature_c", None), getattr(wp, "nh4_target_mg_l", None)
+    if temp is None or not target:
+        return None
+    return clarifier_limited_capacity(
+        wp.average_flow_mld, getattr(wp, "reactor_volume_m3", None), getattr(wp, "aerobic_volume_m3", None),
+        getattr(wp, "sludge_kgds_day", None), getattr(wp, "clarifier_area_m2", None), getattr(wp, "svi_mLg", None),
+        temp, target, getattr(wp, "do_setpoint_mgL", None) or 2.0, getattr(wp, "ras_ratio", None),
+        getattr(wp, "mlss_mgL", None),
+    )
+
+
 def nitrification_check(wp: WaterPointInput):
     """
     Nitrification sludge-age check for the scenario, or None when the aerobic
@@ -385,6 +418,14 @@ def calculate_system_stress(wp: WaterPointInput) -> SystemStress:
             # (exactly at limit is the design point, not a stress signal)
             if sor > _SOR_LIMIT_M_HR:
                 domains.append(("Clarifier capacity", sor_util, f"SOR {sor:.2f} m/hr at peak"))
+
+    # ── Clarifier solids flux (when an SVI is supplied) ───────────────────
+    # The SOR-only check above cannot see a solids limit. With settleability data the
+    # clarifier is checked on solids flux at average flow and on the overflow criterion
+    # through the flow peak. Raised as a stress domain from 85% of its limit.
+    _clar = clarifier_flux_check(wp)
+    if _clar is not None and _clar.utilisation >= 0.85:
+        domains.append(("Clarifier solids flux", min(_clar.utilisation, 2.0), _clar.detail))
 
     # ── Nitrification sludge age ──────────────────────────────────────────
     # Utilisation = minimum aerobic SRT / actual aerobic SRT (1.0 = washout).
@@ -622,6 +663,28 @@ def _fallback_stress() -> SystemStress:
 
 def detect_failure_modes(wp: WaterPointInput, stress: SystemStress) -> FailureModes:
     modes: List[FailureMode] = []
+
+    # Clarifier solids flux at or beyond its limit
+    _clar = clarifier_flux_check(wp)
+    if _clar is not None and _clar.utilisation >= 0.85:
+        modes.append(FailureMode(
+            title="Clarifier solids flux limit",
+            description=(
+                f"With an SVI of {_clar.svi_ml_g:.0f} mL/g the clarifier is at {_clar.utilisation:.0%} of its limit "
+                f"({_clar.governing}). It carries about {_clar.max_mlss_avg_mg_l:,.0f} mg/L at average flow"
+                + (f" and about {_clar.max_mlss_event_mg_l:,.0f} mg/L through the flow peak" if _clar.max_mlss_event_mg_l else "")
+                + ". Options: better settleability, lower MLSS to the clarifier in storms, more clarifier area or flow attenuation."
+            ),
+            severity="High" if _clar.overloaded else "Medium",
+        ))
+    # Clarifier-limited sludge age: the clarifier, not the tank, sets the nitrifying capacity
+    _cap = clarifier_limited_capacity_check(wp)
+    if _cap is not None and _cap.binding == "clarifier":
+        modes.append(FailureMode(
+            title="Clarifier limits the sludge age for nitrification",
+            description=_cap.message,
+            severity="High" if _cap.safety_factor_at_limit < 1.0 else "Medium",
+        ))
 
     # Nitrification sludge age below the design margin
     _nit = nitrification_check(wp)

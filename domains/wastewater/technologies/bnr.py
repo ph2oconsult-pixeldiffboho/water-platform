@@ -250,7 +250,10 @@ class BNRTechnology(BaseTechnology):
         vss_to_tss   = self._get_eng("vss_to_tss_ratio", 0.80)
         vss_prod     = y_obs * bod_removed
         tss_prod     = vss_prod / vss_to_tss
-        inorg_tss    = tss_load * (1.0 - vss_to_tss)
+        # Inert inorganic solids in the secondary sludge. With a primary clarifier only the
+        # solids that pass it arrive (the rest is already counted in the primary sludge).
+        _tss_to_bio  = tss_load - pc_tss_removal_kg
+        inorg_tss    = _tss_to_bio * (1.0 - vss_to_tss)
         total_sludge = tss_prod + inorg_tss + pc_sludge_kgds_day  # include primary sludge if applicable
 
         r.sludge.biological_sludge_kgds_day = round(total_sludge, 1)
@@ -305,6 +308,58 @@ class BNRTechnology(BaseTechnology):
 
         r.performance.reactor_volume_m3          = round(reactor_m3, 0)
         r.performance.hydraulic_retention_time_hr = round(hrt, 1)
+
+        # ── 4b. Mixed liquor inventory including inert solids (reported) ───
+        # The sizing above carries biological solids only. Unbiodegradable particulate
+        # organics that reach the bioreactor (taken as 25% of its feed VSS, Metcalf & Eddy
+        # nbVSS range 20–40%) also accumulate at the sludge age and occupy tank volume.
+        _nbvss_kg     = 0.25 * _tss_to_bio * vss_to_tss
+        _mlss_solids  = tss_prod + _nbvss_kg                              # kg TSS/d held at the sludge age
+        reactor_inerts_m3 = _mlss_solids * design_srt * 1000.0 / inputs.mlss_mg_l
+        r.performance.additional.update({
+            "reactor_volume_incl_inerts_m3": round(reactor_inerts_m3, 0),
+            "mlss_solids_production_kgds_day": round(_mlss_solids, 0),
+        })
+        if reactor_inerts_m3 > reactor_m3 * 1.15:
+            r.notes.warn(
+                f"⚠️ Reactor volume {reactor_m3:,.0f} m³ carries biological solids only. Including "
+                f"unbiodegradable influent solids ({_nbvss_kg:,.0f} kg/d) the same sludge age and MLSS "
+                f"need about {reactor_inerts_m3:,.0f} m³ ({reactor_inerts_m3 / reactor_m3 - 1:+.0%}). "
+                "Check tank volume against the larger figure before relying on the CAPEX."
+            )
+
+        # ── 4c. Denitrification balance (reported; sizes carbon for the shortfall) ──
+        from core.engineering.denitrification import predict_tn
+        _tkn_to_bio = inf["tn_mg_l"]
+        if inputs.include_primary_clarifier:     # particulate organic N (taken as 80% of organic N) settles with the solids
+            _tkn_to_bio -= 0.55 * 0.8 * max(0.0, inf["tn_mg_l"] - self._get_eng("influent_nh4_mg_l", 35.0))
+        _bod_to_bio = bod_after_pc if inputs.include_primary_clarifier else inf["bod_mg_l"]
+        _tn_bal = predict_tn(
+            flow_m3_d=flow, tkn_to_bioreactor_mg_l=_tkn_to_bio, bod_to_bioreactor_mg_l=_bod_to_bio,
+            vss_wasted_kg_d=vss_prod + _nbvss_kg, effluent_nh4_mg_l=eff_nh4, tn_target_mg_l=eff_tn,
+            anoxic_fraction=anoxic_frac, srt_days=design_srt, temperature_c=inputs.design_temperature_celsius,
+            settled=inputs.include_primary_clarifier,
+            mlr_ratio=self._get_eng("mlr_ratio", 4.0), ras_ratio=self._get_eng("ras_ratio", 1.0),
+        )
+        r.performance.additional.update({
+            "tn_balance_mg_l":       round(_tn_bal.tn_mg_l, 1),
+            "tn_balance_low_mg_l":   round(_tn_bal.tn_low_mg_l, 1),
+            "tn_balance_high_mg_l":  round(_tn_bal.tn_high_mg_l, 1),
+            "tn_recycle_floor_mg_l": round(_tn_bal.tn_recycle_floor_mg_l, 1),
+            "tn_governing_limit":    _tn_bal.governing,
+            "denit_potential_mg_l":  round(_tn_bal.denit_potential_mg_l, 1),
+            "methanol_for_shortfall_kg_day": round(_tn_bal.methanol_kg_d, 0),
+        })
+        r.notes.add_assumption(_tn_bal.message)
+        if inputs.include_primary_clarifier and need_supplemental_c:
+            # Size the carbon for the nitrate shortfall, not for a COD/TKN ratio of 10.
+            _legacy_dose = pc_methanol_kg_day
+            pc_methanol_kg_day = min(_legacy_dose, _tn_bal.methanol_kg_d)
+            need_supplemental_c = pc_methanol_kg_day > 0
+            r.notes.add_assumption(
+                f"Supplemental carbon sized for the nitrate shortfall: {pc_methanol_kg_day:,.0f} kg/d methanol "
+                f"(the COD/TKN-to-10 rule would give {_legacy_dose:,.0f} kg/d)."
+            )
         r.performance.additional.update({
             "v_anaerobic_m3": round(v_an, 0), "v_anoxic_m3": round(v_ax, 0),
             "v_aerobic_m3":   round(v_ae, 0),
@@ -373,8 +428,8 @@ class BNRTechnology(BaseTechnology):
             chems["methanol_kg_day"] = round(max(existing, pc_methanol_kg_day), 2)
             r.notes.add_assumption(
                 f"Methanol post-primary clarifier: {pc_methanol_kg_day:.0f} kg/day "
-                f"to raise COD/TKN from {cod_tkn_ratio:.1f} to 10.0 "
-                f"(VFA from primary sludge fermentation is a lower-cost alternative)"
+                f"for the nitrate shortfall of the denitrification balance (COD/TKN {cod_tkn_ratio:.1f}; "
+                f"VFA from primary sludge fermentation is a lower-cost alternative)"
             )
         if inputs.chemical_p_removal:
             p_mol = tp_removed * 1000.0 / 31.0
@@ -443,6 +498,26 @@ class BNRTechnology(BaseTechnology):
         else:
             eff_nh4_actual = eff_nh4  # full nitrification achievable
 
+        # Kinetic floor: the ammonia a mixed aerobic zone holds at this aerobic sludge age.
+        # Applied only where it is worse than the rule above, so the model is never less
+        # conservative than before. The estimate is reported either way.
+        from core.engineering.nitrification import effluent_nh4_at_srt
+        _nh4_cap  = inf["tn_mg_l"] * nh4_frac
+        _nh4_kin  = min(effluent_nh4_at_srt(design_srt * aerobic_frac, T, inputs.do_aerobic_mg_l), _nh4_cap)
+        r.performance.additional["effluent_nh4_kinetic_mg_l"] = round(_nh4_kin, 2)
+        if _nh4_kin > eff_nh4_actual * 1.05:
+            r.notes.warn(
+                f"⚠️ Aerobic sludge age {design_srt * aerobic_frac:.1f} d at {T}°C holds about {_nh4_kin:.1f} mg/L ammonia "
+                f"by nitrifier kinetics — above the {eff_nh4_actual:.1f} mg/L the temperature rule gives. "
+                "The kinetic value is reported."
+            )
+            eff_nh4_actual = _nh4_kin
+        elif eff_nh4_actual > max(_nh4_kin, eff_nh4) * 1.5:
+            r.notes.add_assumption(
+                f"Temperature rule gives {eff_nh4_actual:.1f} mg/L ammonia; nitrifier kinetics at an aerobic sludge age of "
+                f"{design_srt * aerobic_frac:.1f} d suggest about {_nh4_kin:.1f} mg/L. The rule is kept as the conservative value."
+            )
+
         # ── Effluent TN: carbon-availability constraint ───────────────
         # The target eff_tn is only achievable if sufficient BOD is available
         # for denitrification. Minimum COD/TKN thresholds (Metcalf Table 7-32,
@@ -454,6 +529,9 @@ class BNRTechnology(BaseTechnology):
         # With supplemental carbon, TN target is achievable regardless of ratio.
         if inputs.supplemental_carbon:
             eff_tn_actual = eff_tn   # external C overcomes limitation
+        elif inputs.include_primary_clarifier and need_supplemental_c:
+            # carbon is dosed for the shortfall (section 4c): TN reaches the target or the recycle floor
+            eff_tn_actual = max(eff_tn, _tn_bal.tn_recycle_floor_mg_l)
         else:
             if cod_tkn_ratio < 4.5:
                 eff_tn_actual = max(eff_tn, inf["tn_mg_l"] * 0.60)

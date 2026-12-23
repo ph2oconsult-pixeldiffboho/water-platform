@@ -125,72 +125,10 @@ _MBR_FRAGILE  = 1.00
 _FOULING_UTIL_THRESHOLD = 0.80
 
 
-def settling_velocity_m_h(svi_ml_g: float, x_g_l: float) -> float:
-    """Zone settling velocity from SVI — Daigger (1995)."""
-    import math
-    return math.exp(_DAIGGER_LN_V0 - (_DAIGGER_K1 + _DAIGGER_K2 * svi_ml_g) * x_g_l)
-
-
-def limiting_solids_flux(svi_ml_g: float, feed_x_g_l: float, underflow_m_h: float,
-                         rating: float = 1.0) -> Tuple[float, float]:
-    """
-    State point analysis. Returns (limiting flux kg/m²·h, concentration g/L where it occurs).
-
-    The total flux curve is G(X) = X·rating·Vs(X) + u·X. The clarifier is safe when
-    the applied flux does not exceed the minimum of G for X >= feed concentration.
-    A minimum at the feed concentration itself is the overflow criterion
-    (Q/A <= rating·Vs at the feed MLSS); a minimum above it is the thickening criterion.
-
-    The rating derates the settling velocity, not the bulk underflow transport, so
-    the two criteria stay consistent: with enough RAS the limit tends to the
-    overflow criterion and no further.
-    """
-    best_g, best_x = float("inf"), feed_x_g_l
-    x = feed_x_g_l
-    while x <= 40.0:
-        g = x * rating * settling_velocity_m_h(svi_ml_g, x) + underflow_m_h * x
-        if g < best_g:
-            best_g, best_x = g, x
-        x += 0.01
-    return best_g, best_x
-
-
-def required_ras_ratio(svi_ml_g: float, feed_x_g_l: float, overflow_m_h: float,
-                       avg_overflow_m_h: float, rating: float = 1.0) -> Optional[float]:
-    """
-    Smallest RAS flow, as a ratio of average flow, at which the clarifier carries
-    the given overflow rate at the feed MLSS. None when the overflow criterion
-    fails (no RAS rate is enough) or more than 5× average flow would be needed.
-    """
-    if overflow_m_h >= rating * settling_velocity_m_h(svi_ml_g, feed_x_g_l):
-        return None
-    k = 0.0
-    while k <= 5.0001:
-        u = k * avg_overflow_m_h
-        if (overflow_m_h + u) * feed_x_g_l <= limiting_solids_flux(svi_ml_g, feed_x_g_l, u, rating)[0] + 1e-9:
-            return round(k, 2)
-        k += 0.05
-    return None
-
-
-def max_mlss_for_overflow(svi_ml_g: float, overflow_m_h: float, rating: float = 1.0) -> float:
-    """Highest feed MLSS (g/L) at which overflow_m_h stays below rating × Vs — the overflow criterion inverted."""
-    import math
-    if overflow_m_h <= 0:
-        return float("inf")
-    return max(0.0, (_DAIGGER_LN_V0 + math.log(rating) - math.log(overflow_m_h)) / (_DAIGGER_K1 + _DAIGGER_K2 * svi_ml_g))
-
-
-def max_mlss_for_thickening(svi_ml_g: float, overflow_m_h: float, underflow_m_h: float, rating: float = 1.0) -> float:
-    """Highest feed MLSS (g/L, to 0.05) at which the applied flux stays within the limiting flux at this RAS."""
-    x, best = 0.5, 0.0
-    while x <= 12.0:
-        if (overflow_m_h + underflow_m_h) * x <= limiting_solids_flux(svi_ml_g, x, underflow_m_h, rating)[0]:
-            best = x
-        else:
-            break
-        x += 0.05
-    return best
+from core.engineering.clarifier import (   # noqa: E402,F401 — shared with the main stress engine
+    settling_velocity_m_h, limiting_solids_flux, required_ras_ratio,
+    max_mlss_for_overflow, max_mlss_for_thickening,
+)
 
 
 # ── Result dataclass ───────────────────────────────────────────────────────────
@@ -1118,6 +1056,15 @@ def generate_mabr_decisions(
             "selector zone is available for sustained densification."
         )
 
+    try:
+        from apps.wastewater_app.waterpoint_engine import clarifier_limited_capacity_check
+        _cap = clarifier_limited_capacity_check(wp)
+    except Exception:
+        _cap = None
+    if _cap is not None and _cap.binding == "clarifier":
+        medium.append(
+            "Clarifier-limited sludge age (suspended growth, biofilm not credited): " + _cap.message
+        )
     if getattr(mabr, "nit_checked", False) and mabr.nit_safety_factor < 1.5:
         medium.append(
             f"Nitrification resilience: suspended-growth sludge age gives a safety factor of "

@@ -59,6 +59,40 @@ class NitrifierKinetics:
 
 DEFAULT_KINETICS = NitrifierKinetics()
 
+# The autotroph set of the IWA benchmark model BSM1 (ASM1), defined at 15 °C:
+# mu_A 0.5 /d, b_A 0.05 /d, K_NH 1.0 mg N/L, K_OA 0.4 mg O2/L. Carried here at 15 °C with the
+# same temperature factors as the default set. It is the slower-growing of the two
+# sets at design temperatures and is reported beside the default as a range.
+BSM1_KINETICS = NitrifierKinetics(
+    mu_max_20=0.5 * 1.072 ** 5, b_20=0.05 * 1.029 ** 5, k_nh4=1.0, k_o=0.4,
+)
+
+
+def min_aerobic_srt_range(temperature_c: float, effluent_nh4_mg_l: float, do_mg_l: float = 2.0):
+    """(default kinetics, BSM1 kinetics) minimum aerobic sludge ages, days — report both."""
+    return (min_aerobic_srt_days(temperature_c, effluent_nh4_mg_l, do_mg_l, DEFAULT_KINETICS),
+            min_aerobic_srt_days(temperature_c, effluent_nh4_mg_l, do_mg_l, BSM1_KINETICS))
+
+
+def effluent_nh4_at_srt(
+    aerobic_srt_days: float, temperature_c: float, do_mg_l: float = 2.0,
+    kinetics: "NitrifierKinetics" = None,
+) -> float:
+    """
+    Steady effluent ammonia (mg N/L) a single mixed aerobic tank holds at this
+    aerobic sludge age:  NH4 = K_N × (1/SRT + b) / (mu × f_DO − (1/SRT + b)).
+    Returns float('inf') at or below the washout sludge age. Conservative for a
+    staged aerobic zone (see the module note).
+    """
+    k = kinetics or DEFAULT_KINETICS
+    if aerobic_srt_days <= 0:
+        return float("inf")
+    mu = k.mu_max_20 * k.theta_mu ** (temperature_c - 20.0)
+    b  = k.b_20 * k.theta_b ** (temperature_c - 20.0)
+    need = 1.0 / aerobic_srt_days + b
+    room = mu * do_mg_l / (k.k_o + do_mg_l) - need
+    return k.k_nh4 * need / room if room > 1e-9 else float("inf")
+
 
 def min_aerobic_srt_days(
     temperature_c: float,
@@ -93,6 +127,8 @@ class NitrificationSRTCheck:
     do_mg_l:               float
     design_safety_factor:  float
     message:               str
+    min_aerobic_srt_days_bsm1: float = 0.0   # the same minimum on the BSM1 (ASM1) kinetic set
+    safety_factor_bsm1:        float = 0.0
 
 
 def assess_nitrification_srt(
@@ -132,9 +168,16 @@ def assess_nitrification_srt(
                f"{basis} (safety factor {sf:.2f}) \u2014 suspended-growth nitrifiers wash out. "
                f"Design requirement {req:.1f} d. Needs longer sludge age, more aerobic volume, "
                "higher MLSS or attached growth (IFAS / MABR).")
+    alt = min_aerobic_srt_days(temperature_c, effluent_nh4_mg_l, do_mg_l, BSM1_KINETICS)
+    if kinetics is DEFAULT_KINETICS and alt != float("inf"):
+        lo, hi = sorted((srt_min, alt))
+        msg += (f" Kinetic range: the minimum is {lo:.1f}\u2013{hi:.1f} d across the textbook and "
+                f"BSM1 parameter sets (safety factor {aerobic_srt_days / hi:.2f}\u2013{aerobic_srt_days / lo:.2f}).")
     return NitrificationSRTCheck(
         aerobic_srt_days, srt_min, req, sf, util, status,
         temperature_c, effluent_nh4_mg_l, do_mg_l, design_safety_factor, msg,
+        min_aerobic_srt_days_bsm1=alt if alt != float("inf") else 0.0,
+        safety_factor_bsm1=(aerobic_srt_days / alt) if alt not in (0.0, float("inf")) else 0.0,
     )
 
 
