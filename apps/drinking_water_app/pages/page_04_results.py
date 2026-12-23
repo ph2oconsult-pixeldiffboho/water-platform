@@ -47,6 +47,48 @@ def _calc_inputs() -> dict:
     }
 
 
+def _render_boq(results: dict, letters: tuple, key: str, downloads: bool = True) -> None:
+    """Show the given sections of the unpriced bill of quantities, with downloads."""
+    import os, tempfile
+    import pandas as pd
+    from core.boq import boq_to_csv, boqs_to_xlsx, SECTION_TITLES
+    boq = results.get("boq")
+    if boq is None:
+        error_box(f"Bill of quantities could not be built: {results.get('boq_error', 'no result')}")
+        return
+    if downloads:
+        c1, c2 = st.columns(2)
+        with c1:
+            with tempfile.TemporaryDirectory() as d:
+                path = boqs_to_xlsx([boq], os.path.join(d, "boq.xlsx"))
+                with open(path, "rb") as fh:
+                    data = fh.read()
+            st.download_button("⬇ Download BoQ (Excel)", data, file_name="AquaPoint BoQ.xlsx",
+                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                               key=f"boq_xlsx_{key}")
+        with c2:
+            st.download_button("⬇ Download BoQ (CSV)", boq_to_csv(boq).encode("utf-8-sig"),
+                               file_name="AquaPoint BoQ.csv", mime="text/csv", key=f"boq_csv_{key}")
+    for w in boq.warnings:
+        warning_box(w)
+    for letter in letters:
+        rows = boq.section(letter)
+        if not rows:
+            continue
+        with st.expander(f"{letter}. {SECTION_TITLES[letter]} ({len(rows)} lines)", expanded=letter in ("B", "C", "F")):
+            st.dataframe(pd.DataFrame([{
+                "Ref": i.ref, "Description": i.description,
+                "Quantity": ("" if i.quantity is None else f"{i.quantity:,.0f}" if abs(i.quantity) >= 100
+                             else f"{i.quantity:,.1f}" if abs(i.quantity) >= 10 else f"{i.quantity:,.2f}"),
+                "Unit": i.unit, "Basis": i.basis} for i in rows]),
+                use_container_width=True, hide_index=True)
+    if downloads:
+        with st.expander("Basis: process sizing rates, electrical and civil rules"):
+            st.markdown("**These are generic concept-stage rates, not confirmed for any site.**")
+            for n in boq.process_assumptions + boq.me_basis_notes + boq.civil_basis_notes:
+                st.markdown(f"- {n}")
+
+
 def _render_quantities(q: dict, prefixes: tuple, key: str) -> None:
     """Show the quantity sections whose name starts with one of the prefixes."""
     import pandas as pd
@@ -197,7 +239,7 @@ def render():
         "💧 Water Quality",
         "⚡ Energy",
         "🧪 Chemicals",
-        "🏗️ CAPEX" if costs_enabled() else "📦 Capital Scope",
+        "🏗️ CAPEX" if costs_enabled() else "📦 Bill of Quantities",
         "💰 OPEX & NPV" if costs_enabled() else "📦 Operating Quantities",
         "⚠️ Risk",
         "🌿 Environment",
@@ -398,13 +440,14 @@ def render():
     # ══ TAB 5 — CAPEX ════════════════════════════════════════════════════════
     if not costs_enabled():
         with tabs[4]:
-            section_header("Capital Scope", "📦")
+            section_header("Bill of Quantities — capital items", "📦")
             info_box(
-                "AquaPoint does not estimate capital cost. This is the scope the engine defines: the unit "
-                "processes in the train with their design duty, and the chemical systems with daily product "
-                "volumes for storage and delivery sizing. Units are not sized; see section D for what is not quantified."
+                "AquaPoint does not estimate cost. Each unit process in the train is sized from stated design "
+                "rates and listed as unpriced quantities for an estimator with local market and project "
+                "knowledge: structures, mechanical equipment, electrical and control, and civil. "
+                "The rates are generic concept-stage values — see the basis at the foot of the page. Not for construction."
             )
-            _render_quantities(results.get("quantities", {}), ("A ", "B ", "D "), "cap")
+            _render_boq(results, ("A", "B", "C", "D", "E", "G"), "cap")
         with tabs[5]:
             section_header("Annual Operating Quantities", "📦")
             info_box(
@@ -412,7 +455,7 @@ def render():
                 "locally: electricity and chemicals. Labour, maintenance and media or membrane replacement "
                 "are not quantified."
             )
-            _render_quantities(results.get("quantities", {}), ("C ",), "op")
+            _render_boq(results, ("F",), "op", downloads=False)
     if costs_enabled():
         with tabs[4]:
             section_header("Capital Cost Estimate", "🏗️")

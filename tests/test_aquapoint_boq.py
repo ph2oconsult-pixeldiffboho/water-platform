@@ -1,0 +1,205 @@
+"""
+AquaPoint bill of quantities: unit sizing from stated design rates, hand-checked.
+
+Reference case: conventional train, 10 ML/d average, peak factor 1.5 (design 15 ML/d = 625 m³/h),
+turbidity 5 NTU, alum.
+"""
+import logging
+import math
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+logging.disable(logging.CRITICAL)
+
+from core.boq import boq_to_csv, boqs_to_xlsx
+from apps.drinking_water_app.engine import run_full_analysis
+from apps.drinking_water_app.engine.boq import build_dw_boq, DWBasis, ro_feed_bar, EXCLUSIONS
+from apps.drinking_water_app.engine.constants import TECHNOLOGIES
+
+SW = {"turbidity_ntu": 5, "toc_mg_l": 5, "tds_mg_l": 300, "hardness_mg_l": 150,
+      "iron_mg_l": 0.1, "manganese_mg_l": 0.02, "colour_hu": 10, "algal_cells_ml": 500}
+TRAIN = ["screening", "coagulation_flocculation", "sedimentation", "rapid_gravity_filtration",
+         "uv_disinfection", "chlorination", "sludge_thickening"]
+CURRENCY = re.compile(r"\$|AUD|CAPEX|OPEX|NPV|\bcost", re.I)
+
+
+def _case(techs=TRAIN, flow=10.0, pf=1.5, **sw):
+    inp = {"plant_type": "conventional", "flow_ML_d": flow, "source_water": dict(SW, **sw),
+           "selected_technologies": list(techs), "coagulant": "alum", "peak_factor": pf}
+    res = run_full_analysis(dict(inp))
+    return inp, res, res["boq"]
+
+
+def _q(boq, text, section=None):
+    i = boq.find(text, section)
+    assert i is not None, text
+    return i.quantity
+
+
+def test_boq_is_part_of_the_analysis_and_has_all_sections():
+    _, res, boq = _case()
+    assert boq is not None and "boq_error" not in res
+    for s in "ABCDEFG":
+        assert boq.section(s), s
+    assert len(boq.section("G")) == len(EXCLUSIONS)
+
+
+def test_design_flow():
+    _, _, boq = _case()
+    assert _q(boq, "Design flow", "A") == 15.0
+    assert abs(boq.section("A")[2].quantity - 625.0) < 1e-6
+
+
+def test_coagulation_and_clarification_sizing():
+    _, _, boq = _case()
+    assert abs(_q(boq, "Flocculation basins", "B") - 625 * 20 / 60) < 0.1            # 208.3 m³
+    assert abs(_q(boq, "Sedimentation basins: surface area", "B") - 625 / 1.5) < 0.1  # 416.7 m²
+    basins = [i for i in boq.section("B") if i.description == "Sedimentation basins"][0]
+    assert abs(basins.quantity - 625 / 1.5 * 4.0) < 0.5                              # 1,667 m³ at 4 m
+    # rapid mixer: G² μ V = 800² × 0.001 × 5.21 m³ = 3.33 kW → × 1.1 → 4 kW
+    assert boq.find("Rapid mixers: 4 kW each", "C") is not None
+    assert _q(boq, "Flocculators", "C") == 6                                          # 2 trains × 3 stages
+
+
+def test_filter_sizing_with_one_out_of_service():
+    _, _, boq = _case()
+    area = _q(boq, "Rapid gravity filters: filtering area installed", "B")
+    n, cell = 4, 625 / 8.0 / 3
+    assert abs(area - n * cell) < 0.1                                                  # 104.2 m²
+    assert abs(625 / ((n - 1) * cell) - 8.0) < 1e-6                                    # 8 m/h with one out
+    assert abs(_q(boq, "anthracite", "C") - area * 0.6) < 0.1
+    assert abs(_q(boq, "Filter media: sand", "C") - area * 0.3) < 0.1
+    assert _q(boq, "Actuated filter valves", "C") == 24
+    # backwash: 26.04 m² × 45 m/h = 1,172 m³/h at 12 m, 70% → 54.7 kW → × 1.1 → 75 kW standard
+    assert boq.find("Backwash pumps: 75 kW each", "C") is not None
+    kw = cell * 45 / 3600 * 9.81 * 12 / 0.70
+    assert 54 < kw < 56
+
+
+def test_filter_count_scales_and_cells_stay_within_the_limit():
+    for flow in (2.0, 10.0, 50.0, 100.0, 300.0):
+        _, _, boq = _case(flow=flow)
+        b = DWBasis()
+        area_req = flow * 1.5 * 1000 / 24 / b.rgf_rate_m_h
+        item = boq.find("Rapid gravity filters: filtering area installed", "B")
+        n = int(re.search(r"(\d+) filters of", item.basis).group(1))
+        cell = item.quantity / n
+        assert n >= b.rgf_min_filters
+        assert cell <= b.rgf_max_cell_m2 + 1e-6, (flow, cell)
+        assert (n - 1) * cell >= area_req - 1e-6
+
+
+def test_disinfection_sizing():
+    _, _, boq = _case()
+    assert abs(_q(boq, "Chlorine contact tank", "B") - 625 * 0.5 / 0.6) < 0.1          # 520.8 m³
+    uv = boq.find("UV disinfection reactors", "C")
+    assert uv.quantity == 2 and "18.5 kW" in uv.basis                                  # 25 × 15 / 24 = 15.6 kW
+
+
+def test_residuals():
+    _, res, boq = _case()
+    alum = res["chemical_use"]["chemicals"]["alum"]["dose_mg_L"]
+    solids = (1.3 * 5 + 0.44 * alum) * 10.0                                            # kg/d
+    assert abs(_q(boq, "Dry solids in sludge", "F") - solids * 0.365) < 0.1
+    assert abs(_q(boq, "Dewatered cake to disposal", "F") - solids * 0.365 / 0.20) < 0.5
+    assert abs(_q(boq, "Gravity thickeners: surface area", "B") - solids * 1.5 / 20.0) < 0.1
+
+
+def test_electrical_follows_the_motor_list():
+    _, _, boq = _case()
+    duty = _q(boq, "Duty motor load", "D")
+    kva = _q(boq, "Estimated maximum demand", "D")
+    assert abs(kva - duty * 0.85 * 1.10 / 0.90) < 0.5
+    starters = _q(boq, "Motor control centre", "D")
+    assert starters == _q(boq, "Variable speed drives", "D") + _q(boq, "Direct-on-line", "D")
+    assert _q(boq, "PLC input/output points", "D") % 10 == 0
+
+
+def test_civil_total_is_the_sum_of_its_lines():
+    _, _, boq = _case()
+    parts = sum(i.quantity for i in boq.section("E")
+                if i.unit == "m³" and ("wall concrete" in i.description or "slab concrete" in i.description))
+    assert abs(_q(boq, "Total structural concrete", "E") - parts) < 0.01
+    steel = sum(i.quantity for i in boq.section("E") if i.unit == "t")
+    assert abs(steel - parts * 0.110) < 0.01
+
+
+def test_membrane_sizing():
+    _, _, boq = _case(techs=["screening", "mf_uf", "ro", "chlorination", "brine_management"], tds_mg_l=3000)
+    uf = _q(boq, "MF/UF membrane area installed", "C")
+    req = 15e6 / 24 / 60 / 0.95                                                        # 10,965 m²
+    item = boq.find("MF/UF membrane area installed", "C")
+    n = int(re.search(r"(\d+) trains of", item.basis).group(1))
+    assert abs(uf - req * n / (n - 1)) < 1.0
+    assert abs(ro_feed_bar(3000, 0.75) - (0.0007 * 3000 / 0.25 + 7)) < 1e-9            # 15.4 bar
+    assert ro_feed_bar(300, 0.75) == 10.0
+    elements = _q(boq, "RO membrane elements", "C")
+    vessels = _q(boq, "RO pressure vessels", "C")
+    assert elements == vessels * 7
+    assert elements * 37.0 >= 15e6 / 24 / 20                                           # ≥ 31,250 m²
+    assert abs(_q(boq, "Concentrate to brine management", "B") - 10000 * (1 / 0.75 - 1)) < 0.5
+
+
+def test_every_technology_sizes_without_error():
+    inp, res, boq = _case(techs=list(TECHNOLOGIES), tds_mg_l=3000, hardness_mg_l=350)
+    assert boq is not None, res.get("boq_error")
+    text = " ".join(i.description + " " + i.basis for i in boq.items)
+    for word in ("DAF cells", "Ballasted clarifier", "Softening clarifiers", "Slow sand", "Greensand",
+                 "GAC contactors", "BAC contactors", "MF/UF", "NF membrane", "RO membrane", "Ozone generators",
+                 "UV advanced oxidation", "Chlorine contact tank", "Gravity thickeners"):
+        assert word in text, word
+    for i in boq.items:
+        assert i.quantity is None or (math.isfinite(i.quantity) and i.quantity >= 0), (i.ref, i.description, i.quantity)
+
+
+def test_no_currency_and_exports_work():
+    _, _, boq = _case()
+    csv = boq_to_csv(boq)
+    assert "Bill of quantities" in csv and not CURRENCY.search(csv)
+    with tempfile.TemporaryDirectory() as d:
+        path = boqs_to_xlsx([boq], os.path.join(d, "boq.xlsx"))
+        assert os.path.getsize(path) > 5000
+    assert any("generic concept-stage" in n for n in boq.process_assumptions)
+
+
+def test_basis_is_editable():
+    inp, res, _ = _case()
+    a = build_dw_boq(inp, res)
+    b = build_dw_boq(inp, res, basis=DWBasis(rgf_rate_m_h=6.0, sed_surface_loading_m_h=1.0))
+    assert _q(b, "Sedimentation basins: surface area", "B") == 625.0
+    assert _q(b, "Rapid gravity filters: filtering area installed", "B") > \
+        _q(a, "Rapid gravity filters: filtering area installed", "B")
+
+
+def test_results_page_and_report_show_the_boq():
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=180)
+    at.session_state["ap_page"] = "results"
+    at.run()
+    assert not at.exception, [str(e.value)[:200] for e in at.exception]
+    assert "📦 Bill of Quantities" in [t.label for t in at.tabs]
+    labels = [e.label for e in at.expander]
+    assert any(l.startswith("C. Mechanical equipment") for l in labels)
+    assert any(l.startswith("E. Civil breakdown") for l in labels)
+    at.session_state["ap_page"] = "report"
+    at.run()
+    body = " ".join(m.value for m in at.markdown)
+    assert "5. Bill of Quantities" in body and "Rapid gravity filter boxes" in body
+
+
+if __name__ == "__main__":
+    fns = [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]
+    failed = 0
+    for fn in fns:
+        try:
+            fn(); print(f"  PASS {fn.__name__}")
+        except Exception as e:  # noqa: BLE001
+            failed += 1; print(f"  FAIL {fn.__name__}: {str(e)[:400]}")
+    print(f"{len(fns) - failed}/{len(fns)} passed")
+    sys.exit(1 if failed else 0)

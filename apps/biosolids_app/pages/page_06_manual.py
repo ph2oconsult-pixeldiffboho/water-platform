@@ -19,9 +19,10 @@ def render():
         st.info(
             "**Cost estimation is switched off.** BioPoint no longer reports capital cost, operating cost in "
             "dollars, net annual value or product revenue. Pathways and digestion configurations are ranked "
-            "on non-cost dimensions, and the Pathway Rankings page gives **capital scope as duty** and "
-            "**annual operating quantities** (residuals, haulage, energy, fuel, products, carbon) for an "
-            "estimator with local market and project knowledge to price. The PDF reports omit cost content. "
+            "on non-cost dimensions, and the Pathway Rankings page gives an unpriced **bill of quantities for each "
+            "pathway** (storage and tankage, supplier packages with their design duty, electrical and control, civil, "
+            "and annual operating quantities) for an estimator with local market and project knowledge to price. "
+            "The PDF reports omit cost content. "
             "Passages in this manual that describe economics, prices or $ outputs describe the retained "
             "economic engine and do not apply to current outputs."
         )

@@ -123,7 +123,7 @@ def test_results_page_shows_quantities_tabs():
     at.session_state["ap_page"] = "results"
     at.run()
     labels = [t.label for t in at.tabs]
-    assert "📦 Capital Scope" in labels and "📦 Operating Quantities" in labels
+    assert "📦 Bill of Quantities" in labels and "📦 Operating Quantities" in labels
     assert not any("CAPEX" in l or "OPEX" in l for l in labels)
 
 

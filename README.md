@@ -152,7 +152,9 @@ still nitrifies to about 1 mg/L at 12C; at 10C it holds about 1.4 mg/L, so a 1 m
 | `test_pointmix.py` | 9 | AquaPoint PointMix: hydraulic and mixing toolkit page, 19 modules |
 | `test_ui_navigation.py` | 6 | Suite launcher: every WaterPoint page routed, sidebar not forced closed, page modules compile |
 | `test_aquapoint_costs_off.py` | 9 | AquaPoint with costs off: non-cost MCA and archetype scoring, unpriced quantities, no currency on pages or report |
+| `test_aquapoint_boq.py` | 14 | AquaPoint bill of quantities: unit sizing from design rates (hand-checked), electrical from the motor list, civil totals, exports |
 | `test_biopoint_costs_off.py` | 10 | BioPoint with costs off: non-cost pathway and configuration ranking, unpriced quantities, no currency on pages, no cost content in PDF reports |
+| `test_biopoint_boq.py` | 12 | BioPoint bill of quantities per pathway: dryer, thermal, HTC and digester sizing (hand-checked), electrical, civil, exports |
 | `test_cost_wording.py` | 8 | Cost wording removed from displayed advisory text when costs are off |
 | `test_boq.py` | 15 | Bill of quantities output (`core/boq`): unpriced quantities for an estimator |
 | `test_scope1_methodology.py` | 17 | Scope 1 N2O, Whitepaper Rev 14 |

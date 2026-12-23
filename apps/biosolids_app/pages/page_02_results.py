@@ -55,6 +55,54 @@ def _build_inputs():
     )
 
 
+def _render_boq(fss) -> None:
+    """Unpriced bill of quantities for one pathway at a time, with a workbook of all pathways."""
+    import os, tempfile
+    from core.boq import boq_to_csv, boqs_to_xlsx, SECTION_TITLES
+    from engine.boq import build_all_boqs
+    S = _st_real
+    S.subheader("Bill of quantities — by pathway")
+    S.caption("BioPoint does not estimate cost. Each pathway is listed as unpriced quantities for an estimator with "
+              "local market and project knowledge. Thermal plant is given as supplier packages with their design duty. "
+              "The sizing rules are generic concept-stage values. Not for construction.")
+    try:
+        ordered = sorted(fss, key=lambda f: f.rank or 99)
+        boqs = build_all_boqs(ordered)
+    except Exception as e:                                  # the BoQ must never break the page
+        S.error(f"Bill of quantities could not be built: {e}")
+        return
+    c1, c2 = S.columns([2, 1])
+    with c1:
+        idx = S.selectbox("Pathway", range(len(ordered)), key="bp_boq_pick",
+                          format_func=lambda i: f"#{ordered[i].rank} {ordered[i].name}")
+    boq = boqs[idx]
+    with c2:
+        with tempfile.TemporaryDirectory() as d:
+            path = boqs_to_xlsx(boqs, os.path.join(d, "boq.xlsx"))
+            with open(path, "rb") as fh:
+                data = fh.read()
+        S.download_button("⬇ BoQ, all pathways (Excel)", data, file_name="BioPoint BoQ all pathways.xlsx",
+                          mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="bp_boq_xlsx")
+        S.download_button("⬇ BoQ, this pathway (CSV)", boq_to_csv(boq).encode("utf-8-sig"),
+                          file_name="BioPoint BoQ.csv", mime="text/csv", key="bp_boq_csv")
+    for w in boq.warnings:
+        S.warning(w)
+    for letter, heading in SECTION_TITLES.items():
+        rows = boq.section(letter)
+        if not rows:
+            continue
+        with S.expander(f"{letter}. {heading} ({len(rows)} lines)", expanded=letter in ("B", "C")):
+            S.dataframe(pd.DataFrame([{
+                "Ref": i.ref, "Description": i.description,
+                "Quantity": ("" if i.quantity is None else f"{i.quantity:,.0f}" if abs(i.quantity) >= 100
+                             else f"{i.quantity:,.1f}" if abs(i.quantity) >= 10 else f"{i.quantity:,.2f}"),
+                "Unit": i.unit, "Basis": i.basis} for i in rows]), use_container_width=True, hide_index=True)
+    with S.expander("Basis: sizing rules"):
+        S.markdown("**These are generic concept-stage rules, not confirmed for any site or supplier.**")
+        for n in boq.process_assumptions + boq.me_basis_notes + boq.civil_basis_notes:
+            S.markdown(f"- {n}")
+
+
 def _run_engine():
     """Run engine and cache result in session state."""
     from engine.biopoint_v1_runner import run_biopoint_v1
@@ -187,9 +235,9 @@ def render():
 
     # ── Economics table ───────────────────────────────────────────────────
     if not costs_enabled():
-        from engine.quantities import all_quantities, columns, quantities_to_csv, NOT_QUANTIFIED
+        from engine.quantities import all_quantities, columns, quantities_to_csv
         _q = pd.DataFrame(all_quantities(fss))
-        st.subheader("Quantities — all pathways")
+        st.subheader("Quantities — all pathways compared")
         st.caption("Unpriced annual quantities for an estimator with local market and project knowledge. "
                    "Equipment is not sized: capital scope is given as the duty the plant must be built for.")
         _t1, _t2 = _st_real.tabs(["Capital scope (duty)", "Annual operating quantities"])
@@ -199,9 +247,7 @@ def render():
             _st_real.dataframe(_q[columns("operating")], use_container_width=True, hide_index=True)
         _st_real.download_button("⬇ Download quantities (CSV)", quantities_to_csv(_q.to_dict("records")),
                                  file_name="biopoint_quantities.csv", mime="text/csv", key="bp_q_csv")
-        with _st_real.expander("Not quantified"):
-            for _n in NOT_QUANTIFIED:
-                _st_real.markdown(f"- {_n}")
+        _render_boq(fss)
     else:
         with st.expander("Full economics — all pathways"):
             econ_rows = []

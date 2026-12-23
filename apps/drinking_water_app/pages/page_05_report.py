@@ -108,18 +108,34 @@ def _build_report_text(inputs: dict, results: dict) -> str:
                         f" (100% basis), {chem_data.get('annual_m3_commercial', 0):,.1f} m³/yr as product"))
     lines.append("")
     if not _costs:
-        lines.append("## 5. Capital Scope and Quantities")
+        lines.append("## 5. Bill of Quantities")
         lines.append("AquaPoint does not estimate capital cost, operating cost in currency or lifecycle cost. "
-                     "The quantities below are for pricing by an estimator with local market and project knowledge. "
-                     "Units are not sized.")
+                     "Each unit process is sized from stated design rates and listed as unpriced quantities for an "
+                     "estimator with local market and project knowledge. The rates are generic concept-stage values, "
+                     "not confirmed for any site. Not for construction.")
         lines.append("")
-        for _name, _rows in _q.get("sections", {}).items():
-            lines.append(f"**{_name}**")
+        _boq = results.get("boq")
+        if _boq is not None:
+            from core.boq import SECTION_TITLES as _ST
+            for _w in _boq.warnings:
+                lines.append(f"> {_w}")
+            for _letter, _heading in _ST.items():
+                _rows = _boq.section(_letter)
+                if not _rows:
+                    continue
+                lines.append(f"**{_letter}. {_heading}**")
+                lines.append("")
+                lines.append("| Ref | Description | Quantity | Unit | Basis |")
+                lines.append("|---|---|---|---|---|")
+                for _i in _rows:
+                    _qty = ("" if _i.quantity is None else f"{_i.quantity:,.0f}" if abs(_i.quantity) >= 100
+                            else f"{_i.quantity:,.1f}" if abs(_i.quantity) >= 10 else f"{_i.quantity:,.2f}")
+                    lines.append(f"| {_i.ref} | {_i.description} | {_qty} | {_i.unit} | {_i.basis.replace('|', '/')} |")
+                lines.append("")
+            lines.append("**Sizing basis**")
             lines.append("")
-            lines.append("| Item | Description | Quantity | Unit | Basis |")
-            lines.append("|---|---|---|---|---|")
-            for _r in _rows:
-                lines.append(f"| {_r['Item']} | {_r['Description']} | {_r['Quantity']} | {_r['Unit']} | {_r['Basis']} |")
+            for _n in _boq.process_assumptions + _boq.me_basis_notes + _boq.civil_basis_notes:
+                lines.append(f"- {_n}")
             lines.append("")
     if _costs:
         lines.append("## 5. Capital Cost (CAPEX)")
