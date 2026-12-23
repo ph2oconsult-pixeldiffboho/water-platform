@@ -29,9 +29,10 @@ def test_every_technology_produces_a_boq():
 
 
 def test_no_currency_anywhere():
-    for code in ("bnr", "mbr", "mabr_bnr", "adv_reuse"):
+    for code in TECHNOLOGY_REGISTRY:
         _, b = _boq([code])
         text = boq_to_csv(b)
+        assert "$" not in text, code
         body = text.split("Process assumptions")[0]          # quantities, basis and civil notes
         for token in ("$", "AUD", "capex", "CAPEX", "opex", "OPEX", "per_m2", "per_kw"):
             assert token not in body, (code, token)

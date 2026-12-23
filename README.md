@@ -148,6 +148,7 @@ still nitrifies to about 1 mg/L at 12C; at 10C it holds about 1.4 mg/L, so a 1 m
 | `test_bnr_mbr.py` | 16 | BNR + MBR technology |
 | `test_integrated_mbr.py` | 10 | Integrated MBR option on the MBR Designer municipal basis |
 | `test_costs_off.py` | 9 | Costs switched off (default): non-cost ranking, BoQ in report and pages, no currency in outputs |
+| `test_cost_wording.py` | 8 | Cost wording removed from displayed advisory text when costs are off |
 | `test_boq.py` | 15 | Bill of quantities output (`core/boq`): unpriced quantities for an estimator |
 | `test_scope1_methodology.py` | 17 | Scope 1 N2O, Whitepaper Rev 14 |
 | `test_decision_engine.py` | 81 | Hierarchy, fields, two-pathway, consistency |

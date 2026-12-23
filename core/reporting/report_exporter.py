@@ -1348,7 +1348,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             story.append(P(rl_safe(
                 f"With engineering intervention (chemical dosing for TP or TN), "
                 f"{', '.join(_can_fix9)} can achieve compliance. "
-                "Intervention costs are estimated in Appendix B. "
+                + ("Intervention costs are estimated in Appendix B. " if costs_enabled() else "The interventions are listed in Appendix B. ") +
                 "These options must not progress to procurement without "
                 "the intervention confirmed in scope and budget."
             ), styles["body"]))
@@ -1528,7 +1528,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
     recs = [
         "Site-specific constraints: footprint, existing infrastructure, and staging requirements",
         "Regulatory licence conditions: confirm effluent TN, TP, and pathogen limits with the relevant EPA",
-        "Utility priorities: weight energy, carbon, capital cost, and risk according to organisational strategy",
+        ("Utility priorities: weight energy, carbon, capital cost, and risk according to organisational strategy" if costs_enabled() else "Utility priorities: weight energy, carbon, footprint and risk according to organisational strategy"),
         "Procurement strategy: D&C suitability, local contractor capability, and technology vendor engagement",
         "Detailed geotechnical, hydraulic, and site investigation before design or cost confirmation",
     ]
@@ -1577,7 +1577,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
              P(("Rank compliant options by lifecycle cost (lower = preferred)" if costs_enabled() else "Rank compliant options by weighted score on non-cost criteria (higher = preferred)"), styles["body"]),
              P(rl_safe((f"Lowest LCC compliant: {pref_name}" if costs_enabled() else f"Highest-scoring compliant: {pref_name}")), styles["body"])],
             [P("3. Weighted scoring", styles["body"]),
-             P("Apply cost, environmental, risk and maturity weights", styles["body"]),
+             P(("Apply cost, environmental, risk and maturity weights" if costs_enabled() else "Apply energy, environmental, risk and maturity weights"), styles["body"]),
              P(rl_safe(f"Preferred: {pref_name} ({pref_score})"), styles["body"])],
             [P("4. Close-decision", styles["body"]),
              P(rl_safe(f"Gap < {sr.close_decision_threshold:.0f} pts → flag, do not lock in"), styles["body"]),
@@ -1716,7 +1716,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             story.append(Spacer(1, 8))
             story.append(P("<b>Engineering Feasibility Status</b>", styles["h2"]))
             story.append(P(
-                "PASS = compliant + hydraulic OK. CONDITIONAL = ranked with remediation cost "
+                ("PASS = compliant + hydraulic OK. CONDITIONAL = ranked with remediation cost " if costs_enabled() else "PASS = compliant + hydraulic OK. CONDITIONAL = ranked with the remediation ") +
                 "included, confidence reduced. FAIL = excluded from ranking.",
                 styles["body"]))
             story.append(Spacer(1, 4))
@@ -1853,7 +1853,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             story.append(P("<b>Carbon Decision Pathway — Low-Carbon Weight Profile</b>", styles["h2"]))
             story.append(P(
                 "Re-ranking under the Low-carbon / future-focused weight profile "
-                "(carbon intensity 25%, cost 25%, risk 20%). "
+                + ("(carbon intensity 25%, cost 25%, risk 20%). " if costs_enabled() else "(carbon intensity weighted most heavily; cost is not a criterion). ") +
                 "Relevant when the utility has a carbon reduction commitment or "
                 "expects carbon pricing to increase materially over the asset life.",
                 styles["body"]))

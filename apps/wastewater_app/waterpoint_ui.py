@@ -21,8 +21,9 @@ def render_waterpoint(scenario, project=None) -> None:
     scenario : ScenarioModel with cost_result populated
     project  : ProjectModel (optional, for plant name / location)
     """
-    import streamlit as st
-
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     # ── Guard: only render if calculations exist ──────────────────────────
     if not getattr(scenario, "cost_result", None):
         return
@@ -181,8 +182,9 @@ def _render_synthesis_layers(result, scenario, project) -> None:
     Called from render_waterpoint() after all primary outputs are shown.
     Fails gracefully — any layer error shows a warning without breaking the page.
     """
-    import streamlit as st
-
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     # Build plant_context from scenario / project fields
     ctx = _build_context(scenario, project)
     if ctx is None:
@@ -410,8 +412,10 @@ def _render_synthesis_layers(result, scenario, project) -> None:
                 f"{ol_icon} Overall: {prof.overall_level}"
             )
             st.caption(prof.risk_summary[:180])
-            cat_cols = st.columns(4)
-            for i, cat in enumerate(prof.categories):
+            from core.costing.cost_mode import costs_enabled as _costs_on
+            _cats = [c for c in prof.categories if _costs_on() or c.category != "Financial"]
+            cat_cols = st.columns(max(len(_cats), 1))
+            for i, cat in enumerate(_cats):
                 ci = level_colour.get(cat.level, "🟡")
                 with cat_cols[i]:
                     st.markdown(f"**{ci} {cat.category}**")
@@ -447,7 +451,7 @@ def _render_synthesis_layers(result, scenario, project) -> None:
                 ("Footprint",     "High — land typically available",  "Low — reduced footprint / lower civil CAPEX"),
                 ("Resilience",    "High — volume provides buffering against shocks",
                                   "Moderate — performance depends on control systems and sensors"),
-                ("OPEX Style",    "Low-tech / high-energy",                "High-tech / low-energy"),
+                ("Operating style", "Low-tech / high-energy",              "High-tech / low-energy"),
                 ("Complexity",    "Low — standard operating practices",
                                   "High — requires specialist training and tighter control"),
             ]
@@ -727,12 +731,18 @@ def _render_synthesis_layers(result, scenario, project) -> None:
     _render_adaptive_pathways(pathway, ctx)
 
     # -- E10. AFFORDABILITY AND RISK COMPARISON -----------------------
+    # Not shown with costs switched off: its recommendation rests on capital and operating cost bands.
+    from core.costing.cost_mode import costs_enabled as _costs_on_e10
     try:
+        if not _costs_on_e10():
+            raise StopIteration
         from apps.wastewater_app.compliance_layer    import build_compliance_report
         from apps.wastewater_app.affordability_layer import build_affordability_comparison
         _co_aff = build_compliance_report(pathway, feas, ctx)
         _aff    = build_affordability_comparison(pathway, _co_aff, ctx)
         _render_affordability(pathway, _co_aff, _aff, ctx)
+    except StopIteration:
+        pass
     except Exception as _e10_err:
         with st.expander('Affordability & Risk Comparison -- error', expanded=False):
             st.warning(f'Affordability layer could not load: {_e10_err}')
@@ -769,7 +779,9 @@ def _render_refinement_section(pathway, ctx: dict) -> None:
 
     Never blocks the user — the full Phase 1 result is already rendered above.
     """
-    import streamlit as st
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     from apps.wastewater_app.refinement_layer import (
         evaluate_refinement_trigger, apply_refinement_uplift,
         build_comparison_summary, SEV_HIGH, SEV_MEDIUM, SEV_LOW,
@@ -1052,7 +1064,9 @@ def _render_adaptive_pathways(pathway, ctx: dict) -> None:
     Shows: Baseline → Tipping Points → Future Stages → Decision Points → Monitoring.
     Pure read-only; never alters engineering outputs.
     """
-    import streamlit as st
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     try:
         from apps.wastewater_app.adaptive_pathways import build_adaptive_pathways
         from apps.wastewater_app.feasibility_layer import assess_feasibility
@@ -1258,8 +1272,9 @@ def _render_affordability(pathway, co, aff, ctx: dict) -> None:
     E10: Affordability and Risk Comparison (v24Z73).
     Pre-CAPEX decision layer -- comparative, qualitative only.
     """
-    import streamlit as st
-
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     # Only render if active (>=2 options) or if user wants single-option framing
     if not aff.options:
         return
@@ -1396,8 +1411,9 @@ def _render_deferral(dce) -> None:
     E11: Deferral Consequence Analysis (v24Z75).
     Answers: "If we do nothing, what happens next?"
     """
-    import streamlit as st
-
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     traj_icon = {
         "Stable": "🟢", "Increasing": "🟡",
         "Accelerating": "🟠", "Critical": "🔴",
@@ -1482,8 +1498,9 @@ def _render_tech_abstraction(ta) -> None:
     E12: Technology Abstraction, Availability and MOB Classification (v24Z76).
     Process-class-first language with delivery risk and alternatives.
     """
-    import streamlit as st
-
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     avail_icon = {"High": "🟢", "Medium": "🟡", "Low": "🔴"}
     risk_icon  = {"Low": "🟢", "Medium": "🟡", "Medium--High": "🟠", "High": "🔴"}
 
@@ -1573,8 +1590,9 @@ def _render_input_validation_panel(report) -> None:
     apps.wastewater_app.input_validation_layer. The function is forgiving —
     a None report or missing fields will not break the page.
     """
-    import streamlit as st
-
+    import streamlit as _st_real
+    from apps.ui.cost_wording import scrubbed as _scrubbed
+    st = _scrubbed(_st_real)
     if report is None:
         return
 

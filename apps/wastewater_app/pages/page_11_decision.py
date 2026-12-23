@@ -19,7 +19,9 @@ Covers all 10 outputs required:
  11. Executive summary
 """
 from __future__ import annotations
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 from core.costing.cost_mode import costs_enabled
 from apps.ui.session_state import require_project, get_current_project
 from apps.ui.ui_components import render_page_header

@@ -316,7 +316,10 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
             unit = i.unit.strip()
             if unit.lower().startswith("kw") and "kwh" not in unit.lower():
                 continue                                   # powered items are itemised below
-            basis = t.technology_name + ("; " + i.notes if getattr(i, "notes", "") else "")
+            _note = getattr(i, "notes", "") or ""
+            if "$" in _note:                               # costing notes carry unit prices: quantities only here
+                _note = _note.split("@")[0].strip(" ;,") if "@" in _note else ""
+            basis = t.technology_name + ("; " + _note if _note else "")
             add("C", i.name, i.quantity, unit, basis)
 
         q_peak_t = q_peak if q_peak else q_avg

@@ -221,7 +221,8 @@ def run_separation(scenarios: list) -> "QAResult":
         })
 
     # Check if ALL key metrics are within 5% across ALL pairs
-    keys = ["capex", "opex", "energy", "sludge", "footprint"]
+    from core.costing.cost_mode import costs_enabled
+    keys = (["capex", "opex"] if costs_enabled() else []) + ["energy", "sludge", "footprint"]
     key_max_deltas = {}
     for key in keys:
         vals = [m[key] for m in metrics if m[key] > 0]
