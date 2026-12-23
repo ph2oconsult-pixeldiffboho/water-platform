@@ -126,6 +126,8 @@ def _run_assessment():
         plant_name=ss.get("pp_plant_name", ""),
         target_classes=target_classes,
         notes=ss.get("pp_notes", ""),
+        product_flow_mld=float(ss.get("pp_flow_mld", 10.0)),
+        peak_factor=float(ss.get("pp_peak_factor", 1.2)),
         turb_med=ss.get("pp_turb_med", 2.0),
         turb_p95=ss.get("pp_turb_p95", 6.0),
         turb_p99=ss.get("pp_turb_p99", 12.0),

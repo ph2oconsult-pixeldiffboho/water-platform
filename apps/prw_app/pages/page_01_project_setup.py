@@ -18,6 +18,17 @@ def render_project_setup():
                       placeholder="e.g. Western Treatment Plant")
 
     st.markdown("---")
+    section_header("Flow basis", "📏")
+    st.markdown("Used to size each class's treatment train for the bill of quantities. It does not affect the class assessment.")
+    fcol1, fcol2 = st.columns(2)
+    with fcol1:
+        st.number_input("Product water flow, average (ML/d)", min_value=0.1, max_value=1000.0,
+                        value=float(st.session_state.get("pp_flow_mld", 10.0)), step=0.5, key="pp_flow_mld")
+    with fcol2:
+        st.number_input("Peak factor (design flow ÷ average)", min_value=1.0, max_value=3.0,
+                        value=float(st.session_state.get("pp_peak_factor", 1.2)), step=0.05, key="pp_peak_factor")
+
+    st.markdown("---")
     section_header("Effluent source", "💧")
 
     preset_options = {k: v["label"] for k, v in EFFLUENT_PRESETS.items()}

@@ -124,7 +124,8 @@ class DWBasis:
 
     def notes(self) -> List[str]:
         return [
-            "All units are sized on the design flow: average day flow × the peak factor.",
+            "All units are sized on the design flow: average day flow × the peak factor. Where the train has membranes, "
+            "each unit upstream is sized for the membrane feed (product flow ÷ recovery).",
             f"Rapid mix: {self.rapid_mix_time_s:g} s at G = {self.rapid_mix_g_per_s:g} s⁻¹, two chambers each rated for the "
             f"design flow. Flocculation: {self.floc_time_min:g} min in {self.floc_stages} stages at a mean G of "
             f"{self.floc_g_per_s:g} s⁻¹, water depth {self.floc_swd_m:g} m.",
@@ -215,8 +216,28 @@ def ro_feed_bar(tds_mg_l: float, recovery: float) -> float:
     return max(10.0, osmotic_conc + 7.0)
 
 
+def flow_factors(techs: List[str], b: "DWBasis") -> Dict[str, float]:
+    """
+    Flow each unit must deliver, as a multiple of the product flow. Membranes reject part of
+    their feed, so every unit upstream of one is sized for that membrane's feed.
+    """
+    out: Dict[str, float] = {}
+    f = 1.0
+    for t in reversed(techs):
+        out[t] = f
+        if t == "ro":
+            f /= b.ro_recovery
+        elif t == "nf":
+            f /= b.nf_recovery
+        elif t == "mf_uf":
+            f /= b.uf_recovery
+    out["__raw__"] = f
+    return out
+
+
 def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[DWBasis] = None,
-                 civil_basis: Optional[CivilBasis] = None, me_basis: Optional[MEBasis] = None) -> BillOfQuantities:
+                 civil_basis: Optional[CivilBasis] = None, me_basis: Optional[MEBasis] = None,
+                 product: str = "AquaPoint", exclusions: Optional[List[str]] = None) -> BillOfQuantities:
     b = basis or DWBasis()
     cb = civil_basis or CivilBasis()
     mb = me_basis or MEBasis()
@@ -291,12 +312,22 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         if sw.get(key) is not None:
             add("A", lab, sw.get(key), unit, "source water input")
     add("A", "Unit processes in train", len(techs), "No.", " → ".join(label(t) for t in techs))
+    factors = flow_factors(techs, b)
+    if factors["__raw__"] > 1.0 + 1e-9:
+        add("A", "Feed water required at design flow", q_des * factors["__raw__"], "ML/d",
+            f"{factors['__raw__']:.3f} × product flow, after membrane recoveries; units upstream of a membrane are sized for its feed")
 
     washwater_m3_d = 0.0
     brine_m3_d = 0.0
+    q_des_product, qh_product, qh_avg_product, q_avg_product = q_des, qh, qh_avg, q_avg
 
     for t in techs:
         L = label(t)
+        # this unit must deliver the product flow × the recoveries of the membranes downstream of it
+        q_des = q_des_product * factors[t]
+        qh = qh_product * factors[t]
+        qh_avg = qh_avg_product * factors[t]
+        q_avg = q_avg_product * factors[t]
 
         if t == "screening":
             add("C", "Fine screens, automatic", 2, "No.", f"{L}; 1 duty + 1 standby, each rated {qh:,.0f} m³/h")
@@ -585,6 +616,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
 
         # pre_filter_chlorination, kmno4_pre_oxidation and polydadmac are chemical systems only
 
+    q_des, qh, qh_avg, q_avg = q_des_product, qh_product, qh_avg_product, q_avg_product
+    q_feed_avg = q_avg * factors["__raw__"]
+
     # ── chemical storage and dosing systems ────────────────────────────────
     for key, c in chems.items():
         daily = float(c.get("daily_m3_commercial", 0) or 0)
@@ -615,7 +649,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         soft_mg_l += b.soda_sludge_factor * float(chems["soda_ash"].get("dose_mg_L", 0) or 0)
     produces_sludge = any(t in techs for t in ("coagulation_flocculation", "daf", "sedimentation", "actiflo_carb",
                                               "rapid_gravity_filtration", "chemical_softening"))
-    solids_kg_d = (solids_mg_l + soft_mg_l) * q_avg if produces_sludge else 0.0     # mg/L × ML/d = kg/d
+    solids_kg_d = (solids_mg_l + soft_mg_l) * q_feed_avg if produces_sludge else 0.0   # mg/L × ML/d = kg/d
     cake_ds = b.softening_cake_ds_pct if soft_mg_l > solids_mg_l else b.cake_ds_pct
 
     if "sludge_thickening" in techs:
@@ -709,6 +743,6 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     if brine_m3_d > 0:
         add("F", "NF/RO concentrate", brine_m3_d * 365.0 / 1000.0, "ML/yr", "at average flow")
 
-    for text in EXCLUSIONS:
-        add("G", text, None, "", "not quantified by AquaPoint")
+    for text in (exclusions if exclusions is not None else EXCLUSIONS):
+        add("G", text, None, "", f"not quantified by {product}")
     return boq

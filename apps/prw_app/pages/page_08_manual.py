@@ -743,7 +743,7 @@ All constants (LRV requirements, barrier credits, treatment trains, chemical mat
         st.markdown("## What PurePoint Intelligence does not do (v1.0)")
         st.markdown("""
 - Does not calculate energy demand or carbon — these are planned for v2.0
-- Does not estimate capital or operating cost (suite-wide basis: quantities, not currency)
+- Does not estimate capital or operating cost (suite-wide basis: quantities, not currency). The Treatment Trains page and the report give an unpriced bill of quantities for each class, sized for the product water flow on Project Setup
 - Does not perform QMRA — LRV is used as a deterministic proxy
 - Does not validate barrier performance — it assumes barriers are operating within their design envelopes
 - Does not assess concentrate management for RO trains

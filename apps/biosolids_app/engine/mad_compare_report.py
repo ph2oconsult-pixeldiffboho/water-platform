@@ -368,6 +368,34 @@ def _operating_quantities_section(story, S, result):
         "Net electricity is positive for export.",
         S["caption"]))
 
+    # capital scope: the equipment each configuration adds, with its duty
+    try:
+        try:
+            from engine.config_boq import build_config_boqs
+        except ImportError:
+            from .config_boq import build_config_boqs
+        boqs = build_config_boqs(result)
+    except Exception:
+        boqs = []
+    if boqs:
+        story.append(_sp(5))
+        story.append(_p("Bill of Quantities — Equipment Added by Configuration", S["h2"] if "h2" in S else S["h1"]))
+        story.append(_p(
+            "The equipment each configuration adds to the existing plant, with the duty calculated by this comparison. "
+            "Unpriced, for an estimator with local market and project knowledge. The existing digesters are retained "
+            "in every configuration. Items marked duty + standby are counted as two.",
+            S["body"]))
+        for boq in boqs:
+            story.append(_sp(3))
+            rows = [[_p("<b>" + boq.title + "</b>", S["body"]), "Qty", "Unit", "Duty and basis"]]
+            for i in boq.section("C") + [x for x in boq.section("B") if "retained" not in x.description]:
+                q = "" if i.quantity is None else (f"{i.quantity:,.0f}" if (abs(i.quantity) >= 10 or float(i.quantity).is_integer())
+                                                   else f"{i.quantity:,.1f}")
+                rows.append([_p(i.description, S["body"]), q, i.unit, _p(i.basis, S["body"])])
+            tbl = Table(rows, colWidths=[CONTENT_W_P * 0.36, CONTENT_W_P * 0.08, CONTENT_W_P * 0.08, CONTENT_W_P * 0.48])
+            tbl.setStyle(_tbl_style_base())
+            story.append(tbl)
+
 
 def _opex_section(story, S, result):
     try:

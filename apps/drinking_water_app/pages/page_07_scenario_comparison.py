@@ -465,6 +465,18 @@ def render():
 
     # ── Tabs ─────────────────────────────────────────────────────────────────
     st.markdown("<br>", unsafe_allow_html=True)
+    _boqs = [r.get("boq") for r in (r_a, r_b) if r.get("boq") is not None]
+    if len(_boqs) == 2:
+        import copy, os, tempfile
+        from core.boq import boqs_to_xlsx
+        _named = []
+        for _lab, _b in zip(("Scenario A", "Scenario B"), _boqs):
+            _c = copy.copy(_b); _c.title = _lab; _named.append(_c)
+        with tempfile.TemporaryDirectory() as _d:
+            with open(boqs_to_xlsx(_named, os.path.join(_d, "boq.xlsx")), "rb") as _fh:
+                _data = _fh.read()
+        st.download_button("⬇ Download BoQ, both scenarios (Excel)", _data, file_name="AquaPoint BoQ scenarios A and B.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="cmp_boq_xlsx")
     tabs = st.tabs(["📋 Comparison Table", "📊 Bar Charts", "🔬 LRV & Barriers", "♻️ Residuals & Environment"])
 
     # ══ TAB 1 — COMPARISON TABLE ══════════════════════════════════════════════
