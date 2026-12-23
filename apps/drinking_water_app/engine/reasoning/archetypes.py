@@ -465,16 +465,26 @@ def _evaluate_archetype_D(inputs: SourceWaterInputs, classification: Classificat
             "Verify DAF applicability with treatability testing at this salinity."
         )
 
-    if inputs.turbidity_p95_ntu > 100:
+    from .scorer import daf_solids_load, daf_has_flotation_driver
+    _load, _driver = daf_solids_load(inputs), daf_has_flotation_driver(inputs)
+    if _load == "sustained":
         flags.append(
-            f"95th percentile turbidity of {inputs.turbidity_p95_ntu:.0f} NTU is above the range "
-            "where DAF is reliable. Sedimentation is the indicated clarifier for this solids load; "
-            "DAF would need settling ahead of it."
+            f"Median turbidity of {inputs.turbidity_median_ntu:.0f} NTU is a sustained solids load above the "
+            "range where DAF is reliable. Sedimentation is the indicated clarifier."
         )
-    elif inputs.turbidity_p95_ntu > 50:
+    elif _load == "high":
+        flags.append(
+            f"95th percentile turbidity of {inputs.turbidity_p95_ntu:.0f} NTU is above the range where DAF "
+            "is reliable. " + ("The algae or organics favour flotation, so DAF would need settling ahead of it "
+                               "for the turbidity events." if _driver else
+                               "Sedimentation is the indicated clarifier for this solids load.")
+            + " Confirm the mineral share and density of the solids by treatability testing."
+        )
+    elif _load == "elevated":
         flags.append(
             f"95th percentile turbidity of {inputs.turbidity_p95_ntu:.0f} NTU is high for DAF. "
-            "Confirm float stability and solids loading at event turbidity by treatability testing."
+            "Confirm float stability and solids loading at event turbidity, and how long events last, "
+            "by treatability testing."
         )
 
     if not incl:

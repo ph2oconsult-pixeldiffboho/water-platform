@@ -213,40 +213,15 @@ def render() -> None:
     for _fs in _fixed_scens:
         compliance_map[_fs.scenario_name] = "Compliant"
 
-    # ── Run scoring engine ────────────────────────────────────────────────
+    # ── Run scoring engine: the same gated procedure the report uses ──────
     engine = ScoringEngine()
     try:
-        result: DecisionResult = engine.score(
-            _calc_extended,
-            weight_profile=selected_profile,
+        from core.engineering.feasibility_status import score_with_feasibility
+        result: DecisionResult = score_with_feasibility(
+            engine, calc, selected_profile, _hydraulic, _remediations, _feasibility,
             custom_weights=custom_weights,
-            compliance_map=compliance_map,
         )
-        # Mark original FAIL scenarios as excluded
-        from core.engineering.feasibility_status import FEASIBILITY_FAIL
-        for _opt in result.scored_options:
-            _fst = _feasibility.get(_opt.scenario_name)
-            if _fst and _fst.status == FEASIBILITY_FAIL:
-                if _opt.is_eligible or not _opt.excluded_reason:
-                    _opt.excluded_reason = "Engineering Feasibility: FAIL"
-                _opt.is_eligible = False
-        # Apply confidence penalties
-        try:
-            from core.engineering.feasibility_status import apply_confidence_penalties
-            _all_fs = dict(_feasibility)
-            for _fs in _fixed_scens:
-                _all_fs[_fs.scenario_name] = type("_FS",(),{
-                    "status": "CONDITIONAL", "confidence_penalty": 5.0
-                })()
-            apply_confidence_penalties(result.scored_options, _all_fs)
-            # Recompute preferred after penalties
-            _elig = sorted([o for o in result.scored_options if o.is_eligible],
-                           key=lambda x: -x.total_score)
-            if _elig:
-                result.preferred = _elig[0]
-                result.runner_up  = _elig[1] if len(_elig) > 1 else None
-        except Exception:
-            pass
+        _feasibility = dict(_feasibility, **getattr(result, "feasibility_statuses", {}))
     except Exception as e:
         st.error(f"Scoring error: {e}")
         return
@@ -328,7 +303,7 @@ def render() -> None:
                 <div style="color:#27AE60;font-size:0.75rem;font-weight:700;
                             text-transform:uppercase;letter-spacing:1px;">Preferred Option</div>
                 <div style="font-size:1.4rem;font-weight:700;margin:4px 0;">{pref.scenario_name}</div>
-                <div style="font-size:2rem;font-weight:800;color:#27AE60;">{pref.total_score:.0f}
+                <div style="font-size:2rem;font-weight:800;color:#27AE60;">{pref.total_score:.1f}
                     <span style="font-size:1rem;font-weight:400;color:#666;">/100</span>
                 </div>
                 <div style="margin-top:6px;font-size:0.85rem;color:#444;">
@@ -347,7 +322,7 @@ def render() -> None:
                     <div style="color:#1F6AA5;font-size:0.75rem;font-weight:700;
                                 text-transform:uppercase;letter-spacing:1px;">Runner-Up</div>
                     <div style="font-size:1.4rem;font-weight:700;margin:4px 0;">{ru.scenario_name}</div>
-                    <div style="font-size:2rem;font-weight:800;color:#1F6AA5;">{ru.total_score:.0f}
+                    <div style="font-size:2rem;font-weight:800;color:#1F6AA5;">{ru.total_score:.1f}
                         <span style="font-size:1rem;font-weight:400;color:#666;">/100</span>
                     </div>
                     <div style="margin-top:6px;font-size:0.85rem;color:#444;">
@@ -441,7 +416,7 @@ def render() -> None:
             col = _score_colour(opt.total_score)
             row_cols[2].markdown(
                 f'<span style="font-size:1.1rem;font-weight:700;color:{col};">'
-                f'{opt.total_score:.0f}</span>',
+                f'{opt.total_score:.1f}</span>',
                 unsafe_allow_html=True,
             )
 

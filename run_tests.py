@@ -68,6 +68,8 @@ def main():
          "BioPoint costs off: non-cost ranking, quantities, no currency on pages or in reports (10 tests)", False),
         (ROOT / "tests/test_road_test_findings.py",
          "Road test findings: one answer per module, consistent sizing basis, scale, ash, Class C (10 tests)", False),
+        (ROOT / "tests/test_red_team_review.py",
+         "Red team review: recommended plant in the exported PDF and workbook, one hydraulic criterion, gated profiles, scale, credits (8 tests)", False),
         (ROOT / "tests/test_biopoint_no_prices.py",
          "BioPoint decisions rest on quantities only: no result depends on a price input (11 tests)", False),
         (ROOT / "tests/test_biopoint_boq.py",

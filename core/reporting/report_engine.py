@@ -91,40 +91,6 @@ class ReportObject:
 # REPORT ENGINE
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _restate_after_adjustment(result: Any, fixed: list) -> None:
-    """
-    Rewrite the ranking statement after feasibility adjustments, so the text
-    quotes the same scores and the same preferred option as the score table.
-    """
-    pref, ru = result.preferred, result.runner_up
-    if not pref:
-        return
-    fixed_names = {f.scenario_name for f in (fixed or [])}
-    eligible = sorted([o for o in result.scored_options if o.is_eligible], key=lambda o: -o.total_score)
-    for i, o in enumerate(eligible):
-        o.rank = i + 1
-    text = f"{pref.scenario_name} is preferred on weighted score ({pref.total_score:.0f}/100)"
-    if pref.scenario_name in fixed_names:
-        text += ", as modified to pass the peak flow check"
-    if not ru:
-        result.close_decision = False
-        result.recommendation = text + ". It is the only eligible option."
-        result.trade_off = ""
-        return
-    gap = abs(pref.total_score - ru.total_score)
-    threshold = max(8.0, pref.total_score * 0.15)
-    result.close_decision = gap <= threshold
-    text += f", ahead of {ru.scenario_name} ({ru.total_score:.0f}/100)."
-    if result.close_decision:
-        text += (f" The gap of {gap:.1f} points is within concept-stage uncertainty, "
-                 "so both should be carried forward.")
-        result.trade_off = (f"{ru.scenario_name} is a valid alternative: the score difference "
-                            "does not justify excluding it at concept stage.")
-    else:
-        result.trade_off = ""
-    result.recommendation = text
-
-
 def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
                                     WeightProfile: Any) -> None:
     """
@@ -147,6 +113,31 @@ def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
     for fs in fixed:
         if fs.scenario_name not in existing:
             report.scenario_names = list(report.scenario_names or []) + [fs.scenario_name]
+
+    # ── Design data, drawings and quantities for the modified options ──────
+    # The plant that is recommended must be the plant that is drawn and measured.
+    for fs in fixed:
+        try:
+            _dso = fs.domain_specific_outputs or {}
+            _eng = _dso.get("engineering_summary", {})
+            report.scenario_design_data[fs.scenario_name] = {
+                "tech_sequence": fs.treatment_pathway.technology_sequence if fs.treatment_pathway else [],
+                "tech_performance": _dso.get("technology_performance", {}),
+                "total_energy_kwh_day": _eng.get("total_energy_kwh_day", 0),
+                "specific_energy_kwh_kl": _eng.get("specific_energy_kwh_kl", 0),
+                "domain_inputs": fs.domain_inputs or {},
+            }
+        except Exception:
+            pass
+    if getattr(report, "boq_tables", None):
+        try:
+            for _name, _tbl in engine._build_boq_tables(fixed).items():
+                if _name not in report.boq_tables:
+                    report.boq_tables[_name] = _tbl
+                    report.sections.append(ReportSection(
+                        title=f"Bill of Quantities: {_name}", content_type="table", content=_tbl))
+        except Exception:
+            pass
 
     # ── Gaps 2-4: rebuild tables ──────────────────────────────────────────
     try:
@@ -171,6 +162,13 @@ def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
             rru  = sr.runner_up
             rlp  = rp.criterion_scores.get('lcc') if rp else None
             rlru = rru.criterion_scores.get('lcc') if rru else None
+            report.decision_summary['close'] = bool(getattr(sr, 'close_decision', False) and rru)
+            if rru and not costs_enabled():
+                report.decision_summary['driver'] = (
+                    f"{pref} leads on weighted score ({rp.total_score:.1f} against "
+                    f"{rru.total_score:.1f} for {ru})"
+                    + (". The gap is within concept-stage uncertainty." if report.decision_summary['close'] else ".")
+                )
             if rlp and rlru and rru:
                 rdiff = round(rlru.raw_value - rlp.raw_value)
                 if rdiff > 50 and costs_enabled():
@@ -181,7 +179,7 @@ def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
                 else:
                     report.decision_summary['driver'] = (
                         f"{pref} preferred on weighted score "
-                        f"({rp.total_score:.0f} vs {rru.total_score:.0f} for {ru})"
+                        f"({rp.total_score:.1f} vs {rru.total_score:.1f} for {ru})"
                     )
             report.decision_summary['basis'] = (
                 ("Lowest lifecycle cost among compliant options (includes remediation cost)" if costs_enabled() else "Highest weighted score on non-cost criteria (remediated scenario)")
@@ -271,10 +269,13 @@ def _build_decision_pathway(
 
     # Step 1: Raw scoring (before any QA or feasibility checks)
     if scoring_result and scoring_result.scored_options:
-        # Only options that meet their effluent targets are in the field.
+        # Only options that meet their effluent targets are in the field, and
+        # modified options do not exist yet at this step.
+        _fixed_names = {getattr(f, "scenario_name", "") for f in (fixed_scenarios or [])}
         raw_ranked = sorted(
             [o for o in scoring_result.scored_options
-             if getattr(o, "compliance_status", "Compliant") != "Non-compliant"],
+             if getattr(o, "compliance_status", "Compliant") != "Non-compliant"
+             and o.scenario_name not in _fixed_names],
             key=lambda x: -x.base_score if hasattr(x, "base_score") else -x.total_score
         )
         raw_top = raw_ranked[0] if raw_ranked else None
@@ -283,7 +284,7 @@ def _build_decision_pathway(
             "title":    "Initial weighted scoring",
             "action":   "Score all compliant options using balanced weight profile",
             "outcome":  f"Preferred: {raw_top.scenario_name if raw_top else '—'} "
-                        f"({getattr(raw_top, 'base_score', getattr(raw_top, 'total_score', 0) if raw_top else 0):.0f}/100)",
+                        f"({getattr(raw_top, 'base_score', getattr(raw_top, 'total_score', 0) if raw_top else 0):.1f}/100)",
             "status":   "Complete",
         })
 
@@ -337,7 +338,7 @@ def _build_decision_pathway(
             "step":     "4",
             "title":    "Re-evaluated recommendation",
             "action":   "Score all PASS and CONDITIONAL (with remediation) options",
-            "outcome":  f"Recommended: {pref.scenario_name} ({pref.total_score:.0f}/100)",
+            "outcome":  f"Recommended: {pref.scenario_name} ({pref.total_score:.1f}/100)",
             "status":   conf,
         })
 
@@ -997,46 +998,22 @@ class ReportEngine:
                               if rem.feasible and rem.modified_scenario]
                     report.fixed_scenarios = _fixed
 
-                    if _fixed:
-                        # Re-score: base scenarios + fixed scenarios together
-                        _all_sc = scored_scens + _fixed
-                        _fix_cm = dict(compliance_map)
-                        for _fs in _fixed:
-                            _fix_cm[_fs.scenario_name] = 'Compliant'
-                        _re = engine.score(_all_sc, WeightProfile.BALANCED, compliance_map=_fix_cm)
-
-                        # Mark original FAIL scenarios as excluded in the re-scored result
-                        for _opt in _re.scored_options:
-                            _fstat = (report.feasibility_statuses or {}).get(_opt.scenario_name)
-                            if _fstat and _fstat.status == FEASIBILITY_FAIL:
-                                # A non-compliant option keeps its own reason.
-                                if _opt.is_eligible or not _opt.excluded_reason:
-                                    _opt.excluded_reason = 'Engineering Feasibility: FAIL'
-                                _opt.is_eligible = False
-
-                        # Apply confidence penalties (CONDITIONAL → -10 pts)
-                        _all_fs = dict(report.feasibility_statuses or {})
-                        for _fs in _fixed:
-                            # Fixed scenarios get a small penalty (remediation adds cost uncertainty)
-                            _all_fs[_fs.scenario_name] = type('_FS', (), {
-                                'status': FEASIBILITY_CONDITIONAL,
-                                'confidence_penalty': 5.0
-                            })()
-                        apply_confidence_penalties(_re.scored_options, _all_fs)
-
-                        # Recompute preferred (may change with fixed scenario in field)
-                        _eligible_re = sorted(
-                            [o for o in _re.scored_options if o.is_eligible],
-                            key=lambda x: -x.total_score
-                        )
-                        if _eligible_re:
-                            _re.preferred = _eligible_re[0]
-                            _re.runner_up = _eligible_re[1] if len(_eligible_re) > 1 else None
-                            _restate_after_adjustment(_re, _fixed)
-                        report.scoring_result = _re
-                        # Update feasible_preferred to reflect the re-scored result
-                        if _re.preferred:
-                            report.feasible_preferred = _re.preferred.scenario_name
+                    # One procedure ranks every weight profile: compliance gate, feasibility
+                    # gate, modified options standing in for the ones they replace.
+                    from core.engineering.feasibility_status import score_with_feasibility
+                    _gate_args = (report.hydraulic_stress or {}, report.remediation_results or [],
+                                  report.feasibility_statuses or {})
+                    _re = score_with_feasibility(engine, scored_scens, WeightProfile.BALANCED, *_gate_args)
+                    report.scoring_result = _re
+                    report.feasibility_statuses = dict(report.feasibility_statuses or {},
+                                                       **getattr(_re, "feasibility_statuses", {}))
+                    if _re.preferred:
+                        report.feasible_preferred = _re.preferred.scenario_name
+                    try:
+                        report.carbon_pathway_result = score_with_feasibility(
+                            engine, scored_scens, WeightProfile.LOW_CARBON, *_gate_args)
+                    except Exception:
+                        pass
 
                     # Build 4-step decision pathway
                     report.decision_pathway = _build_decision_pathway(

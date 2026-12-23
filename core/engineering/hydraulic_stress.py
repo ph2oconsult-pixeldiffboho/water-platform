@@ -53,6 +53,31 @@ SBR_FILL_RATIO_WARN = 0.85   # >85% fill → marginal, plan additional capacity
 SBR_FILL_RATIO_FAIL = 0.95   # ≥95% fill → insufficient operating margin, FAIL
 # Engineering basis: fill ratio should not exceed 0.95 to allow for cycle timing
 # variation, granule settling time, and safety margin (Nereda design guidelines)
+SBR_WORKING_FRACTION = 0.80  # share of the reactor volume that can be exchanged in one fill
+
+# The one acceptance criterion for the SBR fill ratio. The sizing module, this
+# stress test, platform QA, the remediation and the report all read it here.
+
+
+def sbr_fill_status(fill_ratio: float) -> str:
+    """PASS at or below the warning level, WARNING up to the limit, FAIL at or above it."""
+    if fill_ratio >= SBR_FILL_RATIO_FAIL:
+        return "FAIL"
+    if fill_ratio > SBR_FILL_RATIO_WARN:
+        return "WARNING"
+    return "PASS"
+
+
+def sbr_fill_phrase(fill_ratio: float) -> str:
+    """The same words wherever the fill ratio is reported."""
+    status = sbr_fill_status(fill_ratio)
+    if status == "FAIL":
+        return (f"fill ratio {fill_ratio:.2f} is at or above the limit of {SBR_FILL_RATIO_FAIL:.2f}: "
+                "no operating margin, additional reactor volume required")
+    if status == "WARNING":
+        return (f"fill ratio {fill_ratio:.2f} is above {SBR_FILL_RATIO_WARN:.2f}: marginal, "
+                f"limit {SBR_FILL_RATIO_FAIL:.2f}")
+    return f"fill ratio {fill_ratio:.2f} is within the limit of {SBR_FILL_RATIO_WARN:.2f}"
 
 # MBR flux limits (LMH — litres per m² per hour):
 MBR_FLUX_PEAK_WARN = 25.0    # LMH at peak
@@ -196,17 +221,8 @@ def run_hydraulic_stress(
             fill_ratio = fill_vol / vol_per_reactor if vol_per_reactor > 0 else 0.0
 
         result.fill_ratio_peak = round(fill_ratio, 3)
-        if fill_ratio >= SBR_FILL_RATIO_FAIL:
-            status = "FAIL"
-            note   = (f"SBR fill ratio at peak {fill_ratio:.2f} > 1.0 — "
-                      "reactor volume insufficient, cycle cannot complete under PWWF")
-        elif fill_ratio > SBR_FILL_RATIO_WARN:
-            status = "WARNING"
-            note   = (f"SBR fill ratio at peak {fill_ratio:.2f} — "
-                      "marginal capacity, consider additional reactor or flow balancing")
-        else:
-            status = "PASS"
-            note   = f"SBR fill ratio {fill_ratio:.2f} ≤ limit {SBR_FILL_RATIO_WARN:.2f}"
+        status = sbr_fill_status(fill_ratio)
+        note   = "SBR " + sbr_fill_phrase(fill_ratio)
         result.add(HydraulicCheck("SBR Fill Ratio", fill_ratio, "—", SBR_FILL_RATIO_WARN, status, note))
 
         # SBR cycle time check — can 4-hr cycle accommodate peak fill at equal decant rate?
@@ -268,7 +284,7 @@ def run_hydraulic_stress(
 
 def run_all_hydraulic_stress(
     scenarios: List[Any],
-    peak_flow_factor: float = 1.5,
+    peak_flow_factor: Optional[float] = None,
 ) -> Dict[str, HydraulicStressResult]:
     """
     Run hydraulic stress test for all scenarios.
@@ -286,6 +302,7 @@ def run_all_hydraulic_stress(
             tech_code        = tc,
             domain_outputs   = dso,
             design_flow_mld  = flow,
-            peak_flow_factor = peak_flow_factor,
+            # The scenario's own peak flow factor, the one its units were sized for.
+            peak_flow_factor = peak_flow_factor or dinp.get("peak_flow_factor") or 1.5,
         )
     return results

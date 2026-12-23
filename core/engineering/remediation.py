@@ -101,6 +101,21 @@ def remediate_scenarios(
     return results
 
 
+def modified_version_of(scenario: Any) -> Optional[RemediationResult]:
+    """
+    The remediation for one scenario that fails the peak flow check, or None where
+    it passes or no modified version can be built. Used wherever a single option
+    is shown on its own, so its quantities can be given for the plant that works.
+    """
+    from core.engineering.hydraulic_stress import run_all_hydraulic_stress
+    try:
+        hs = run_all_hydraulic_stress([scenario])
+        rems = remediate_scenarios([scenario], hs, None)
+    except Exception:
+        return None
+    return next((r for r in rems if r.feasible and r.modified_scenario is not None), None)
+
+
 def _remediate_check(
     scenario:    Any,
     tech_code:   str,
@@ -147,16 +162,21 @@ def _remediate_sbr_fill(
     tp    = dso.get("technology_performance", {}).get("granular_sludge", {})
     dinp  = getattr(scenario, "domain_inputs", None) or {}
 
+    from core.engineering.hydraulic_stress import sbr_fill_status, SBR_FILL_RATIO_WARN
     vol_per_reactor = tp.get("vol_per_reactor_m3") or 694.0
     n_current       = tp.get("n_reactors") or 3
     cycle_hr        = tp.get("cycle_time_hours") or 4.0
     fill_ratio_now  = tp.get("peak_fill_ratio") or 1.0
 
-    # New fill ratio with n+1 reactors
+    # Add reactors of the same size until the fill ratio passes the shared criterion.
+    # fill_vol ∝ 1/n, working_vol unchanged: new ratio = ratio × (n_current / n_new)
     n_new = n_current + 1
-    # fill_vol ∝ 1/n, working_vol unchanged
-    # new_fill_ratio = fill_ratio_now × (n_current / n_new)
+    while fill_ratio_now * (n_current / n_new) > SBR_FILL_RATIO_WARN and n_new < n_current + 4:
+        n_new += 1
     new_fill_ratio = fill_ratio_now * (n_current / n_new)
+    _added = n_new - n_current
+    _ordinal = {4: "4th", 5: "5th", 6: "6th"}.get(n_new, f"{n_new}th")
+    _label = f"{_ordinal} Reactor" if _added == 1 else f"{_added} Reactors"
 
     # ── CAPEX estimate ────────────────────────────────────────────────────
     # Civil: concrete tank
@@ -175,27 +195,40 @@ def _remediate_sbr_fill(
     opex_delta_k = round(opex_delta + maint_delta, 1)
     capex_m = round(capex_m, 2)
 
-    status_after = "PASS" if new_fill_ratio < 0.90 else "WARNING"
+    status_after = sbr_fill_status(new_fill_ratio)
     note_after = (
         f"With {n_new} reactors, fill ratio reduces to {new_fill_ratio:.2f} "
-        f"({'PASS' if new_fill_ratio < 0.90 else 'WARNING ≤0.90 recommended'}). "
+        f"({status_after}: limit {SBR_FILL_RATIO_WARN:.2f}). "
         + money(f"Additional CAPEX: +${capex_m:.2f}M. Additional OPEX: +${opex_delta_k:.0f}k/yr.")
     )
 
     fix_desc = (
-        f"Add a 4th SBR reactor ({vol_per_reactor:.0f} m³). "
+        f"Add {'a ' + _ordinal if _added == 1 else str(_added)} SBR reactor{'' if _added == 1 else 's'} "
+        f"({vol_per_reactor:.0f} m³{'' if _added == 1 else ' each'}). "
         f"Reduces fill ratio from {fill_ratio_now:.2f} to {new_fill_ratio:.2f} at "
         f"{hs.peak_flow_factor:.1f}× peak flow. "
         + money(f"Estimated +${capex_m:.2f}M CAPEX, +${opex_delta_k:.0f}k/yr OPEX.")
     )
 
     mod = _build_modified_scenario(
-        scenario, f"{scenario.scenario_name} + 4th Reactor",
+        scenario, f"{scenario.scenario_name} + {_label}",
         opex_delta_k * 1e3, capex_m * 1e6
     )
+    # Re-run the process calculation for the modified arrangement, so that the
+    # reactor volume, footprint, equipment and quantities are those of the plant
+    # that is recommended.
+    # The balance tank holds the peak inflow while no reactor is filling, a share
+    # of the cycle that grows with the number of reactors.
+    _overrides = {"n_reactors": n_new, "design_fill_ratio": round(new_fill_ratio, 4)}
+    _fbt_now = tp.get("fbt_provided_m3") or 0.0
+    _fbt_need = (hs.peak_flow_mld * 1000.0 / 24.0) * cycle_hr * (n_new - 1) / n_new
+    if _fbt_now and _fbt_need > _fbt_now:
+        _overrides["flow_balance_volume_m3"] = round(_fbt_need, 0)
+        fix_desc += f" Flow balance tank increased from {_fbt_now:,.0f} to {_fbt_need:,.0f} m³."
+    _recalculate_modified(mod, scenario, "granular_sludge", _overrides, fix_desc)
 
-    # Patch the modified scenario's DSO to reflect 4-reactor configuration
-    if mod:
+    # Fallback where the re-run was not possible: patch the reactor count only.
+    if mod and not getattr(mod, "quantities_recalculated", False):
         import copy
         _dso_patch = copy.deepcopy(mod.domain_specific_outputs or {})
         _tp_patch  = _dso_patch.get("technology_performance", {})
@@ -287,6 +320,7 @@ def _remediate_clarifier_sor(
         scenario, f"{scenario.scenario_name} + Clarifier Upsize",
         opex_delta * 1e3, capex_m * 1e6
     )
+    _recalculate_modified(mod, scenario, tc, {"clarifier_overflow_rate_m_hr": round(target_sor / 24.0, 4)}, fix_desc)
 
     return RemediationResult(
         scenario_name          = scenario.scenario_name,
@@ -336,6 +370,7 @@ def _remediate_mbr_flux(
         scenario, f"{scenario.scenario_name} + Extra Membranes",
         opex_replace * 1e3, capex_m * 1e6
     )
+    _recalculate_modified(mod, scenario, tc, {"peak_flux_lmh": flux_target}, fix_desc)
 
     return RemediationResult(
         scenario_name          = scenario.scenario_name,
@@ -348,6 +383,54 @@ def _remediate_mbr_flux(
         modified_scenario      = mod,
         feasible               = True,
     )
+
+
+def _recalculate_modified(mod: Any, base: Any, tech_code: str, overrides: dict, fix_description: str) -> bool:
+    """
+    Re-run the process calculation for a modified scenario with the technology
+    parameters that describe the fix. On success the modified scenario carries its
+    own pathway, performance, engineering summary and results, so every table,
+    drawing and bill of quantities built from it describes the modified plant.
+
+    Where the technology has no parameter for the fix, the scenario is left as a
+    copy of the base and marked, so that outputs can say the fix is not included.
+    """
+    if mod is None:
+        return False
+    mod.remediation_note = fix_description
+    mod.remediated_from = base.scenario_name
+    mod.quantities_recalculated = False
+    try:
+        import copy
+        from core.project.project_model import DomainType, TreatmentPathway
+        from core.assumptions.assumptions_manager import AssumptionsManager
+        from domains.wastewater.domain_interface import WastewaterDomainInterface, TECHNOLOGY_INPUT_CLASSES
+        from domains.wastewater.input_model import WastewaterInputs
+
+        input_cls = TECHNOLOGY_INPUT_CLASSES.get(tech_code)
+        fields = set(getattr(input_cls, "__dataclass_fields__", {}) or {})
+        usable = {k: v for k, v in overrides.items() if k in fields}
+        if not usable or len(usable) != len(overrides):
+            return False
+        pathway = base.treatment_pathway
+        params = copy.deepcopy(getattr(pathway, "technology_parameters", None) or {})
+        params.setdefault(tech_code, {}).update(usable)
+        assumptions = getattr(base, "assumptions", None) or AssumptionsManager().load_defaults(DomainType.WASTEWATER)
+        known = {f for f in WastewaterInputs.__dataclass_fields__ if not f.startswith("_")}
+        inputs = WastewaterInputs(**{k: v for k, v in (base.domain_inputs or {}).items() if k in known})
+        iface = WastewaterDomainInterface(assumptions)
+        calc = iface.run_scenario(inputs=inputs, technology_sequence=list(pathway.technology_sequence),
+                                  technology_parameters=params)
+        mod.treatment_pathway = TreatmentPathway(
+            pathway_name=getattr(pathway, "pathway_name", tech_code),
+            technology_sequence=list(pathway.technology_sequence), technology_parameters=params)
+        mod.assumptions = getattr(base, "assumptions", None)
+        mod.domain_specific_outputs = {}
+        iface.update_scenario_model(mod, calc)
+        mod.quantities_recalculated = True
+        return True
+    except Exception:
+        return False
 
 
 def _build_modified_scenario(

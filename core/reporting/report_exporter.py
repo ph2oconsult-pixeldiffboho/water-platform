@@ -822,12 +822,12 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             ]
         else:
             ds_rows = [
-                [Paragraph("<b>Preferred option</b>",  styles["h2"]),
+                [Paragraph("<b>Leading option</b>" if ds.get("close") else "<b>Preferred option</b>",  styles["h2"]),
                  Paragraph(rl_safe(ds["preferred"]),    styles["body"])],
             ]
         if ds.get("runner_up"):
             ds_rows.append([
-                Paragraph("<b>Runner-up</b>",           styles["h2"]),
+                Paragraph("<b>Co-shortlisted</b>" if ds.get("close") else "<b>Runner-up</b>", styles["h2"]),
                 Paragraph(rl_safe(ds["runner_up"]),     styles["body"]),
             ])
         ds_rows.append([
@@ -875,7 +875,9 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
         _hdr_style = ParagraphStyle("ds_hdr", parent=styles["h2"],
                                     textColor=_rlc.white, fontName="Helvetica-Bold", fontSize=10)
         hdr_tbl = _DST([[Paragraph(
-            "DECISION SUMMARY — " + rl_safe(ds["preferred"]) + " RECOMMENDED",
+            ("DECISION SUMMARY — " + rl_safe(ds["preferred"]) + " AND " + rl_safe(ds["runner_up"]) + " CO-SHORTLISTED"
+             if ds.get("close") and ds.get("runner_up") else
+             "DECISION SUMMARY — " + rl_safe(ds["preferred"]) + " RECOMMENDED"),
             _hdr_style)]],
             colWidths=[W])
         hdr_tbl.setStyle(_DSTS([
@@ -1562,7 +1564,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
         story.append(P("<b>Decision Logic</b>", styles["h2"]))
         excl_names = ", ".join(e.scenario_name for e in sr.excluded) if sr.excluded else "none"
         pref_name  = sr.preferred.scenario_name if sr.preferred else "—"
-        pref_score = f"{sr.preferred.total_score:.0f}/100" if sr.preferred else "—"
+        pref_score = f"{sr.preferred.total_score:.1f}/100" if sr.preferred else "—"
         close_txt  = (f"Close decision (gap {sr.preferred.total_score - sr.runner_up.total_score:.1f} pts) "
                       "— validate before commitment"
                       if sr.close_decision and sr.runner_up
@@ -1578,9 +1580,9 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
              P(rl_safe((f"Lowest LCC compliant: {pref_name}" if costs_enabled() else f"Highest-scoring compliant: {pref_name}")), styles["body"])],
             [P("3. Weighted scoring", styles["body"]),
              P(("Apply cost, environmental, risk and maturity weights" if costs_enabled() else "Apply energy, environmental, risk and maturity weights"), styles["body"]),
-             P(rl_safe(f"Preferred: {pref_name} ({pref_score})"), styles["body"])],
+             P(rl_safe(f"{'Leading' if sr.close_decision and sr.runner_up else 'Preferred'}: {pref_name} ({pref_score})"), styles["body"])],
             [P("4. Close-decision", styles["body"]),
-             P(rl_safe(f"Gap < {sr.close_decision_threshold:.0f} pts → flag, do not lock in"), styles["body"]),
+             P(rl_safe(f"Gap ≤ {sr.close_decision_threshold:.1f} pts → flag, do not lock in"), styles["body"]),
              P(rl_safe(close_txt), styles["body"])],
         ]
         from reportlab.lib import colors as _rlc3
@@ -1612,22 +1614,23 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
                 (o.total_score for o in sr.scored_options if o.scenario_name == _fp_app), 0
             )
             story.append(P(rl_safe(
-                f"<b>Preferred option (raw score):</b> {_raw_app} ({_sc_app:.0f}/100)"
+                f"<b>Preferred option (raw score):</b> {_raw_app} ({_sc_app:.1f}/100)"
                 " — HYDRAULIC CONSTRAINT IDENTIFIED"
             ), styles["body"]))
             story.append(P(rl_safe(
-                f"<b>Feasible recommendation:</b> {_fp_app} ({_fp_score:.0f}/100)"
+                f"<b>Feasible recommendation:</b> {_fp_app} ({_fp_score:.1f}/100)"
             ), styles["body"]))
             story.append(Spacer(1, 4))
             story.append(P(rl_safe(_qa_txt), styles["body"]))
         else:
+            _close_app = bool(sr.close_decision and sr.runner_up)
             story.append(P(rl_safe(
-                f"<b>Preferred option:</b> {_raw_app} ({_sc_app:.0f}/100)"
+                f"<b>{'Leading option' if _close_app else 'Preferred option'}:</b> {_raw_app} ({_sc_app:.1f}/100)"
             ), styles["body"]))
             if sr.runner_up:
                 story.append(P(rl_safe(
-                    f"<b>Runner-up:</b> {sr.runner_up.scenario_name} "
-                    f"({sr.runner_up.total_score:.0f}/100)"
+                    f"<b>{'Co-shortlisted' if _close_app else 'Runner-up'}:</b> {sr.runner_up.scenario_name} "
+                    f"({sr.runner_up.total_score:.1f}/100)"
                 ), styles["body"]))
             story.append(P(rl_safe(f"<b>Recommendation:</b> {sr.recommendation}"),
                            styles["body"]))
@@ -1639,7 +1642,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
         if sr.close_decision and sr.runner_up:
             gap = sr.preferred.total_score - sr.runner_up.total_score
             story.append(P(
-                f"⚠ Close decision: scoring gap is {gap:.1f} points (threshold 5.0). "
+                f"⚠ Close decision: scoring gap is {gap:.1f} points (threshold {sr.close_decision_threshold:.1f}). "
                 "Final selection should depend on site-specific conditions and risk appetite, "
                 "not score alone.",
                 styles["disc"]))
@@ -1666,8 +1669,8 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             row = [
                 Paragraph(rl_safe(prefix + opt.scenario_name), styles["body"]),
                 Paragraph(
-                    f"<b>{opt.total_score:.0f}</b>" if opt.is_eligible else
-                    f"<i>{opt.total_score:.0f}</i>",
+                    f"<b>{opt.total_score:.1f}</b>" if opt.is_eligible else
+                    f"<i>{opt.total_score:.1f}</i>",
                     styles["body"]),
             ]
             for k in crit_keys:
@@ -1867,7 +1870,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             _same_tech = _base_of.get(_bal, _bal) == _base_of.get(_lc, _lc)
             story.append(P(rl_safe(
                 f"<b>Balanced profile:</b> {_bal}    |    "
-                f"<b>Low-carbon profile:</b> {_lc} ({_cp.preferred.total_score:.0f}/100)"
+                f"<b>Low-carbon profile:</b> {_lc} ({_cp.preferred.total_score:.1f}/100)"
             ), styles["body"]))
             story.append(Spacer(1, 4))
 
@@ -2193,7 +2196,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             story.append(P("<b>QA Override — Feasibility Adjustment</b>", styles["h2"]))
             story.append(P(rl_safe(
                 f"<b>{_raw_p}</b> scores highest under the Balanced weight profile "
-                f"({sr.preferred.total_score:.0f}/100) but fails hydraulic stress testing "
+                f"({sr.preferred.total_score:.1f}/100) but fails hydraulic stress testing "
                 f"at {sr.preferred.scenario_name if sr and sr.preferred else ''}× peak flow. "
                 f"A hydraulic redesign (see Section C5) is required before {_raw_p} "
                 "can be confirmed for procurement. "

@@ -52,21 +52,23 @@ def test_01_waterpoint_one_answer():
 
     decision = evaluate_scenario(scs, WastewaterInputs(design_flow_mld=10.0))
     assert set(decision.non_viable) == failing
-    rec = next(s for s in scs if s.treatment_pathway.technology_sequence[0] == decision.recommended_tech)
 
     report = ReportEngine().build_report(project, list(project.scenarios.keys()), True)
     sr = report.scoring_result
-    base_of = {r.modified_scenario.scenario_name: r.scenario_name
-               for r in (report.remediation_results or []) if r.modified_scenario}
     pref = sr.preferred.scenario_name
-    # the report prefers the same technology as the decision engine and the bare ranking
-    assert base_of.get(pref, pref) == rec.scenario_name == bare.preferred.scenario_name
+    # The report prefers a plant that passes on its own account: it is not mapped back
+    # to the option it was modified from. tests/test_red_team_review.py checks its
+    # quantities in the exported PDF and workbook.
+    pref_scenario = next(s for s in scs + list(report.fixed_scenarios or []) if s.scenario_name == pref)
+    assert pref_scenario.compliance_status == "Compliant"
+    assert pref_scenario.treatment_pathway.technology_sequence[0] == decision.recommended_tech
+    assert pref not in failing
     # failing options keep the compliance reason
     for o in sr.scored_options:
         if o.scenario_name in failing:
             assert not o.is_eligible and "Non-compliant" in o.excluded_reason, o.excluded_reason
     # the statement quotes the same scores as the table
-    assert pref in sr.recommendation and f"({sr.preferred.total_score:.0f}/100)" in sr.recommendation
+    assert pref in sr.recommendation and f"({sr.preferred.total_score:.1f}/100)" in sr.recommendation
     assert "score identically" not in sr.recommendation
     # the first step of the pathway does not name a failing option
     step1 = report.decision_pathway[0]["outcome"]

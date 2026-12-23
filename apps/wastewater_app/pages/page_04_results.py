@@ -194,12 +194,24 @@ def _render_boq_tab(scenario) -> None:
         st.info("Complete the plant inputs and treatment selection to see the bill of quantities.")
         return
 
+    # Where this option fails the peak flow check, the quantities that matter are
+    # those of the modified plant: show it and put it first in the workbook.
+    from core.boq import boqs_for_export
+    boqs, _rem = boqs_for_export(scenario)
+    boqs = boqs or [boq]
+    if _rem is not None:
+        st.warning(
+            f"As configured, this option fails the peak flow check: {_rem.failure_description}. "
+            f"{_rem.fix_description} The workbook gives the modified plant "
+            f"({_rem.modified_scenario.scenario_name}) on its first sheet and the plant as "
+            "configured on its second. The tables below are for the plant as configured.")
+
     safe = "".join(c if (c.isalnum() or c in " ._-") else " " for c in (scenario.scenario_name or "scenario")).strip()
     c1, c2 = st.columns(2)
     with c1:
         import tempfile, os
         with tempfile.TemporaryDirectory() as d:
-            path = boqs_to_xlsx([boq], os.path.join(d, "boq.xlsx"))
+            path = boqs_to_xlsx(boqs, os.path.join(d, "boq.xlsx"))
             with open(path, "rb") as fh:
                 data = fh.read()
         st.download_button("⬇ Download BoQ (Excel)", data, file_name=f"BoQ {safe}.xlsx",

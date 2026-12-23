@@ -512,6 +512,20 @@ def run_biopoint_v1(inputs: BioPointV1Inputs) -> dict:
     )
 
     # --- BOARD OUTPUT ---
+    # A pathway below its practical scale never carries an unconditional preference,
+    # whichever later step set its status.
+    for fs in flowsheets:
+        _sf = getattr(fs, "scale_fit", None)
+        if _sf is not None and not _sf.at_scale and fs.decision_status == "Preferred":
+            fs.decision_status = "Viable but conditional"
+    # Nor does a pathway whose lead over the next is too small to be a preference.
+    try:
+        from engine.optimisation_engine import CLOSE_GAP_POINTS
+    except ImportError:
+        from .optimisation_engine import CLOSE_GAP_POINTS
+    if (len(flowsheets) > 1 and flowsheets[0].decision_status == "Preferred"
+            and flowsheets[0].score - flowsheets[1].score < CLOSE_GAP_POINTS):
+        flowsheets[0].decision_status = "Viable but conditional"
     board = build_board_output(flowsheets)
 
     _result = {

@@ -64,16 +64,17 @@ def run_platform_qa(
         tp  = (dso.get("technology_performance", {}) or {}).get(tc, {})
         # Check SBR fill ratio
         fill_ratio = tp.get("peak_fill_ratio")
-        if fill_ratio and fill_ratio >= 0.95:   # ≥0.95 → insufficient margin, FAIL
+        from core.engineering.hydraulic_stress import sbr_fill_status, sbr_fill_phrase
+        _fill = sbr_fill_status(fill_ratio) if fill_ratio else "PASS"
+        if _fill == "FAIL":
             qa.fail(
-                f"QA-E07: {s.scenario_name} — SBR fill ratio at peak flow = {fill_ratio:.2f} ≥ 1.0. "
-                "Reactor volume insufficient to handle PWWF. Increase reactor volume or "
-                "add flow balancing capacity before proceeding."
+                f"QA-E07: {s.scenario_name} — SBR {sbr_fill_phrase(fill_ratio)}. "
+                "Increase reactor volume or add a reactor before proceeding."
             )
-        elif fill_ratio and fill_ratio >= 0.85:
+        elif _fill == "WARNING":
             qa.warn(
-                f"QA-W04: {s.scenario_name} — SBR fill ratio at peak flow = {fill_ratio:.2f} "
-                "(marginal ≥0.85). Consider flow balancing or additional reactor volume."
+                f"QA-W04: {s.scenario_name} — SBR {sbr_fill_phrase(fill_ratio)}. "
+                "Consider additional reactor volume."
             )
         # Note: clarifier SOR and MBR flux are computed in hydraulic_stress module
         # and surface in the report — no QA gate here (report narrative covers them)

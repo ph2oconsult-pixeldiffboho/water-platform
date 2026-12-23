@@ -159,6 +159,28 @@ def render():
             "Avg transport distance (km)", 5.0, 300.0,
             st.session_state.get("bp_avg_km", 50.0), step=5.0
         )
+        st.session_state["bp_imported_feed"] = st.number_input(
+            "Imported or co-digestion feed (t dry solids/d)", 0.0, 500.0,
+            float(st.session_state.get("bp_imported_feed", 0.0)), step=0.5,
+            help="Sludge from other sites or co-digestion feed that a pathway here would also treat. "
+                 "It counts towards practical scale only: the mass and energy balances use the site's own solids.",
+        )
+        with st.expander("Practical minimum scale (screening assumptions)"):
+            from engine.scale_fit import MINIMUM_SCALE_BASIS
+            st.caption("A pathway at or above its minimum is assessed normally. Between half the minimum and "
+                       "the minimum it is conditional. Below half it is not recommended. A pathway whose core "
+                       "plant already exists on site is assessed at scale.")
+            _labels = {"AD": "Anaerobic digestion", "drying_only": "Thermal drying", "decentralised": "Site-based drying",
+                       "HTC": "HTC", "HTC_sidestream": "HTC with sidestream treatment", "pyrolysis": "Pyrolysis",
+                       "centralised": "Centralised hub", "gasification": "Gasification",
+                       "incineration": "Incineration", "thp_incineration": "THP and incineration"}
+            _mins = dict(st.session_state.get("bp_scale_minimums", {}) or {})
+            for _k, _lab in _labels.items():
+                _default, _basis = MINIMUM_SCALE_BASIS[_k]
+                _mins[_k] = st.number_input(f"{_lab} (t dry solids/d)", 0.0, 500.0,
+                                            float(_mins.get(_k, _default)), step=0.5,
+                                            key=f"bp_scale_min_{_k}", help=_basis)
+            st.session_state["bp_scale_minimums"] = _mins
         if costs_enabled():
             st.session_state["bp_carbon_price"] = st.number_input(
                 "Carbon price ($/tCO₂e)", 0.0, 300.0,
