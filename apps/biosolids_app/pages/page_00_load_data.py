@@ -5,7 +5,10 @@ BioPoint V1 — Load Data from CSV or Excel.
 Accepts CSV or .xlsx upload, maps column names flexibly to BioPoint
 session state inputs, previews the mapping, and applies on confirmation.
 """
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 import pandas as pd
 import io
 
@@ -140,7 +143,8 @@ CATEGORICAL_VALID = {
     "bp_sludge_type": ["blended", "digested", "primary", "secondary", "thp_digested"],
     "bp_variability": ["low", "moderate", "high"],
     "bp_pfas":        ["unknown", "negative", "confirmed"],
-    "bp_priority":    ["balanced", "highest_resilience", "cost_minimisation", "carbon_optimised"],
+    "bp_priority":    ["balanced", "highest_resilience", "lowest_carbon", "lowest_disposal_dependency",
+                       "lowest_cost", "cost_minimisation", "carbon_optimised"],
     "bp_reg":         ["low", "moderate", "high"],
     "bp_land":        ["low", "moderate", "high"],
     "bp_social":      ["low", "moderate", "high"],
@@ -284,6 +288,9 @@ def build_template() -> bytes:
         "social_licence":               ["low"],
         "biochar_market_confidence":    ["low"],
     }
+    if not costs_enabled():
+        # prices are not used when cost estimation is switched off
+        rows = {k: v for k, v in rows.items() if "$" not in k}
     df = pd.DataFrame(rows)
     buf = io.StringIO()
     df.to_csv(buf, index=False)

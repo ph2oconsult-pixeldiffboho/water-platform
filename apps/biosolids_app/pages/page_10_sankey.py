@@ -5,7 +5,10 @@ ph2o Consulting — BioPoint V1 — v25B02
 """
 import sys, json
 from pathlib import Path
-import streamlit as st
+import streamlit as _st_real
+from apps.ui.cost_wording import scrubbed as _scrubbed
+from core.costing.cost_mode import costs_enabled
+st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs are off
 import streamlit.components.v1 as components
 
 _APP_DIR = Path(__file__).resolve().parent.parent

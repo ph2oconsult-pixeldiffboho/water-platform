@@ -247,10 +247,18 @@ def score_archetypes(
         s.expandability = EXPANDABILITY_SCORES.get(key, 5)
         s.delivery_risk = DELIVERY_RISK_SCORES.get(key, 7)
 
-        s.tier4_score = round(
-            (s.capex * 0.35 + s.opex * 0.30 +
-             s.expandability * 0.15 + s.delivery_risk * 0.20), 1
-        )
+        from core.costing.cost_mode import costs_enabled
+        if costs_enabled():
+            s.tier4_score = round(
+                (s.capex * 0.35 + s.opex * 0.30 +
+                 s.expandability * 0.15 + s.delivery_risk * 0.20), 1
+            )
+        else:
+            # Costs off: tier 4 is expandability and delivery risk only, in their
+            # original 15:20 proportion.
+            s.tier4_score = round(
+                (s.expandability * 0.15 + s.delivery_risk * 0.20) / 0.35, 1
+            )
 
         # Overall (Tier 1 gates, then weighted Tier 2–4)
         if not s.tier1_pass:

@@ -842,6 +842,20 @@ def assess_regulatory_compliance(selected_technologies: list, treatment_performa
     }
 
 
+def non_cost_mca_weights(weights: dict) -> dict:
+    """Drop the lifecycle cost criterion and renormalise the rest to 1.0."""
+    w = {k: v for k, v in (weights or {}).items() if k != "lifecycle_cost"}
+    total = sum(w.values())
+    return {k: v / total for k, v in w.items()} if total > 0 else w
+
+
+def active_mca_weights(weights: dict = None) -> dict:
+    """The weight set the score actually uses: without cost when costs are switched off."""
+    from core.costing.cost_mode import costs_enabled
+    weights = weights if weights is not None else MCA_DEFAULT_WEIGHTS
+    return weights if costs_enabled() else non_cost_mca_weights(weights)
+
+
 # ─── MCA Scoring ─────────────────────────────────────────────────────────────────
 
 def calculate_mca_score(treatment_performance: dict, lifecycle_cost: dict,
@@ -851,8 +865,8 @@ def calculate_mca_score(treatment_performance: dict, lifecycle_cost: dict,
     """
     Multi-criteria score (0–100) for the treatment train.
     """
-    if weights is None:
-        weights = MCA_DEFAULT_WEIGHTS
+    from core.costing.cost_mode import costs_enabled
+    weights = active_mca_weights(weights)
 
     scores = {}
 
@@ -863,8 +877,9 @@ def calculate_mca_score(treatment_performance: dict, lifecycle_cost: dict,
     scores["water_quality"] = min(100, (n_compliant / n_total) * 90 + disinfect_bonus)
 
     # Lifecycle cost (0–100): lower cost = higher score; normalise against $500M NPV
-    npv = lifecycle_cost.get("npv_total_AUD", 50_000_000)
-    scores["lifecycle_cost"] = max(0, 100 - (npv / 500_000_000) * 100)
+    if costs_enabled():
+        npv = lifecycle_cost.get("npv_total_AUD", 50_000_000)
+        scores["lifecycle_cost"] = max(0, 100 - (npv / 500_000_000) * 100)
 
     # Risk (0–100): lower risk score = higher MCA score
     risk_score = risk_results.get("overall", {}).get("composite_score", 2)  # 1-3
@@ -966,5 +981,9 @@ def run_full_analysis(inputs: dict) -> dict:
         results["regulatory"],
         mca_weights,
     )
+
+    # 12. Unpriced quantities (capital scope and annual operating quantities)
+    from .quantities import build_quantities
+    results["quantities"] = build_quantities(inputs, results)
 
     return results

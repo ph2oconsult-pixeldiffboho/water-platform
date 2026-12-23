@@ -14,6 +14,10 @@ from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
                                 HRFlowable, KeepTogether, PageBreak)
+try:
+    from engine.report_filter import Paragraph, Table      # cost content removed when costs are off
+except ImportError:
+    from .report_filter import Paragraph, Table
 
 INK = colors.HexColor("#1a2e3b"); ACCENT = colors.HexColor("#1f6f78")
 MUTED = colors.HexColor("#5d6b73"); LIGHT = colors.HexColor("#eef3f4")

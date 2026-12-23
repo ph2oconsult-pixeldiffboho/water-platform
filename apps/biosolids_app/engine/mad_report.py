@@ -26,6 +26,10 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
     HRFlowable, PageBreak, KeepTogether,
 )
+try:
+    from engine.report_filter import Paragraph, Table      # cost content removed when costs are off
+except ImportError:
+    from .report_filter import Paragraph, Table
 from reportlab.platypus.flowables import HRFlowable
 
 # ── Palette ────────────────────────────────────────────────────────────────
