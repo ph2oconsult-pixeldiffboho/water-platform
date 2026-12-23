@@ -21,6 +21,31 @@ Technical anchors (OxyMem Gen 4 + Kawana modelling):
   - MLSS rises 4700→6850 mg/L under tighter N targets
   - Airflow rises ~8-18% under same conditions
 
+Membrane utilisation:
+  - Load-based (scale-aware) when an NH4-N or TN mass load is supplied:
+    required O2 = NH4 load × membrane design share × 4.57; util = required / installed.
+    Design share defaults to 30%; override with wp.mabr_design_nh4_fraction.
+  - Legacy module-count proxy (Kawana, 4 modules) only when no nitrogen load exists.
+
+Clarifier loading (hybrid mode):
+  - Calculated when clarifier area is supplied: SOR and solids loading at average
+    flow and at the event flow, each against its own limit. Otherwise the manual
+    clarifier_stress_flag and a flow-ratio heuristic are used.
+
+Settleability:
+  - With wp.svi_mLg supplied, the solids loading limit comes from solids flux
+    theory (Daigger 1995 SVI correlation, state point analysis, 0.80 rating on
+    settling velocity). Average flow is checked for thickening at the current RAS;
+    a flow peak is checked against the overflow criterion, with the RAS rate needed
+    to thicken reported alongside. inDENSE is modelled as an SVI reduction to 80 mL/g, or to a site value
+    given in wp.indense_target_svi_mLg. Without it, fixed
+    typical limits and the flat 1.3x inDENSE factor are used.
+
+inDENSE screening:
+  - When the clarifier is constraining (>= 85% of its limit, or flagged), the
+    decision layer puts inDENSE forward and tests the 1.3x clarifier capacity
+    factor against the calculated loading (indense_sufficient).
+
 Key distinction enforced:
   - OxyFAS = hybrid (MLSS + clarifier + recycle still matter)
   - OxyFILM = pure biofilm, no MLSS (V1 stub only)
@@ -40,6 +65,50 @@ _MABR_O2_AREA_O2_MULT     = 4.0     # enriched/pure O2 multiplier
 _MABR_MODULE_AREA_M2       = 1452.0  # m² per OxyFAS Gen4 module
 _MABR_MODULE_O2_KGD_AIR    = 17.0    # kgO2/d per module on air (spec cap)
 
+# Load-based membrane utilisation (scale-aware)
+_O2_PER_N_NITRIFIED        = 4.57    # kg O2 / kg NH4-N nitrified (stoichiometric)
+_MABR_DESIGN_NH4_FRACTION  = 0.30    # default share of NH4 load carried by the membrane
+                                     # (matches domains/wastewater/technologies/mabr_bnr.py)
+_NH4_OF_TN_FALLBACK        = 0.70    # NH4-N / TN when only a TN load is supplied
+
+# Secondary clarifier loading limits (hybrid OxyFAS still depends on the clarifier).
+# SOR limits match waterpoint_engine (_SOR_WARN_M_HR / _SOR_LIMIT_M_HR).
+# SLR limits: Metcalf & Eddy 5th Ed., secondary clarifiers after air activated
+# sludge — average 4–6 kg/m²·h, peak 8 kg/m²·h.
+_CLAR_SOR_AVG_LIMIT_M_H    = 1.0
+_CLAR_SOR_PEAK_LIMIT_M_H   = 1.5
+_CLAR_SLR_AVG_LIMIT_KG_M2H = 6.0
+_CLAR_SLR_PEAK_LIMIT_KG_M2H = 8.0
+_CLAR_RAS_RATIO_DEFAULT    = 1.0     # RAS / average flow when not supplied
+
+# inDENSE (hydrocyclone sludge densification) — same conservative clarifier capacity
+# factor as stack_generator (published range 1.2–1.5×).
+_INDENSE_CLARIFIER_FACTOR  = 1.3
+
+# SVI-based solids flux limit (state point analysis), used when an SVI is supplied.
+#   Settling velocity: Vs = V0 × exp(−(k1 + k2 × SVI) × X)   [m/h, X in g/L, SVI in mL/g]
+#   Daigger (1995), Water Environment Research 67(1): ln V0 = 1.871, k1 = 0.1646, k2 = 0.001586
+#   Limiting flux = minimum of X × r × Vs(X) + u × X for X >= feed MLSS, u = Q_RAS / A.
+#   r = 0.80 rating on settling velocity (1-D theory over-predicts capacity; after
+#   Ekama & Marais 2004 — value to be confirmed).
+#   A flow peak is judged on the overflow criterion SOR <= r × Vs(feed MLSS), which is
+#   RAS-independent; holding RAS constant through a peak fails thickening by construction.
+_DAIGGER_LN_V0             = 1.871
+_DAIGGER_K1                = 0.1646
+_DAIGGER_K2                = 0.001586
+_FLUX_RATING               = 0.80
+_SVI_VALID_RANGE           = (35.0, 400.0)   # mL/g — range of the correlation database
+_INDENSE_TARGET_SVI        = 80.0    # mL/g — upper end of the 50–80 range in stack_generator
+
+SLR_BASIS_SVI   = "svi_flux"         # limit from SVI via solids flux theory
+SLR_BASIS_FIXED = "fixed"            # typical fixed limits, no settleability data
+
+CLAR_BASIS_CALC = "calculated"       # SOR / SLR from area, flow, MLSS and RAS
+CLAR_BASIS_FLAG = "flag"             # clarifier_stress_flag only — no area supplied
+
+UTIL_BASIS_LOAD   = "load"           # required O2 from NH4 load vs installed O2 capacity
+UTIL_BASIS_LEGACY = "legacy_proxy"   # module-count proxy (Kawana, 4 modules) — not scale-aware
+
 # Utilisation state thresholds
 _MBR_STABLE   = 0.60
 _MBR_TIGHTEN  = 0.85
@@ -47,6 +116,54 @@ _MBR_FRAGILE  = 1.00
 
 # Fouling risk proxy: sustained high util → thickening
 _FOULING_UTIL_THRESHOLD = 0.80
+
+
+def settling_velocity_m_h(svi_ml_g: float, x_g_l: float) -> float:
+    """Zone settling velocity from SVI — Daigger (1995)."""
+    import math
+    return math.exp(_DAIGGER_LN_V0 - (_DAIGGER_K1 + _DAIGGER_K2 * svi_ml_g) * x_g_l)
+
+
+def limiting_solids_flux(svi_ml_g: float, feed_x_g_l: float, underflow_m_h: float,
+                         rating: float = 1.0) -> Tuple[float, float]:
+    """
+    State point analysis. Returns (limiting flux kg/m²·h, concentration g/L where it occurs).
+
+    The total flux curve is G(X) = X·rating·Vs(X) + u·X. The clarifier is safe when
+    the applied flux does not exceed the minimum of G for X >= feed concentration.
+    A minimum at the feed concentration itself is the overflow criterion
+    (Q/A <= rating·Vs at the feed MLSS); a minimum above it is the thickening criterion.
+
+    The rating derates the settling velocity, not the bulk underflow transport, so
+    the two criteria stay consistent: with enough RAS the limit tends to the
+    overflow criterion and no further.
+    """
+    best_g, best_x = float("inf"), feed_x_g_l
+    x = feed_x_g_l
+    while x <= 40.0:
+        g = x * rating * settling_velocity_m_h(svi_ml_g, x) + underflow_m_h * x
+        if g < best_g:
+            best_g, best_x = g, x
+        x += 0.01
+    return best_g, best_x
+
+
+def required_ras_ratio(svi_ml_g: float, feed_x_g_l: float, overflow_m_h: float,
+                       avg_overflow_m_h: float, rating: float = 1.0) -> Optional[float]:
+    """
+    Smallest RAS flow, as a ratio of average flow, at which the clarifier carries
+    the given overflow rate at the feed MLSS. None when the overflow criterion
+    fails (no RAS rate is enough) or more than 5× average flow would be needed.
+    """
+    if overflow_m_h >= rating * settling_velocity_m_h(svi_ml_g, feed_x_g_l):
+        return None
+    k = 0.0
+    while k <= 5.0001:
+        u = k * avg_overflow_m_h
+        if (overflow_m_h + u) * feed_x_g_l <= limiting_solids_flux(svi_ml_g, feed_x_g_l, u, rating)[0] + 1e-9:
+            return round(k, 2)
+        k += 0.05
+    return None
 
 
 # ── Result dataclass ───────────────────────────────────────────────────────────
@@ -59,6 +176,46 @@ class MABRStressResult:
     membrane_util:        float = 0.0   # required / available O2
     available_o2_kgd:     float = 0.0
     required_o2_kgd:      float = 0.0
+    util_basis:           str   = UTIL_BASIS_LEGACY
+    nh4_load_kgd:         float = 0.0   # NH4-N load used for the membrane duty (event-adjusted)
+    membrane_nh4_duty_kgd:     float = 0.0   # NH4-N the membrane is asked to nitrify
+    membrane_nh4_capacity_kgd: float = 0.0   # NH4-N the installed O2 capacity can nitrify
+    membrane_share_supported_pct: float = 0.0  # capacity as % of the NH4 load
+    design_nh4_fraction:  float = 0.0   # share of NH4 load assigned to the membrane
+    # Secondary clarifier loading (hybrid mode)
+    clarifier_basis:      str   = CLAR_BASIS_FLAG
+    clarifier_util:       float = 0.0   # worst loading / limit (0 when not calculated)
+    clarifier_governing:  str   = ""    # which check governs
+    clarifier_sor_avg_m_h:        float = 0.0
+    clarifier_sor_event_m_h:      float = 0.0
+    clarifier_slr_avg_kg_m2_h:    float = 0.0
+    clarifier_slr_event_kg_m2_h:  float = 0.0
+    clarifier_event_flow_mld:     float = 0.0
+    clarifier_overloaded: bool  = False
+    clarifier_slr_basis:  str   = ""    # SLR_BASIS_SVI or SLR_BASIS_FIXED ("" when no MLSS)
+    clarifier_svi_ml_g:   float = 0.0
+    clarifier_flux_limit_kg_m2_h: float = 0.0   # rated limiting flux (SVI basis only)
+    clarifier_settling_velocity_m_h: float = 0.0  # Vs at the feed MLSS (SVI basis only)
+    indense_basis:        str   = ""    # how the inDENSE case was derived
+    indense_target_svi_ml_g: float = 0.0   # SVI assumed with inDENSE (SVI basis only)
+    # SVI basis only. A flow peak is tested against the overflow criterion — the
+    # overflow rate must stay below the rated settling velocity at the feed MLSS,
+    # which no RAS rate can overcome — and the RAS rate needed to thicken is reported.
+    # (At a fixed RAS a multiple-of-ADWF peak always fails the thickening check,
+    # so that figure is reported for information only.)
+    clarifier_settling_velocity_indense_m_h: float = 0.0
+    clarifier_event_sor_limit_m_h:           float = 0.0   # rating × Vs at feed MLSS
+    clarifier_event_sor_limit_indense_m_h:   float = 0.0
+    event_sor_exceeds_settling:          bool = False
+    event_sor_exceeds_settling_indense:  bool = False
+    event_ras_current_ratio:             float = 0.0   # RAS / average flow as supplied
+    event_ras_required_ratio:            float = 0.0   # 0 when not achievable or no event
+    event_ras_required_ratio_indense:    float = 0.0
+    clarifier_util_event_constant_ras:   float = 0.0   # information only
+    # inDENSE screening — set when the clarifier is constraining
+    indense_candidate:           bool  = False
+    clarifier_util_with_indense: float = 0.0   # clarifier_util / 1.3 (0 when not calculated)
+    indense_sufficient:          bool  = False # brings calculated loading back under the limit
     fouling_risk:         bool  = False
     mixing_adequate:      bool  = True
     hybrid_constrained:   bool  = False # clarifier/MLSS limiting
@@ -135,24 +292,75 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
             avail_o2 = (mem_area_m2 * _MABR_O2_AREA_AIR_G_M2D) / 1000.0
     result.available_o2_kgd = round(avail_o2, 1)
 
-    # ── MABR utilisation — module-normalised proxy ────────────────────────────
-    # Calibrated to Kawana: 4 modules at DWF = Stable (util ~0.50).
-    # Direct module-load model: util = (flow_ratio × load_factor) / (n_modules × CAP_FACTOR)
-    # CAP_FACTOR = 0.50 (normalisation constant for 4-module full-design at DWF).
-    # Adjustments: high NHx margin → lower load; low NHx margin → higher load.
-    _REF_CAP_FACTOR = 0.50
-    # NHx margin adjustment: if NHx is well below target, membrane is coping (lower util)
-    _nit_load_factor = 1.0
-    if wp.effluent_nh4_mg_l is not None and wp.nh4_target_mg_l is not None:
-        _margin = wp.nh4_target_mg_l - wp.effluent_nh4_mg_l
-        if _margin > 0.5:
-            _nit_load_factor = 0.75   # plenty of margin → lower membrane load
-        elif _margin < 0.1:
-            _nit_load_factor = 1.30   # near limit → membrane is working hard
-    membrane_util = (flow_ratio * _nit_load_factor) / max(1, n_modules) / _REF_CAP_FACTOR
+    # ── MABR utilisation ──────────────────────────────────────────────────────
+    # Preferred (scale-aware): required membrane O2 / installed membrane O2.
+    #   duty      = NH4-N load × event load ratio × membrane design share
+    #   required  = duty × 4.57 kg O2/kg N
+    #   util      = required / available
+    # Used whenever an NH4-N (or TN) mass load is supplied. Utilisation then
+    # scales with plant load and installed membrane area, at any plant size.
+    #
+    # Fallback (legacy): module-count proxy calibrated to Kawana (4 modules at
+    # DWF = util 0.50). It ignores plant load, so it is only meaningful for
+    # plants of Kawana's size. Used only when no nitrogen load is available.
+    _load      = getattr(wp, "current_load", None)
+    _nh4_base  = getattr(_load, "nh4_kg_d", None) if _load else None
+    _nh4_src   = "NH4 load"
+    if not _nh4_base:
+        _tn = getattr(_load, "tn_kg_d", None) if _load else None
+        if _tn:
+            _nh4_base = _tn * _NH4_OF_TN_FALLBACK
+            _nh4_src  = f"NH4 est. as {_NH4_OF_TN_FALLBACK:.0%} of TN load"
 
-    # Report equivalent O2 values for transparency
-    req_o2 = membrane_util * avail_o2
+    if _nh4_base and avail_o2 > 0:
+        # Event load ratio: mass-load ratio if the flow scenario supplies one,
+        # otherwise the flow ratio (conservative: assumes load rises with flow).
+        _bod_base = getattr(_load, "bod_kg_d", None)
+        _bod_adj  = getattr(wp, "flow_adjusted_bod_kg_d", None)
+        if _bod_base and _bod_adj:
+            load_ratio, _ratio_src = _bod_adj / _bod_base, "mass-load ratio"
+        elif abs(flow_ratio - 1.0) > 1e-9:
+            load_ratio, _ratio_src = flow_ratio, "flow ratio, no event load supplied"
+        else:
+            load_ratio, _ratio_src = 1.0, ""
+
+        _frac = getattr(wp, "mabr_design_nh4_fraction", None)
+        if not _frac or _frac <= 0:
+            _frac = _MABR_DESIGN_NH4_FRACTION
+        _frac = min(1.0, _frac)
+
+        nh4_load  = _nh4_base * load_ratio
+        duty_n    = nh4_load * _frac
+        cap_n     = avail_o2 / _O2_PER_N_NITRIFIED
+        req_o2    = duty_n * _O2_PER_N_NITRIFIED
+        membrane_util = req_o2 / avail_o2
+
+        result.util_basis                   = UTIL_BASIS_LOAD
+        result.nh4_load_kgd                 = round(nh4_load, 1)
+        result.membrane_nh4_duty_kgd        = round(duty_n, 1)
+        result.membrane_nh4_capacity_kgd    = round(cap_n, 1)
+        result.membrane_share_supported_pct = round(cap_n / nh4_load * 100.0, 1)
+        result.design_nh4_fraction          = round(_frac, 3)
+        _basis_note = (
+            f" | membrane carries {_frac:.0%} of {nh4_load:.0f} kgN/d ({_nh4_src}"
+            f"{', ' + _ratio_src if _ratio_src else ''}); "
+            f"installed area supports {cap_n / nh4_load:.0%}"
+        )
+    else:
+        _REF_CAP_FACTOR = 0.50
+        # NHx margin adjustment: if NHx is well below target, membrane is coping (lower util)
+        _nit_load_factor = 1.0
+        if wp.effluent_nh4_mg_l is not None and wp.nh4_target_mg_l is not None:
+            _margin = wp.nh4_target_mg_l - wp.effluent_nh4_mg_l
+            if _margin > 0.5:
+                _nit_load_factor = 0.75   # plenty of margin → lower membrane load
+            elif _margin < 0.1:
+                _nit_load_factor = 1.30   # near limit → membrane is working hard
+        membrane_util = (flow_ratio * _nit_load_factor) / max(1, n_modules) / _REF_CAP_FACTOR
+        req_o2 = membrane_util * avail_o2
+        result.util_basis = UTIL_BASIS_LEGACY
+        _basis_note = " | module-count proxy: no nitrogen load supplied, not scale-aware"
+
     result.required_o2_kgd = round(req_o2, 1)
     result.membrane_util = round(membrane_util, 3)
 
@@ -161,6 +369,7 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
         f"{req_o2:.1f} kgO2/d required vs {avail_o2:.1f} kgO2/d available "
         f"({'enriched' if (enriched or pure_o2) else 'air'}, "
         f"{n_modules} module{'s' if n_modules > 1 else ''}, {mem_area_m2:.0f} m\u00b2)"
+        f"{_basis_note}"
     )
     result.domains.append(("Membrane O\u2082 delivery", membrane_util, detail_a))
 
@@ -204,14 +413,156 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
         if clar_stress:             hybrid_util = max(hybrid_util, 0.80)
         if not clar_avail:          hybrid_util = max(hybrid_util, 0.90)
         if mlss and mlss > 6500:    hybrid_util = max(hybrid_util, 0.70)
-        if flow_ratio > 1.5:        hybrid_util = min(1.2, hybrid_util + (flow_ratio - 1.5) * 0.15)
-        result.hybrid_constrained = hybrid_util > 0.65
+
+        # Clarifier loading — calculated when the clarifier area is known.
+        #   SOR = Q / A                      (m/h)
+        #   SLR = (Q + Q_RAS) × MLSS / A     (kg/m²·h), RAS held at ratio × average flow
+        # Checked at average flow and at the event flow (the larger of the
+        # scenario flow and the design peak flow), each against its own limit.
+        _limits   = getattr(wp, "process_limits", None)
+        clar_area = (getattr(wp, "clarifier_area_m2", None)
+                     or (getattr(_limits, "clarifier_capacity_m2", None) if _limits else None))
+        _avg_flow = wp.average_flow_mld
+        _clar_detail = ""
+        if clar_area and clar_area > 0 and _avg_flow and _avg_flow > 0:
+            q_avg_m3h   = _avg_flow * 1000.0 / 24.0
+            _event_mld  = max(adj_flow, getattr(wp, "peak_flow_mld", None) or 0.0, _avg_flow)
+            q_evt_m3h   = _event_mld * 1000.0 / 24.0
+            sor_avg     = q_avg_m3h / clar_area
+            sor_evt     = q_evt_m3h / clar_area
+            checks = [("SOR at average flow", sor_avg / _CLAR_SOR_AVG_LIMIT_M_H,
+                       f"{sor_avg:.2f} m/h vs {_CLAR_SOR_AVG_LIMIT_M_H:.1f}")]
+            if _event_mld > _avg_flow * 1.001:
+                checks.append((f"SOR at {_event_mld / _avg_flow:.1f}\u00d7 ADWF",
+                               sor_evt / _CLAR_SOR_PEAK_LIMIT_M_H,
+                               f"{sor_evt:.2f} m/h vs {_CLAR_SOR_PEAK_LIMIT_M_H:.1f}"))
+            _ras_note = ""
+            if mlss and mlss > 0:
+                _ras = ras_ratio if (ras_ratio is not None and ras_ratio >= 0) else _CLAR_RAS_RATIO_DEFAULT
+                if ras_ratio is None:
+                    _ras_note = f", RAS {_ras:.0%} assumed"
+                q_ras_m3h = q_avg_m3h * _ras
+                x_kg_m3   = mlss / 1000.0
+                slr_avg   = (q_avg_m3h + q_ras_m3h) * x_kg_m3 / clar_area
+                slr_evt   = (q_evt_m3h + q_ras_m3h) * x_kg_m3 / clar_area
+                _svi = getattr(wp, "svi_mLg", None)
+                _flux_ind = None      # rated flux limit with inDENSE (SVI basis only)
+                if _svi and _svi > 0:
+                    # Solids flux limit from SVI (state point analysis, rated settling velocity).
+                    #   Average flow: applied flux vs limiting flux at the current RAS rate.
+                    #   Event flow:   overflow rate vs rated settling velocity at the feed MLSS
+                    #                 (RAS-independent), plus the RAS rate needed to thicken.
+                    _r        = _FLUX_RATING
+                    _u        = q_ras_m3h / clar_area
+                    _flux_lim = limiting_solids_flux(_svi, x_kg_m3, _u, _r)[0]
+                    _vs       = settling_velocity_m_h(_svi, x_kg_m3)
+                    _sor_lim  = _r * _vs
+                    _svi_note = f" (SVI {_svi:.0f} mL/g"
+                    if not (_SVI_VALID_RANGE[0] <= _svi <= _SVI_VALID_RANGE[1]):
+                        _svi_note += ", outside correlation range"
+                    _svi_note += ")"
+                    checks.append(("solids flux at average flow", slr_avg / _flux_lim,
+                                   f"{slr_avg:.1f} kg/m\u00b2\u00b7h vs {_flux_lim:.1f}{_svi_note}"))
+                    _ind_target = getattr(wp, "indense_target_svi_mLg", None)
+                    if not _ind_target or _ind_target <= 0:
+                        _ind_target = _INDENSE_TARGET_SVI
+                    _svi_ind     = min(_svi, _ind_target)
+                    _flux_ind    = limiting_solids_flux(_svi_ind, x_kg_m3, _u, _r)[0]
+                    _vs_ind      = settling_velocity_m_h(_svi_ind, x_kg_m3)
+                    _sor_lim_ind = _r * _vs_ind
+                    _is_event    = _event_mld > _avg_flow * 1.001
+                    if _is_event:
+                        checks.append((f"overflow rate vs settling velocity at {_event_mld / _avg_flow:.1f}\u00d7 ADWF",
+                                       sor_evt / _sor_lim,
+                                       f"{sor_evt:.2f} m/h vs {_sor_lim:.2f}{_svi_note}"))
+                        _req     = required_ras_ratio(_svi, x_kg_m3, sor_evt, sor_avg, _r)
+                        _req_ind = required_ras_ratio(_svi_ind, x_kg_m3, sor_evt, sor_avg, _r)
+                        result.event_ras_required_ratio         = _req or 0.0
+                        result.event_ras_required_ratio_indense = _req_ind or 0.0
+                        result.clarifier_util_event_constant_ras = round(slr_evt / _flux_lim, 3)
+                        if _req and _req > _ras + 1e-9:
+                            _ras_note += f", event RAS needed {_req:.0%} of ADWF (current {_ras:.0%})"
+                    result.clarifier_slr_basis             = SLR_BASIS_SVI
+                    result.clarifier_svi_ml_g              = round(_svi, 1)
+                    result.clarifier_flux_limit_kg_m2_h    = round(_flux_lim, 2)
+                    result.clarifier_settling_velocity_m_h = round(_vs, 2)
+                    result.clarifier_settling_velocity_indense_m_h = round(_vs_ind, 2)
+                    result.clarifier_event_sor_limit_m_h         = round(_sor_lim, 2)
+                    result.clarifier_event_sor_limit_indense_m_h = round(_sor_lim_ind, 2)
+                    result.event_ras_current_ratio            = round(_ras, 2)
+                    result.event_sor_exceeds_settling         = _is_event and sor_evt >= _sor_lim
+                    result.event_sor_exceeds_settling_indense = _is_event and sor_evt >= _sor_lim_ind
+                else:
+                    checks.append(("solids loading at average flow", slr_avg / _CLAR_SLR_AVG_LIMIT_KG_M2H,
+                                   f"{slr_avg:.1f} kg/m\u00b2\u00b7h vs {_CLAR_SLR_AVG_LIMIT_KG_M2H:.0f}"))
+                    if _event_mld > _avg_flow * 1.001:
+                        checks.append((f"solids loading at {_event_mld / _avg_flow:.1f}\u00d7 ADWF",
+                                       slr_evt / _CLAR_SLR_PEAK_LIMIT_KG_M2H,
+                                       f"{slr_evt:.1f} kg/m\u00b2\u00b7h vs {_CLAR_SLR_PEAK_LIMIT_KG_M2H:.0f}"))
+                    result.clarifier_slr_basis = SLR_BASIS_FIXED
+                result.clarifier_slr_avg_kg_m2_h   = round(slr_avg, 2)
+                result.clarifier_slr_event_kg_m2_h = round(slr_evt, 2)
+            else:
+                _ras_note = ", MLSS not supplied \u2014 SOR only"
+            _gov_name, clar_util, _gov_val = max(checks, key=lambda c: c[1])
+            result.clarifier_basis          = CLAR_BASIS_CALC
+            result.clarifier_util           = round(clar_util, 3)
+            result.clarifier_governing      = f"{_gov_name}: {_gov_val} limit"
+            result.clarifier_sor_avg_m_h    = round(sor_avg, 2)
+            result.clarifier_sor_event_m_h  = round(sor_evt, 2)
+            result.clarifier_event_flow_mld = round(_event_mld, 2)
+            result.clarifier_overloaded     = clar_util >= 1.0
+            hybrid_util = max(hybrid_util, clar_util)
+            _clar_detail = (
+                f"clarifier {clar_area:.0f} m\u00b2 at {clar_util:.0%} of limit \u2014 "
+                f"{_gov_name} {_gov_val}{_ras_note}"
+            )
+            # A calculated clarifier is constraining once it reaches the tightening band;
+            # the manual flag and MLSS heuristics keep their original trigger.
+            result.hybrid_constrained = (
+                clar_util >= _MBR_TIGHTEN or clar_stress or not clar_avail
+                or bool(mlss and mlss > 6500)
+            )
+            # inDENSE screening: densified sludge raises allowable clarifier loading.
+            if clar_util >= _MBR_TIGHTEN or clar_stress:
+                if result.clarifier_slr_basis == SLR_BASIS_SVI:
+                    # Model inDENSE as an SVI reduction to the target; overflow-rate
+                    # checks are unchanged because their limits are fixed.
+                    _sor_worst = max(c[1] for c in checks if c[0].startswith("SOR"))
+                    _with = max(_sor_worst, slr_avg / _flux_ind,
+                                (sor_evt / _sor_lim_ind) if _is_event else 0.0)
+                    result.indense_target_svi_ml_g = round(_ind_target, 1)
+                    if result.clarifier_svi_ml_g <= _ind_target:
+                        result.indense_basis = (
+                            f"SVI is already {result.clarifier_svi_ml_g:.0f} mL/g, at or below the "
+                            f"{_ind_target:.0f} mL/g inDENSE target \u2014 little further gain expected"
+                        )
+                    else:
+                        result.indense_basis = (
+                            f"SVI reduced from {result.clarifier_svi_ml_g:.0f} to "
+                            f"{_ind_target:.0f} mL/g; allowable overflow rate at this MLSS "
+                            f"{_sor_lim:.2f} \u2192 {_sor_lim_ind:.2f} m/h"
+                            + ("; fixed overflow-rate limit then governs" if _sor_worst >= _with - 1e-9 else "")
+                        )
+                else:
+                    _with = clar_util / _INDENSE_CLARIFIER_FACTOR
+                    result.indense_basis = f"{_INDENSE_CLARIFIER_FACTOR:.1f}\u00d7 clarifier capacity factor (no SVI supplied)"
+                result.indense_candidate           = True
+                result.clarifier_util_with_indense = round(_with, 3)
+                result.indense_sufficient          = _with < 1.0
+        else:
+            # No clarifier area: flags and a flow-ratio heuristic only.
+            if flow_ratio > 1.5:    hybrid_util = min(1.2, hybrid_util + (flow_ratio - 1.5) * 0.15)
+            result.hybrid_constrained = hybrid_util > 0.65
+            result.indense_candidate  = bool(clar_stress)   # flagged, not quantified
         result.domains.append((
             "Hybrid AS integration",
             hybrid_util,
-            f"MLSS={mlss:.0f} mg/L" if mlss else
-            f"clarifier={'ok' if clar_avail else 'unavailable'} | "
-            f"flow {flow_ratio:.1f}\u00d7 ADWF",
+            _clar_detail or (
+                f"MLSS={mlss:.0f} mg/L" if mlss else
+                f"clarifier={'ok' if clar_avail else 'unavailable'} | "
+                f"flow {flow_ratio:.1f}\u00d7 ADWF"
+            ),
         ))
 
     # ── Domain E: Carbon / denitrification ────────────────────────────────────
@@ -291,6 +642,8 @@ def calculate_mabr_stress(wp) -> MABRStressResult:
         result.confidence = "Medium"
     else:
         result.confidence = "Low"
+    if result.util_basis == UTIL_BASIS_LEGACY and result.confidence == "High":
+        result.confidence = "Medium"   # proxy ignores plant load
 
     # ── Rationale ─────────────────────────────────────────────────────────────
     result.rationale = _mabr_rationale(
@@ -427,15 +780,25 @@ def detect_mabr_failure_modes(wp, mabr: MABRStressResult) -> List[MABRFailureMod
     # 6. Clarifier limitation in hybrid mode
     clar_dep = getattr(wp, "mabr_clarifier_dependent", True)
     clar_str = getattr(wp, "clarifier_stress_flag", False)
-    if clar_dep and clar_str:
+    clar_over = getattr(mabr, "clarifier_overloaded", False)
+    clar_tight = (getattr(mabr, "clarifier_basis", "") == CLAR_BASIS_CALC
+                  and mabr.clarifier_util >= _MBR_TIGHTEN)
+    if clar_dep and (clar_str or clar_over or clar_tight):
+        _calc = ""
+        if getattr(mabr, "clarifier_basis", "") == CLAR_BASIS_CALC:
+            _calc = (
+                f" Calculated loading is {mabr.clarifier_util:.0%} of the limit "
+                f"({mabr.clarifier_governing})."
+            )
         modes.append(MABRFailureMode(
             title="Clarifier limitation in hybrid mode",
             description=(
                 "Hybrid MABR operation is being limited by downstream solids separation. "
                 "Elevated MLSS from intensified biological operation may be increasing "
                 "clarifier loading beyond its design SOR, risking solids carryover."
+                + _calc
             ),
-            severity="High",
+            severity="High" if (clar_str or clar_over) else "Medium",
         ))
 
     # 7. Air distribution / module imbalance
@@ -571,6 +934,72 @@ def generate_mabr_decisions(
         )
         short.append(
             "Maintain biofilm control / scour routine to preserve membrane performance."
+        )
+
+    # ── Medium-term — clarifier relief first when the clarifier is the limit ───
+    if getattr(mabr, "indense_candidate", False):
+        _x = _INDENSE_CLARIFIER_FACTOR
+        if mabr.clarifier_basis == CLAR_BASIS_CALC:
+            _now, _with = mabr.clarifier_util, mabr.clarifier_util_with_indense
+            if mabr.clarifier_slr_basis == SLR_BASIS_SVI:
+                _lead = f"Basis: {mabr.indense_basis}. Calculated loading goes from "
+            else:
+                _lead = f"At the {_x:.1f}\u00d7 clarifier capacity factor, calculated loading falls from "
+            if mabr.indense_sufficient:
+                _verdict = (
+                    f"{_lead}{_now:.0%} to {_with:.0%} of the limit \u2014 inDENSE alone restores headroom."
+                )
+            else:
+                _verdict = (
+                    f"{_lead}{_now:.0%} to {_with:.0%} of the limit \u2014 inDENSE alone does not clear the "
+                    "overload; combine it with additional clarifier area, peak flow attenuation "
+                    "or a storm operating mode."
+                )
+        else:
+            _verdict = (
+                f"Clarifier stress is flagged but not quantified \u2014 supply clarifier area, MLSS "
+                f"and RAS ratio to test the {_x:.1f}\u00d7 capacity factor against the actual loading."
+            )
+        medium.append(
+            "Evaluate inDENSE (hydrocyclone sludge densification) to relieve the secondary "
+            "clarifier before adding clarifier area \u2014 the hybrid MABR raises MLSS and the "
+            "clarifier, not the membrane, is limiting. " + _verdict
+        )
+        if mabr.clarifier_slr_basis == SLR_BASIS_SVI and mabr.clarifier_event_flow_mld > (wp.average_flow_mld or 0) * 1.001:
+            _sor  = mabr.clarifier_sor_event_m_h
+            _lim, _limi = mabr.clarifier_event_sor_limit_m_h, mabr.clarifier_event_sor_limit_indense_m_h
+            _cur  = mabr.event_ras_current_ratio
+            if mabr.event_sor_exceeds_settling_indense:
+                _ras = (
+                    f"event overflow rate {_sor:.2f} m/h exceeds the allowable rate at this MLSS both now "
+                    f"({_lim:.2f} m/h) and with inDENSE ({_limi:.2f} m/h), so no RAS rate makes this "
+                    "condition safe \u2014 it needs lower MLSS to the clarifier (step feed / storm mode), "
+                    "more clarifier area or peak flow attenuation."
+                )
+            elif mabr.event_sor_exceeds_settling:
+                _need = mabr.event_ras_required_ratio_indense
+                _ras = (
+                    f"event overflow rate {_sor:.2f} m/h exceeds the allowable rate at this MLSS now "
+                    f"({_lim:.2f} m/h) but not with inDENSE ({_limi:.2f} m/h)"
+                    + (f"; with inDENSE the event needs RAS of about {_need:.0%} of ADWF (current {_cur:.0%})"
+                       if _need else "; with inDENSE the RAS rate needed exceeds 500% of ADWF")
+                    + " \u2014 confirm RAS pumping capacity."
+                )
+            else:
+                _need = mabr.event_ras_required_ratio
+                _ras = (
+                    f"event overflow rate {_sor:.2f} m/h is within the allowable rate at this MLSS "
+                    f"({_lim:.2f} m/h)"
+                    + (f"; the event needs RAS of about {_need:.0%} of ADWF (current {_cur:.0%})"
+                       if _need else "; the RAS rate needed exceeds 500% of ADWF")
+                    + " \u2014 confirm RAS pumping capacity."
+                )
+            medium.append("Storm RAS strategy: " + _ras)
+        medium.append(
+            "inDENSE checks: gain is a steady-state settleability improvement (SVI typically "
+            ">150 to 50\u201380 mL/g over 4\u20138 weeks), not instantaneous storm protection; "
+            "confirm current SVI and solids flux by settling tests, and confirm an anaerobic "
+            "selector zone is available for sustained densification."
         )
 
     # ── Medium-term — MABR-first optimisation before civil expansion ───────────
