@@ -598,7 +598,29 @@ def _render_assumptions_panel(scenario) -> None:
         )
 
 
+def _render_primary_clarifier_decision(scenario) -> None:
+    """The engine's call on primary clarifiers for this option, with the condition behind it."""
+    import pandas as pd
+    tp = ((scenario.domain_specific_outputs or {}).get("technology_performance", {}) or {})
+    for _code, _perf in tp.items():
+        d = (_perf or {}).get("primary_clarifier_decision")
+        if not d:
+            continue
+        (st.success if d.get("include") else st.info)("**Primary clarifiers.** " + d.get("summary", ""))
+        if d.get("checks"):
+            with st.expander("How the engine decided on primary clarifiers"):
+                st.dataframe(pd.DataFrame([{"Condition": c["name"], "Met": "Yes" if c["passed"] else "No",
+                                            "Basis": c["detail"]} for c in d["checks"]]),
+                             use_container_width=True, hide_index=True)
+                st.caption("Primary clarifiers are included only where every condition is met. "
+                           "Overrule the engine on the Treatment Selection page.")
+
+
 def _render_engineering_tab(scenario, ps_highlight) -> None:
+    try:
+        _render_primary_clarifier_decision(scenario)
+    except Exception:
+        pass
     _render_calculation_basis(scenario, ps_highlight)
 
 

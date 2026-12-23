@@ -320,6 +320,8 @@ class WastewaterDomainInterface:
                 "peak_flow_factor":             inputs.peak_flow_factor,
                 # DO setpoint — used by aeration energy calculation (SOTR driving force)
                 "do_setpoint_mg_l":             inputs.do_setpoint_mg_l,
+                # Sludge route — primary sludge has an energy credit only with digestion
+                "anaerobic_digestion_available": bool(getattr(inputs, "anaerobic_digestion_available", False)),
             }
             for k, v in influent_overrides.items():
                 if v is not None:
@@ -339,7 +341,34 @@ class WastewaterDomainInterface:
                 if v is not None:
                     tech_instance.assumptions.engineering_assumptions[k] = v
 
-            tech_result = tech_instance.calculate(inputs.design_flow_mld, tech_inputs)
+            # ── Primary clarifiers: the engine decides unless the user has ────
+            if hasattr(tech_inputs, "include_primary_clarifier"):
+                from dataclasses import replace as _replace
+                from domains.wastewater import primary_clarifier_decision as _pcd
+                _mode = _pcd.resolve_mode(tech_inputs)
+                _run = lambda inc: tech_instance.calculate(
+                    inputs.design_flow_mld, _replace(tech_inputs, include_primary_clarifier=inc))
+                if _mode == _pcd.MODE_AUTO:
+                    _eng = tech_instance.assumptions.engineering_assumptions
+                    tech_result, _decision = _pcd.decide(
+                        _run, inputs.design_flow_mld,
+                        bool(getattr(inputs, "anaerobic_digestion_available", False)),
+                        {k: v for k, v in effluent_overrides.items() if v is not None},
+                        min_flow_mld=float(_eng.get("primary_clarifier_min_flow_mld", _pcd.DEFAULT_MIN_FLOW_MLD)),
+                        methanol_tolerance_kg_d=float(_eng.get("primary_clarifier_methanol_tolerance_kg_d",
+                                                               _pcd.DEFAULT_METHANOL_TOLERANCE_KG_D)))
+                else:
+                    tech_result = _run(_mode == _pcd.MODE_INCLUDE)
+                    _decision = _pcd.user_decision(_mode)
+                tech_result.performance.additional["primary_clarifier_decision"] = _decision.to_dict()
+                tech_result.performance.additional["primary_clarifier_mode"] = _decision.mode
+                tech_result.performance.additional["include_primary_clarifier"] = _decision.include
+                # performance_outputs was built when the calculation finished: keep it in step
+                for _k in ("primary_clarifier_decision", "primary_clarifier_mode", "include_primary_clarifier"):
+                    tech_result.performance_outputs[_k] = tech_result.performance.additional[_k]
+                tech_result.notes.add_assumption(_decision.summary)
+            else:
+                tech_result = tech_instance.calculate(inputs.design_flow_mld, tech_inputs)
 
             # ── Compliance check ──────────────────────────────────────────
             # Compare technology output against effluent targets and add warnings
