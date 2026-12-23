@@ -147,7 +147,10 @@ def test_membrane_mechanical_scope():
     scour = b.find("Membrane scour air blowers", "C")
     rating = float(scour.description.split(": ")[1].split(" kW")[0])
     assert rating >= 55.0                                                  # 6,900 Nm3/h at 40 kPa needs ~105 kW over two duty units
-    assert any("scour" in w for w in b.warnings)
+    assert not any("scour" in w for w in b.warnings)                     # process model and blower sizing agree
+    r, _ = _boq(["mbr"])
+    absorbed = float(scour.basis.split("; ")[-1].split(" kW absorbed")[0])
+    assert abs(r.technology_results["mbr"].energy.membrane_kwh_day / 24.0 - absorbed) / absorbed < 0.05
     assert b.find("Permeate turbidity", "D").quantity == 2
 
 

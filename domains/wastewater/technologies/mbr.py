@@ -298,10 +298,12 @@ class MBRTechnology(BaseTechnology):
 
         # ── 6. Energy: membrane scour aeration ────────────────────────────
         sad        = self._get_eng("mbr_sad", _cfg["sad_m3_m2_h"])   # Nm³ air/m² membrane/h
-        scour_kwh  = sad * mem_area_m2 * 24.0 * 0.006  # 0.006 kWh/m³ air (Judd 2011)
-        # Compression energy at ~60 kPa (4.5m submergence + 15 kPa losses):
-        # ~0.006 kWh/m³ air. This gives scour ≈ 100–150 kWh/ML, total MBR ≈ 400–600 kWh/ML
-        # consistent with full-scale data (WEF MOP 36, Judd 2011 Table 3.3)
+        # Scour blower power from air flow and pressure (adiabatic compression). The earlier
+        # fixed 0.006 kWh per m³ of air was about 2.5 times too low for 40 kPa delivery.
+        from core.engineering.blowers import scour_kwh_per_nm3, SCOUR_PRESSURE_KPA, SCOUR_BLOWER_EFFICIENCY
+        scour_kpa  = self._get_eng("mbr_scour_pressure_kpa", SCOUR_PRESSURE_KPA)
+        scour_unit = scour_kwh_per_nm3(scour_kpa, SCOUR_BLOWER_EFFICIENCY)      # kWh per Nm³ of air
+        scour_kwh  = sad * mem_area_m2 * 24.0 * scour_unit
 
         r.notes.add_assumption(
             f"Membrane SAD = {sad} m³ air/m²/h (Judd 2011 Table 3.3) → "
