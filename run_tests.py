@@ -68,6 +68,12 @@ def main():
          "BioPoint Decision Intelligence Layer (4 tests)", False),
         (ROOT / "tests/test_aquapoint_dil.py",
          "AquaPoint Decision Intelligence Layer (5 tests)", False),
+        (ROOT / "apps/biosolids_app/tests/test_mad.py",
+         "BioPoint anaerobic digestion (MAD) engine (93 checks)", False),
+        (ROOT / "apps/biosolids_app/tests/test_carbon_ghg.py",
+         "BioPoint carbon / GHG engine (136 checks)", False),
+        (ROOT / "tests/test_purepoint_engine.py",
+         "PurePoint reasoning engine (15 tests)", False),
         (ROOT / "tests/test_mabr_decision_layer.py",
          "MABR Decision Layer (6 tests)", False),
         (ROOT / "tests/test_intensification_factors.py",
@@ -113,7 +119,7 @@ def main():
         print("  ✅ ALL TESTS PASSED")
         if not args.fast:
             print("  Platform is release-ready.")
-            print("  Run: streamlit run apps/wastewater_app/app.py")
+            print("  Run: streamlit run apps/main_app.py")
     print("=" * 70 + "\n")
     return 0 if failed_count == 0 else 1
 

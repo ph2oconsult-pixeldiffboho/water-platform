@@ -15,8 +15,20 @@ Given wastewater treatment options and site conditions, the platform:
 6. **Frames** the decision for executives: two options, what you get, what you accept
 7. **Produces** a full options study report in Word format
 
-Current scope: wastewater treatment (activated sludge domain).
-Stubs ready for drinking water, PRW, and biosolids.
+## The four products
+
+The platform home page (`apps/main_app.py`) launches four domain applications
+that share the engines in `core/`:
+
+| Product | Domain | App folder | What it covers |
+|---------|--------|-----------|----------------|
+| **WaterPoint** | Wastewater treatment | `apps/wastewater_app` | BNR, MBR, AGS, MABR, IFAS options studies; decision engine; input validation (IV-01..IV-27); Design Envelope; Scope 1 N2O (Whitepaper Rev 14); Technology Selection Rationale |
+| **AquaPoint** | Drinking water treatment | `apps/drinking_water_app` | Source-water reasoning engine, treatment philosophy, PFD, softening, Design Envelope, Filter Performance Comparator (algae-clogging model) |
+| **PurePoint** | Purified recycled water | `apps/prw_app` | Effluent classifier, class C / A / A+ / PRW treatment trains, LRV barrier credits, chemical matrix, CCPs, failure modes |
+| **BioPoint** | Biosolids and sludge | `apps/biosolids_app` | Digestion (MAD, THP, separate digestion), drying, pyrolysis and thermal pathways, carbon / nitrogen strategy, PFAS triggers, foaming risk, mass-energy balance |
+
+The sections below on the decision engine and benchmarks describe WaterPoint,
+the original and most heavily tested module.
 
 ---
 
@@ -24,7 +36,8 @@ Stubs ready for drinking water, PRW, and biosolids.
 
 ```bash
 pip install -r requirements.txt
-streamlit run apps/wastewater_app/app.py
+streamlit run apps/main_app.py             # platform home, all four products
+streamlit run apps/wastewater_app/app.py   # WaterPoint only
 
 python3 run_tests.py           # full test suite
 python3 run_tests.py --fast    # skip benchmarks
@@ -53,18 +66,22 @@ water_platform/
 │   ├── technology_fit.py       # Green/amber/red fit ratings
 │   └── risk_items.py           # Scenario-sensitive risk items
 │
-├── apps/wastewater_app/pages/  # 11-page Streamlit application
-│   ├── page_01-04              # Setup, inputs, selection, results
-│   ├── page_05                 # Multi-scenario comparison
-│   ├── page_06                 # Report download
-│   ├── page_09-10              # Assumptions viewer, sensitivity analysis
-│   └── page_11_decision.py     # Decision Framework
+├── core/characteriser/         # Design Envelope engine (shared by WaterPoint + AquaPoint)
+│
+├── apps/
+│   ├── main_app.py             # Platform home: launches the four products
+│   ├── wastewater_app/         # WaterPoint: decision layers + pages 00-15
+│   ├── drinking_water_app/     # AquaPoint: engine/, filter_comparator/, pages
+│   ├── prw_app/                # PurePoint: engine/reasoning/, pages 01-08
+│   └── biosolids_app/          # BioPoint: engine/, pages 00-13, own tests/
 │
 ├── tests/
 │   ├── benchmark/              # 8-scenario regression suite (282 checks)
-│   ├── core/                   # Engine unit tests
+│   ├── core/                   # Engine unit tests + characteriser suite
 │   ├── domains/wastewater/     # Engineering + decision engine tests
 │   ├── integration/            # Full pipeline integration
+│   ├── test_*_dil.py           # Decision Intelligence Layer suites per product
+│   ├── test_purepoint_engine.py
 │   └── test_release_readiness.py
 │
 └── docs/benchmark_scenarios.md
@@ -120,16 +137,30 @@ Recommendation confidence: Moderate
 
 ## Test Suite
 
+`python3 run_tests.py --fast` runs 18 test files (20 with benchmarks).
+
 | File | Tests | Covers |
 |------|-------|--------|
 | `test_costing_engine.py` | 12 | CAPEX/OPEX/LCC |
 | `test_carbon_engine.py` | 7 | Scope 1/2/3 |
 | `test_engineering_calculations.py` | 30 | O2 demand, SRT, sludge |
 | `test_bnr_mbr.py` | 16 | BNR + MBR technology |
-| `test_decision_engine.py` | 65 | Hierarchy, new fields, consistency |
+| `test_scope1_methodology.py` | 17 | Scope 1 N2O, Whitepaper Rev 14 |
+| `test_decision_engine.py` | 81 | Hierarchy, fields, two-pathway, consistency |
 | `test_wastewater_full_run.py` | 8 | Full pipeline |
-| `run_benchmarks.py` | 282 | 8 scenarios x 17 metrics + 8 decision-tension checks |
+| `test_qa_engine.py` | 30 | QA rules: model, input, cost, sludge, energy, report |
+| `test_benchmark_scenarios.py` | 57 | Legacy benchmark scenarios (skipped in `--fast`) |
+| `run_benchmarks.py` | 282 | 8 scenarios x 17 metrics + 8 decision-tension checks (skipped in `--fast`) |
+| `test_decision_intelligence.py` | 5 | WaterPoint Decision Intelligence Layer |
+| `test_biosolids_dil.py` | 4 | BioPoint Decision Intelligence Layer |
+| `test_aquapoint_dil.py` | 5 | AquaPoint Decision Intelligence Layer |
+| `apps/biosolids_app/tests/test_mad.py` | 93 | BioPoint anaerobic digestion engine |
+| `apps/biosolids_app/tests/test_carbon_ghg.py` | 136 | BioPoint carbon / GHG engine |
+| `test_purepoint_engine.py` | 15 | PurePoint classifier, LRV, warnings, CCPs |
+| `test_mabr_decision_layer.py` | 6 | MABR decision layer |
+| `test_intensification_factors.py` | 6 | InDENSE 1.3x / IFAS 1.5x |
 | `test_release_readiness.py` | 60 | Release gate |
+| `run_characteriser_tests.py` | 151 | Design Envelope engine (Phase 5) |
 
 ### Benchmark scenarios
 

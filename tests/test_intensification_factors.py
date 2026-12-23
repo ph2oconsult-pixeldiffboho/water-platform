@@ -298,3 +298,27 @@ def test_non_intensification_stage_has_zero_factor():
     assert stage.intensification_basis == "", (
         f"Default intensification_basis should be empty, got '{stage.intensification_basis}'"
     )
+
+
+def _run_all():
+    tests = [v for k, v in sorted(globals().items())
+             if k.startswith("test_") and callable(v)]
+    passed = failed = 0
+    print("\nIntensification Factors — Test Suite")
+    print("=" * 55)
+    for fn in tests:
+        try:
+            fn()
+            print(f"  PASS  {fn.__name__}")
+            passed += 1
+        except Exception as exc:
+            print(f"  FAIL  {fn.__name__}: {exc!r}")
+            failed += 1
+    print(f"\n  {passed} passed, {failed} failed")
+    print("  ✅ ALL INTENSIFICATION TESTS PASSED" if failed == 0 else "  ❌ FAILURES DETECTED")
+    return failed == 0
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _run_all() else 1)
