@@ -261,7 +261,12 @@ class BNRMBRTechnology(BaseTechnology):
 
         # Membrane scour aeration
         sad       = self._get_eng("mbr_sad", 0.30)
-        scour_kwh = sad * mem_area_m2 * 24.0 * 0.006
+        # Scour blower power from air flow and pressure (adiabatic compression). The earlier
+        # fixed 0.006 kWh per m³ of air was about 2.5 times too low for 40 kPa delivery.
+        from core.engineering.blowers import scour_kwh_per_nm3, SCOUR_PRESSURE_KPA, SCOUR_BLOWER_EFFICIENCY
+        scour_kpa  = self._get_eng("mbr_scour_pressure_kpa", SCOUR_PRESSURE_KPA)
+        scour_unit = scour_kwh_per_nm3(scour_kpa, SCOUR_BLOWER_EFFICIENCY)
+        scour_kwh = sad * mem_area_m2 * 24.0 * scour_unit
 
         # Anoxic BNR zone mixing (7 W/m³)
         mix_kwh = bnr_anoxic * 0.007 * 24.0
@@ -405,7 +410,7 @@ class BNRMBRTechnology(BaseTechnology):
         r.opex_items = [
             CostItem("Electricity — biological aeration", "electricity_per_kwh", bio_aer_kwh, "kWh/day"),
             CostItem("Electricity — membrane scour", "electricity_per_kwh", scour_kwh, "kWh/day",
-                     notes="Membrane tank scour aeration at corrected 0.006 kWh/m³ air"),
+                     notes="Membrane tank scour air: adiabatic compression to 40 kPa at 0.70 blower efficiency"),
             CostItem("Electricity — mixing, RAS/MLR/WAS & ancillary", "electricity_per_kwh",
                      mix_kwh + perm_kwh + ras_kwh + mlr_kwh + was_kwh + ancillary_kwh, "kWh/day",
                      notes="Anoxic mixing + permeate pump + RAS + MLR(4×Q) + WAS + plant ancillary"),

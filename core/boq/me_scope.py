@@ -13,6 +13,7 @@ powered item becomes a duty/standby motor group.
 from __future__ import annotations
 
 import math
+from core.engineering.blowers import adiabatic_blower_kw
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -137,14 +138,6 @@ def std_kva(kva: float) -> Tuple[int, float]:
 
 def _n_duty_blowers(peak_kw: float) -> int:
     return 2 if peak_kw <= 200 else 3 if peak_kw <= 600 else 4
-
-
-def adiabatic_blower_kw(air_nm3_h: float, gauge_kpa: float, efficiency: float, inlet_c: float = 20.0) -> float:
-    """Shaft power for adiabatic compression of air from atmosphere (Metcalf & Eddy form)."""
-    w = air_nm3_h * 1.293 / 3600.0                               # kg/s
-    n = 0.283
-    ratio = (101.325 + gauge_kpa) / 101.325
-    return w * 0.287 * (273.15 + inlet_c) / (n * efficiency) * (ratio ** n - 1.0)
 
 
 def _pump_kw(flow_m3_d: float, head_m: float, eff: float) -> float:
