@@ -150,6 +150,7 @@ still nitrifies to about 1 mg/L at 12C; at 10C it holds about 1.4 mg/L, so a 1 m
 | `test_costs_off.py` | 9 | Costs switched off (default): non-cost ranking, BoQ in report and pages, no currency in outputs |
 | `test_filter_solids_forward.py` | 11 | AquaPoint Filter Comparator: forward run length from the solids capture model |
 | `test_pointmix.py` | 9 | AquaPoint PointMix: hydraulic and mixing toolkit page, 19 modules |
+| `test_ui_navigation.py` | 6 | Suite launcher: every WaterPoint page routed, sidebar not forced closed, page modules compile |
 | `test_cost_wording.py` | 8 | Cost wording removed from displayed advisory text when costs are off |
 | `test_boq.py` | 15 | Bill of quantities output (`core/boq`): unpriced quantities for an estimator |
 | `test_scope1_methodology.py` | 17 | Scope 1 N2O, Whitepaper Rev 14 |
