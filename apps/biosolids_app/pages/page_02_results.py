@@ -39,6 +39,7 @@ def _build_inputs():
             local_power_price_per_kwh=st.session_state.get("bp_electricity", 0.18),
             fuel_price_per_gj=st.session_state.get("bp_fuel", 14.0),
             disposal_cost_per_tds=st.session_state.get("bp_disposal", 180.0),
+            disposal_route_security=st.session_state.get("bp_disposal_security", "tightening"),
             transport_cost_per_tonne_km=st.session_state.get("bp_transport", 0.25),
             average_transport_distance_km=st.session_state.get("bp_avg_km", 50.0),
         ),

@@ -214,6 +214,8 @@ def run_thermal_comparison(all_flowsheets: list) -> Optional[ThermalComparisonRe
         # --- OVERALL RAG ---
         rag_scores = {"G": 3, "A": 2, "R": 1}
         all_rags = [energy_rag, drying_rag, tolerance_rag, operability_rag, carbon_rag, cost_rag]
+        if not _costs_on():
+            all_rags = all_rags[:-1]          # cost takes no part in the overall rating
         avg_rag = sum(rag_scores[r] for r in all_rags) / len(all_rags)
         overall_rag = "G" if avg_rag >= 2.5 else ("A" if avg_rag >= 1.7 else "R")
 
@@ -239,7 +241,11 @@ def run_thermal_comparison(all_flowsheets: list) -> Optional[ThermalComparisonRe
 
     # --- SORT BY OVERALL RAG + COST ---
     rag_order = {"G": 0, "A": 1, "R": 2}
-    rows.sort(key=lambda r: (rag_order[r.overall_rag], -_get_net(thermal_fss, r.pathway_type)))
+    if _costs_on():
+        rows.sort(key=lambda r: (rag_order[r.overall_rag], -_get_net(thermal_fss, r.pathway_type)))
+    else:
+        # ties on the overall rating go to the better net energy balance
+        rows.sort(key=lambda r: (rag_order[r.overall_rag], -_get_net_energy(thermal_fss, r.pathway_type)))
     for i, r in enumerate(rows):
         r.rank_in_thermal_set = i + 1
 
@@ -270,8 +276,10 @@ def run_thermal_comparison(all_flowsheets: list) -> Optional[ThermalComparisonRe
         pref_type = preferred_row.pathway_type if preferred_row else "unknown"
         losing_dims = []
         if incin_row:
-            if rag_order.get(incin_row.cost_rag, 1) > rag_order.get(preferred_row.cost_rag, 1):
+            if _costs_on() and rag_order.get(incin_row.cost_rag, 1) > rag_order.get(preferred_row.cost_rag, 1):
                 losing_dims.append("higher capital cost at this scale")
+            if not _costs_on() and rag_order.get(incin_row.energy_rag, 1) > rag_order.get(preferred_row.energy_rag, 1):
+                losing_dims.append("weaker energy balance at this feed dryness")
             if rag_order.get(incin_row.carbon_rag, 1) > rag_order.get(preferred_row.carbon_rag, 1):
                 losing_dims.append("no carbon sequestration pathway (all carbon oxidised)")
         losing_str = "; ".join(losing_dims) if losing_dims else "lower overall score"
@@ -315,6 +323,19 @@ def run_thermal_comparison(all_flowsheets: list) -> Optional[ThermalComparisonRe
     )
 
 
+def _costs_on() -> bool:
+    try:
+        from engine.cost_basis import costs_enabled
+    except ImportError:
+        from .cost_basis import costs_enabled
+    return costs_enabled()
+
+
+def _get_net_energy(thermal_fss, ptype):
+    fs = next((f for f in thermal_fss if f.pathway_type == ptype), None)
+    return fs.energy_balance.net_energy_kwh_per_day if fs and fs.energy_balance else -1e12
+
+
 def _get_net(thermal_fss, ptype):
     fs = next((f for f in thermal_fss if f.pathway_type == ptype), None)
     return fs.economics.net_annual_value if fs and fs.economics else -1e9
@@ -329,6 +350,7 @@ def _build_comparison_narrative(rows, incin_row, incin_preferred) -> str:
         parts.append(
             f"{icon} {row.pathway_name} (#{row.rank_in_thermal_set}): "
             f"energy {row.energy_rag}, operability {row.operability_rag}, "
-            f"tolerance {row.tolerance_rag}, carbon {row.carbon_rag}, cost {row.cost_rag}."
+            f"tolerance {row.tolerance_rag}, carbon {row.carbon_rag}"
+            + (f", cost {row.cost_rag}." if _costs_on() else ".")
         )
     return " | ".join(parts)

@@ -227,6 +227,7 @@ def test_bp_dil_small_low_ds():
             **_BASE_ASSETS,
             "anaerobic_digestion_present": False,
             "disposal_cost_per_tds": 300.0,
+            "disposal_route_security": "constrained",   # was implied by the $300/tDS disposal price
         }),
         strategic=StrategicInputs(
             optimisation_priority="lowest_cost",

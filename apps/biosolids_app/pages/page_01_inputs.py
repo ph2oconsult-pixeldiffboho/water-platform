@@ -144,7 +144,17 @@ def render():
                 format="%.2f"
             )
         else:
-            st.subheader("Logistics")
+            st.subheader("Logistics and disposal route")
+            _sec = ["secure", "tightening", "constrained"]
+            st.session_state["bp_disposal_security"] = st.selectbox(
+                "Disposal route security", _sec,
+                index=_sec.index(st.session_state.get("bp_disposal_security", "tightening")),
+                format_func=lambda k: {"secure": "Secure — route available with capacity",
+                                       "tightening": "Tightening — available but under pressure",
+                                       "constrained": "Constrained — route closing or unreliable"}[k],
+                help="How secure the current disposal or reuse route is. Used in place of a disposal price: a "
+                     "constrained route activates the disposal driver in the pathway assessment.",
+            )
         st.session_state["bp_avg_km"] = st.number_input(
             "Avg transport distance (km)", 5.0, 300.0,
             st.session_state.get("bp_avg_km", 50.0), step=5.0

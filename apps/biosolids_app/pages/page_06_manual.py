@@ -22,7 +22,8 @@ def render():
             "on non-cost dimensions, and the Pathway Rankings page gives an unpriced **bill of quantities for each "
             "pathway** (storage and tankage, supplier packages with their design duty, electrical and control, civil, "
             "and annual operating quantities) for an estimator with local market and project knowledge to price. "
-            "The PDF reports omit cost content. "
+            "The PDF reports omit cost content. No decision depends on a price: where BioPoint used to infer a "
+            "constrained disposal market from the disposal price, it now uses the **Disposal route security** input. "
             "Passages in this manual that describe economics, prices or $ outputs describe the retained "
             "economic engine and do not apply to current outputs."
         )

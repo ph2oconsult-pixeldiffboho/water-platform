@@ -154,6 +154,7 @@ still nitrifies to about 1 mg/L at 12C; at 10C it holds about 1.4 mg/L, so a 1 m
 | `test_aquapoint_costs_off.py` | 9 | AquaPoint with costs off: non-cost MCA and archetype scoring, unpriced quantities, no currency on pages or report |
 | `test_aquapoint_boq.py` | 15 | AquaPoint bill of quantities: unit sizing from design rates (hand-checked), electrical from the motor list, civil totals, exports |
 | `test_biopoint_costs_off.py` | 10 | BioPoint with costs off: non-cost pathway and configuration ranking, unpriced quantities, no currency on pages, no cost content in PDF reports |
+| `test_biopoint_no_prices.py` | 11 | BioPoint decisions rest on quantities only: rankings, statuses, classifications, recommendations and narratives are unchanged when every price input changes; disposal route security replaces the disposal price |
 | `test_biopoint_boq.py` | 15 | BioPoint bill of quantities: pathways (dryer, thermal, HTC, digester sizing), sidestream treatment sizing, digestion configurations with electrical and civil, Tier 1 report section |
 | `test_purepoint_boq.py` | 10 | PurePoint bill of quantities per reuse class: membrane, ozone, carbon and storage sizing on a reuse basis (hand-checked) |
 | `test_boq_standard.py` | 8 | One bill of quantities standard across WaterPoint, AquaPoint, BioPoint and PurePoint: sections, references, exports, stated basis, no currency |

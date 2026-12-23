@@ -606,11 +606,20 @@ def run_hybrid_system(sites: list, hub_treatment: str,
 
     # --- RANK CONFIGURATIONS ---
     # Primary: net annual value. Secondary: system resilience.
-    resilience_bonus = {"High": 0, "Moderate": -0.5e6, "Low": -2e6}
-    configs.sort(
-        key=lambda c: c.net_annual_value + resilience_bonus.get(c.system_resilience, 0),
-        reverse=True
-    )
+    from engine.cost_basis import costs_enabled as _costs_on
+    if _costs_on():
+        resilience_bonus = {"High": 0, "Moderate": -0.5e6, "Low": -2e6}
+        configs.sort(
+            key=lambda c: c.net_annual_value + resilience_bonus.get(c.system_resilience, 0),
+            reverse=True
+        )
+    else:
+        # Costs off: resilience first, then disposal reduction, then least haulage.
+        _res = {"High": 2, "Moderate": 1, "Low": 0}
+        configs.sort(
+            key=lambda c: (_res.get(c.system_resilience, 0), c.total_disposal_reduction_pct, -c.feed_transport_t_km_yr),
+            reverse=True
+        )
 
     # Identify benchmarks and best hybrid
     full_central = next((c for c in configs if c.config_id == "H01"), None)
@@ -645,14 +654,31 @@ def run_hybrid_system(sites: list, hub_treatment: str,
 def _system_narrative(configs, best_hybrid, full_central, full_decentral,
                        hub_treatment, system_ds, n_sites) -> str:
     parts = []
-    if best_hybrid:
+    from engine.cost_basis import costs_enabled as _costs_on
+    if not _costs_on():
+        if best_hybrid:
+            parts.append(
+                f"Best hybrid configuration: {best_hybrid.config_name}. "
+                f"Disposal reduction {best_hybrid.total_disposal_reduction_pct:.0f}%. "
+                f"Feed haulage {best_hybrid.feed_transport_t_km_yr:,.0f} t·km/yr. "
+                f"System resilience: {best_hybrid.system_resilience}."
+            )
+        if full_central and best_hybrid:
+            d_red = best_hybrid.total_disposal_reduction_pct - full_central.total_disposal_reduction_pct
+            d_km = full_central.feed_transport_t_km_yr - best_hybrid.feed_transport_t_km_yr
+            parts.append(
+                f"Against full centralisation the hybrid gives {d_red:+.0f} percentage points of disposal reduction and "
+                f"{d_km:+,.0f} t·km/yr less feed haulage, with {best_hybrid.system_resilience.lower()} against "
+                f"{full_central.system_resilience.lower()} system resilience."
+            )
+    elif best_hybrid:
         parts.append(
             f"Best hybrid configuration: {best_hybrid.config_name}. "
             f"Net annual value ${best_hybrid.net_annual_value:+,.0f}/yr. "
             f"Disposal reduction {best_hybrid.total_disposal_reduction_pct:.0f}%. "
             f"System resilience: {best_hybrid.system_resilience}."
         )
-    if full_central and best_hybrid:
+    if _costs_on() and full_central and best_hybrid:
         if best_hybrid.net_annual_value > full_central.net_annual_value:
             parts.append(
                 f"Hybrid outperforms full centralisation by "

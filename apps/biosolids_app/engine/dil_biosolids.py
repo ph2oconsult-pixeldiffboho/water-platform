@@ -31,6 +31,10 @@ Where:
   results : dict returned by run_biopoint_v1()
 """
 from __future__ import annotations
+try:
+    from engine.cost_basis import costs_enabled as _costs_enabled, disposal_security as _disposal_security
+except ImportError:                                        # imported as a package
+    from .cost_basis import costs_enabled as _costs_enabled, disposal_security as _disposal_security
 
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
@@ -231,6 +235,8 @@ def _extract_context(inputs, results: dict) -> dict:
         "chp_present"          : assets.chp_present,
         "drying_present"       : assets.drying_system_present,
         "disposal_cost_tds"    : assets.disposal_cost_per_tds,
+        "disposal_security"    : _disposal_security(assets),
+        "costs_on"             : _costs_enabled(),
         "transport_dist_km"    : assets.average_transport_distance_km,
         "electricity_price"    : assets.local_power_price_per_kwh,
 
@@ -465,9 +471,9 @@ def _build_criticality(ctx: dict) -> BPDecisionCriticality:
             "tightening anticipated."
         )
 
-    # Disposal cost trajectory
-    if disposal >= 250:
-        score += 1   # high disposal cost = declining reliability = material risk
+    # Disposal route trajectory
+    if ctx["disposal_security"] == "constrained":
+        score += 1   # constrained route = declining reliability = material risk
 
     # Classify — BioPoint thresholds (lower than WaterPoint: whole-of-life decisions)
     if score >= 8:
@@ -657,18 +663,22 @@ def _build_data_confidence(ctx: dict) -> BPDataConfidenceAssessment:
 
     # 6. Disposal route reliability
     disposal = ctx["disposal_cost_tds"]
-    if disposal >= 250:
+    _sec = ctx["disposal_security"]
+    if _sec == "constrained":
         disp_conf = CONF_LOW
         disp_issue = (
-            f"Disposal cost at ${disposal:.0f}/tDS indicates a constrained or declining disposal market. "
-            "Land application reliability is not confirmed. A pathway that retains disposal dependency "
-            "is exposed to further cost escalation and regulatory restriction."
+            (f"Disposal cost at ${disposal:.0f}/tDS indicates a constrained or declining disposal market. "
+             if ctx["costs_on"] else "The disposal route is constrained or declining. ")
+            + "Land application reliability is not confirmed. A pathway that retains disposal dependency "
+            + ("is exposed to further cost escalation and regulatory restriction." if ctx["costs_on"]
+               else "is exposed to further tightening and regulatory restriction.")
         )
-    elif disposal >= 150:
+    elif _sec == "tightening":
         disp_conf = CONF_ACCEPTABLE
         disp_issue = (
-            f"Disposal cost at ${disposal:.0f}/tDS is within current market range but trending upward. "
-            "Pathway should reduce disposal dependence over its operating life."
+            (f"Disposal cost at ${disposal:.0f}/tDS is within current market range but trending upward. "
+             if ctx["costs_on"] else "The disposal route is available but tightening. ")
+            + "Pathway should reduce disposal dependence over its operating life."
         )
     else:
         disp_conf = CONF_HIGH

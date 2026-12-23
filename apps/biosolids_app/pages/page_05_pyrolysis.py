@@ -43,6 +43,11 @@ def render():
         )
         if pt.recommended_mode == "COMPLIANCE-LED":
             st.error("PFAS confirmed — compliance drives the operating mode. PFAS destruction takes priority.")
+        _c1, _c2, _c3 = _st_real.columns(3)
+        _c1.metric("Greatest pyrogas energy", f"{pt.optimal_energy_temp:.0f}°C")
+        _c2.metric("Greatest biochar yield", f"{pt.optimal_product_temp:.0f}°C")
+        _c3.metric("Greatest stable carbon retained", f"{pt.optimal_balanced_temp:.0f}°C")
+        _st_real.caption(pt.recommendation_rationale)
     else:
         # ── Recommendation ────────────────────────────────────────────────────
         c1, c2, c3 = st.columns(3)
