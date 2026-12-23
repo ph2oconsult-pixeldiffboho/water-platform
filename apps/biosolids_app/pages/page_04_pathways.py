@@ -61,7 +61,8 @@ def render():
     if l2_paths:
         with st.expander("ITS upgrade path — how to reach Level 3"):
             for c in l2_paths:
-                st.markdown(f"**{c.flowsheet_name}**")
+                _name = getattr(c, "flowsheet_name", None) or getattr(c, "system_name", "") or c.pathway_type
+                st.markdown(f"**{_name}**")
                 st.markdown(c.upgrade_to_l3)
                 st.divider()
 

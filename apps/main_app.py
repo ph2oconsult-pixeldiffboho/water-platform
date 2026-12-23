@@ -21,7 +21,7 @@ st.set_page_config(
     page_title="Water Utility Planning Platform",
     page_icon="💧",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="auto",   # open on desktop, closed on phones; the launcher has no sidebar content
 )
 
 # ── Custom CSS ─────────────────────────────────────────────────────────────
@@ -330,6 +330,7 @@ elif _active == "wastewater":
     PAGES = {
         "🏠  Project Setup":           "01_project_setup",
         "📋  Inputs":                  "02_inputs",
+        "🌧️  Flow Scenarios":          "02b_flow_scenarios",
         "⚙️  Treatment Selection":     "03_treatment_selection",
         "📊  Results":                 "04_results",
         "🫧  Aeration System":         "04b_aeration",
@@ -337,10 +338,17 @@ elif _active == "wastewater":
         "🧪  PFAS & Risk":             "04d_pfas",
         "🔁  Compare Scenarios":       "05_comparison",
         "📄  Report":                  "06_report",
+        "§ Decision support":          None,
+        "📋  Assumptions":             "09_assumptions",
+        "📈  Sensitivity":             "10_sensitivity",
+        "🎯  Decision Framework":      "11_decision",
+        "🏆  Decision Scoring":        "12_scoring",
+        "⚗️  Nitrogen Selector":       "13_nitrogen_selector",
+        "📐  Design Envelope":         "15_design_envelope",
+        "§ Reference":                 None,
         "🔬  Plant Data & Calibration":"07_calibration",
         "📖  User Manual":             "08_manual",
         "🏭  Canungra Case Study":     "14_canungra",
-        "📐  Design Envelope":         "15_design_envelope",
     }
 
     current_ww_page = st.session_state.get("page", "01_project_setup")
@@ -349,6 +357,9 @@ elif _active == "wastewater":
         st.session_state["page"] = current_ww_page
 
     for label, page_val in PAGES.items():
+        if page_val is None:          # section heading
+            _ww_sidebar.markdown(f"<div class='sb-section'>{label[2:]}</div>", unsafe_allow_html=True)
+            continue
         is_active = current_ww_page == page_val
         btn_type = "primary" if is_active else "secondary"
         if _ww_sidebar.button(label, key=f"ww_nav_{page_val}", type=btn_type, use_container_width=True):
@@ -396,6 +407,24 @@ elif _active == "wastewater":
     elif page_key == "15_design_envelope":
         from apps.wastewater_app.pages import page_15_design_envelope
         page_15_design_envelope.render()
+    elif page_key == "02b_flow_scenarios":
+        from apps.wastewater_app.pages import page_02b_flow_scenarios
+        page_02b_flow_scenarios.render()
+    elif page_key == "09_assumptions":
+        from apps.wastewater_app.pages import page_09_assumptions
+        page_09_assumptions.render()
+    elif page_key == "10_sensitivity":
+        from apps.wastewater_app.pages import page_10_sensitivity
+        page_10_sensitivity.render()
+    elif page_key == "11_decision":
+        from apps.wastewater_app.pages import page_11_decision
+        page_11_decision.render()
+    elif page_key == "12_scoring":
+        from apps.wastewater_app.pages import page_12_scoring
+        page_12_scoring.render()
+    elif page_key == "13_nitrogen_selector":
+        from apps.wastewater_app.pages import page_13_nitrogen_selector
+        page_13_nitrogen_selector.render()
 
     # Sidebar footer
     from apps.ui.session_state import has_project, has_unsaved_changes, get_current_project
