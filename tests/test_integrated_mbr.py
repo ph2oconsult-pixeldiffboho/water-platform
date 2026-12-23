@@ -97,7 +97,10 @@ def test_integrated_is_more_compact_than_hybrid_and_bnr():
 def test_energy_within_mbr_benchmark():
     r, _ = _run(WastewaterInputs(design_flow_mld=10.0))
     kwh_ml = r.engineering_summary["total_energy_kwh_day"] / 10.0
-    assert 450 <= kwh_ml <= 900, kwh_ml
+    assert 350 <= kwh_ml <= 900, kwh_ml
+    # recirculation pumping is a minor share, not the largest item
+    t = r.technology_results["mbr"]
+    assert t.energy.pumping_kwh_day < 0.25 * (t.energy.aeration_kwh_day + t.energy.membrane_kwh_day)
 
 
 def test_nitrification_check_reported_and_temperature_sensitive():

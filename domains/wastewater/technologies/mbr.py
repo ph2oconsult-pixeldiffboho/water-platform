@@ -315,7 +315,10 @@ class MBRTechnology(BaseTechnology):
         perm_kwh = (tmp_kpa * 1000 * flow_lph / 1000 * 24) / (3600 * 1000 * pump_eff)
 
         # ── 8. Energy: RAS pumping ────────────────────────────────────────
-        ras_kwh = (flow_m3_day * 1.0 * 3.0 * 9810) / (3600 * 1000 * pump_eff) * 24.0
+        # Mixed liquor recirculation from the membrane tanks at 4 × average flow against 3 m head.
+        # (An earlier version multiplied a daily energy by 24 and overstated this 24-fold.)
+        recirc_ratio = 4.0
+        ras_kwh = (flow_m3_day * recirc_ratio * 3.0 * 9810) / (3600 * 1000 * pump_eff)
 
         # ── 9. Energy: fine screening ─────────────────────────────────────
         screen_kwh = flow_m3_day * 0.005 if inputs.include_fine_screening else 0.0
