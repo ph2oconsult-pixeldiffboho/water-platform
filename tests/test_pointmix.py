@@ -19,6 +19,11 @@ def test_file_is_present_and_named_pointmix():
     assert "PointOS" not in HTML
 
 
+def test_no_plant_names_in_the_toolkit():
+    for name in ("healesville", "crosby", "east bank", "eastbank"):
+        assert name not in HTML.lower(), name
+
+
 def test_all_nineteen_modules_are_in_the_navigation():
     tabs = re.findall(r'<button[^>]*data-t="([a-z0-9]+)"', HTML)
     assert tabs == [k for k, _ in MODULES] and len(tabs) == 19
