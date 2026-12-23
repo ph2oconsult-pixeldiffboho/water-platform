@@ -31,6 +31,14 @@ TECHNOLOGIES = {
         "limitations": ["Larger footprint than integrated MBR", "More complex inter-zone piping", "Two-zone O&M"],
         "best_for": ["reuse_prw_integration", "capacity_expansion", "nutrient_limit_tightening"],
     },
+    "mbr": {
+        "name": "MBR (Integrated Membrane Bioreactor)",
+        "icon": "🟣",
+        "description": "Whole bioreactor at membrane MLSS (hollow fibre 9,000 mg/L, flat sheet 11,000 mg/L) with submerged membranes in place of clarifiers. Sludge age 20 days, average flux 20 LMH, peak flux 1.4× average.",
+        "strengths":  ["Smallest footprint", "TSS < 1 mg/L", "Long sludge age: robust nitrification", "Reuse pathway"],
+        "limitations": ["Membrane area set by peak flow", "Highest energy (scour air)", "Fine screening essential", "Membrane replacement cost"],
+        "best_for": ["reuse_prw_integration", "capacity_expansion", "nutrient_limit_tightening"],
+    },
     "mabr_bnr": {
         "name": "MABR + BNR (Membrane Aerated Biofilm Reactor in Anoxic Zone)",
         "icon": "🟤",
@@ -131,6 +139,7 @@ def _render_tech_config(code: str, existing_params: dict, tech_params: dict, exi
     labels = {
         "bnr": "⚙️ BNR Configuration",
         "bnr_mbr": "⚙️ BNR + MBR Hybrid Configuration",
+        "mbr": "⚙️ Integrated MBR Configuration",
         "mabr_bnr": "⚙️ MABR + BNR Configuration",
         "granular_sludge": "⚙️ Aerobic Granular Sludge Configuration",
         "ifas_mbbr": "⚙️ IFAS / MBBR Configuration",
@@ -192,6 +201,27 @@ def _render_tech_config(code: str, existing_params: dict, tech_params: dict, exi
             tech_params["bnr_mbr"] = {"srt_days": float(bm_srt), "mlss_bnr_mg_l": float(bm_mlss),
                                        "anoxic_fraction": float(bm_anox), "design_flux_lmh": float(bm_flux),
                                        "mlss_membrane_tank_mg_l": float(bm_mem_mlss), "retain_one_clarifier": bm_retain_clar}
+
+        elif code == "mbr":
+            ei = existing_params.get("mbr", {})
+            st.info("Integrated MBR: the whole bioreactor runs at membrane MLSS. Membrane area is the larger "
+                    "of average flow at the design flux and peak flow at the peak flux.")
+            c1, c2 = st.columns(2)
+            with c1:
+                im_cfg = st.selectbox("Membrane configuration", ["hollow_fibre", "flat_sheet"],
+                    index=0 if ei.get("membrane_configuration", "hollow_fibre") == "hollow_fibre" else 1,
+                    format_func=lambda x: "Hollow fibre" if x == "hollow_fibre" else "Flat sheet", key="mbr_cfg")
+                _d_flux, _d_mlss = (20, 9000) if im_cfg == "hollow_fibre" else (18, 11000)
+                im_srt  = st.slider("Sludge age (days)", 10, 40, int(ei.get("srt_days", 20)), key="mbr_srt")
+                im_mlss = st.select_slider("Bioreactor MLSS (mg/L)", [6000,7000,8000,9000,10000,11000,12000,13000,15000],
+                    value=int(ei.get("mlss_mg_l") or _d_mlss), key=f"mbr_mlss_{im_cfg}")
+            with c2:
+                im_flux = st.slider("Average flux (LMH)", 10, 30, int(ei.get("design_flux_lmh") or _d_flux), key=f"mbr_flux_{im_cfg}")
+                im_pk   = st.slider("Peak flux ÷ average flux", 1.0, 2.0, float(ei.get("peak_flux_ratio", 1.4)), 0.1, key="mbr_pk")
+                im_anox = st.slider("Anoxic fraction", 0.20, 0.50, float(ei.get("anoxic_fraction", 0.30)), 0.05, key="mbr_anox")
+            tech_params["mbr"] = {"membrane_configuration": im_cfg, "srt_days": float(im_srt),
+                                  "mlss_mg_l": float(im_mlss), "design_flux_lmh": float(im_flux),
+                                  "peak_flux_ratio": float(im_pk), "anoxic_fraction": float(im_anox)}
 
         elif code == "mabr_bnr":
             em = existing_params.get("mabr_bnr", {})
@@ -354,7 +384,7 @@ def render() -> None:
     tech_params    = {}
 
     # Group into biological treatment and add-on processes
-    PRIMARY_CODES = ["bnr", "bnr_mbr", "mabr_bnr", "granular_sludge", "ifas_mbbr",
+    PRIMARY_CODES = ["bnr", "mbr", "bnr_mbr", "mabr_bnr", "granular_sludge", "ifas_mbbr",
                      "anmbr", "sidestream_pna", "mob"]
     ADDON_CODES   = ["ad_chp", "thermal_biosolids", "cpr", "tertiary_filt", "adv_reuse"]
 

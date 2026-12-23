@@ -216,6 +216,7 @@ _TECH_LABELS = {
     "granular_sludge": "Aerobic Granular Sludge",
     "mabr_bnr":        "MABR + BNR",
     "bnr_mbr":         "BNR + MBR",
+    "mbr":             "MBR (Integrated)",
     "ifas_mbbr":       "IFAS / MBBR",
     "anmbr":           "Anaerobic MBR",
     "adv_reuse":       "Advanced Reuse (UF+RO+UV)",
@@ -286,7 +287,7 @@ def _delivery(tech_code: str, flow_mld: float) -> DeliveryModelAssessment:
                              "plant data required before full commitment.",
         )
 
-    elif tech_code == "bnr_mbr":
+    elif tech_code in ("bnr_mbr", "mbr"):
         return DeliveryModelAssessment(
             dnc=Rating.MODERATE,
             dnc_note="BNR component is standard D&C. MBR membrane system requires "
@@ -396,7 +397,7 @@ def _constructability(tech_code: str, flow_mld: float, footprint_m2: float,
                             "modifications. Vendor pilot data required for this site.",
         )
 
-    elif tech_code == "bnr_mbr":
+    elif tech_code in ("bnr_mbr", "mbr"):
         return ConstructabilityAssessment(
             overall=Complexity.HIGH,
             footprint_flag=f"{footprint_m2:.0f} m² — compact biological zone but "
@@ -502,6 +503,24 @@ def _staging(tech_code: str, flow_mld: float) -> StagingPathway:
             flexibility_note="Moderate staging flexibility — allows progressive "
                              "de-risking of novel technology before full commitment. "
                              "Stage 1 serves as a full-scale pilot.",
+        )
+
+    elif tech_code == "mbr":
+        return StagingPathway(
+            can_stage=True,
+            stage_note="An integrated MBR is staged by membrane trains and cassettes, "
+                       "not by adding membranes to a clarifier plant later.",
+            stages=[
+                "Stage 1: Bioreactor and membrane tanks built for the horizon flow; "
+                          "cassettes installed for the first-stage flow",
+                "Stage 2: Add cassettes and permeate capacity as flow grows",
+                "Stage 3: Connect to advanced water treatment train (UF/RO/UV) "
+                          "for full reuse pathway",
+            ],
+            upgrade_from=[],
+            upgrade_to=["adv_reuse"],
+            flexibility_note="Membrane area can follow flow growth; the bioreactor volume "
+                             "and the fine screening are committed at Stage 1.",
         )
 
     elif tech_code == "bnr_mbr":
@@ -610,7 +629,7 @@ def _ops_complexity(tech_code: str, flow_mld: float) -> OperationalComplexity:
                           "Limited AUS operator experience pool currently.",
         )
 
-    elif tech_code == "bnr_mbr":
+    elif tech_code in ("bnr_mbr", "mbr"):
         return OperationalComplexity(
             overall=Complexity.HIGH,
             automation_need="High: membrane flux monitoring, TMP trending, "
@@ -761,7 +780,7 @@ def _failure_modes(tech_code: str) -> FailureModeProfile:
                           "is unavoidable without bypass/emergency treatment capacity.",
         )
 
-    elif tech_code == "bnr_mbr":
+    elif tech_code in ("bnr_mbr", "mbr"):
         return FailureModeProfile(
             modes=[
                 FailureMode(
@@ -883,7 +902,7 @@ def _regulatory(tech_code: str) -> RegulatoryConfidence:
                  "assessment under EPL/works approval likely required.",
         )
 
-    elif tech_code == "bnr_mbr":
+    elif tech_code in ("bnr_mbr", "mbr"):
         return RegulatoryConfidence(
             overall=Rating.MODERATE,
             familiarity="Moderate–High — MBR for reuse is established in AUS "
@@ -1117,7 +1136,7 @@ def _build_recommendation_confidence(
                 "Alternative pathway (BNR+thermal) is viable and cheaper — client should "
                 "evaluate both before committing to MABR procurement",
             ]
-        elif recommended_tech == "bnr_mbr":
+        elif recommended_tech in ("bnr_mbr", "mbr"):
             level = "High"
             drivers = [
                 "MBR provides absolute TSS/BOD barrier — compliance is deterministic",
@@ -1406,7 +1425,7 @@ def evaluate_scenario(
             "Operator capability: specialist training required, limited AUS experience pool",
             "Proprietary decanting mechanism: single-source spare parts",
         ]
-    elif rec_tc == "bnr_mbr":
+    elif rec_tc in ("bnr_mbr", "mbr"):
         key_risks = [
             "Membrane replacement cost: $300–500k over 10-year lifecycle",
             "Fine screen failure → membrane damage risk (potential $1–3M replacement)",

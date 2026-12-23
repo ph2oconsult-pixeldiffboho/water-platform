@@ -156,7 +156,7 @@ def run(scenarios: List[Any]) -> QAResult:
             scen_name = d["sc"].scenario_name
 
             # Novel vs conventional — risk must differ
-            novel_techs = {"granular_sludge", "mabr_bnr", "bnr_mbr"}
+            novel_techs = {"granular_sludge", "mabr_bnr", "bnr_mbr", "mbr"}
             if tc in novel_techs:
                 risk_delta = d["risk_score"] - bnr_risk
                 if risk_delta < 3.0:

@@ -29,6 +29,7 @@ from domains.wastewater.risk_items import get_wastewater_risk_items
 from domains.wastewater.technologies.base_technology import TechnologyResult
 from domains.wastewater.technologies.bnr import BNRTechnology, BNRInputs
 from domains.wastewater.technologies.bnr_mbr import BNRMBRTechnology, BNRMBRInputs
+from domains.wastewater.technologies.mbr import MBRTechnology, MBRInputs
 from domains.wastewater.technologies.mabr_bnr import MABRBNRTechnology, MABRBNRInputs
 from domains.wastewater.technologies.granular_sludge import GranularSludgeTechnology, GranularSludgeInputs
 from domains.wastewater.technologies.ifas_mbbr import IFASMBBRTechnology, IFASMBBRInputs
@@ -55,6 +56,7 @@ TECHNOLOGY_REGISTRY: Dict[str, Any] = {
     # Biological treatment (existing)
     "bnr":             BNRTechnology,
     "bnr_mbr":         BNRMBRTechnology,
+    "mbr":             MBRTechnology,
     "mabr_bnr":        MABRBNRTechnology,
     "granular_sludge": GranularSludgeTechnology,
     "ifas_mbbr":       IFASMBBRTechnology,
@@ -73,6 +75,7 @@ TECHNOLOGY_REGISTRY: Dict[str, Any] = {
 TECHNOLOGY_INPUT_CLASSES: Dict[str, Any] = {
     "bnr":                BNRInputs,
     "bnr_mbr":            BNRMBRInputs,
+    "mbr":                MBRInputs,
     "mabr_bnr":           MABRBNRInputs,
     "granular_sludge":    GranularSludgeInputs,
     "ifas_mbbr":          IFASMBBRInputs,

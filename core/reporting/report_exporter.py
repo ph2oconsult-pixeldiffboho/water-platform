@@ -466,6 +466,7 @@ def _pdf_executive(report: ReportObject) -> bytes:
         "granular_sludge": "Aerobic Granular Sludge (Nereda®)",
         "mabr_bnr": "MABR retrofit into BNR aerobic zone",
         "bnr_mbr": "BNR basins + Membrane Separation",
+        "mbr": "Integrated MBR (bioreactor at membrane MLSS)",
         "ifas_mbbr": "IFAS carrier media retrofit",
         "anmbr": "Anaerobic MBR",
     }
@@ -478,6 +479,7 @@ def _pdf_executive(report: ReportObject) -> bytes:
         "granular_sludge": ("Aerobic Granular Sludge",       "SBR-based granular sludge, no clarifiers"),
         "mabr_bnr":        ("MABR + BNR",                    "Membrane-aerated biofilm in BNR aerobic zone"),
         "bnr_mbr":         ("BNR + MBR Hybrid",              "BNR basins with membrane separation"),
+        "mbr":             ("MBR (Integrated)",              "Bioreactor at membrane MLSS, no clarifiers"),
         "ifas_mbbr":       ("IFAS / MBBR",                   "Integrated fixed-film activated sludge"),
         "anmbr":           ("Anaerobic MBR",                 "Anaerobic membrane bioreactor"),
         "mob":             ("MOB Biofilm",                    "Microorganism biofilm reactor"),

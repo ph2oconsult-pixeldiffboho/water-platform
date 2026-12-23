@@ -55,6 +55,13 @@ _COMPLEXITY_PROFILES: Dict[str, Dict[str, float]] = {
         "operator_skill":         70,   # novel technology; vendor-specific expertise required
         "failure_consequence":    50,   # MABR bypass to BNR mode; performance degraded not failed
     },
+    "mbr": {
+        "control_loops":          70,   # same loops as the hybrid: DO, TMP, flux, RAS, WAS, CIP, scour
+        "automation_dependency":  80,
+        "process_sensitivity":    60,
+        "operator_skill":         65,
+        "failure_consequence":    65,
+    },
     "bnr_mbr": {
         "control_loops":          70,   # DO, TMP, flux, RAS, WAS, CIP, scour air
         "automation_dependency":  80,   # membrane fouling control requires SCADA automation

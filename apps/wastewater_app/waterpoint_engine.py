@@ -413,7 +413,7 @@ def calculate_system_stress(wp: WaterPointInput) -> SystemStress:
         peak_m3h = wp.peak_flow_mld * 1000 / 24
         sor      = peak_m3h / wp.clarifier_area_m2
         sor_util = sor / _SOR_LIMIT_M_HR
-        if wp.technology_code not in ("granular_sludge", "bnr_mbr", "anmbr"):
+        if wp.technology_code not in ("granular_sludge", "bnr_mbr", "mbr", "anmbr"):
             # Only include if SOR genuinely exceeds the design limit
             # (exactly at limit is the design point, not a stress signal)
             if sor > _SOR_LIMIT_M_HR:
@@ -715,7 +715,7 @@ def detect_failure_modes(wp: WaterPointInput, stress: SystemStress) -> FailureMo
 
     # ── Clarifier overload ────────────────────────────────────────────────
     if wp.clarifier_area_m2 and wp.peak_flow_mld and \
-            wp.technology_code not in ("granular_sludge", "bnr_mbr", "anmbr"):
+            wp.technology_code not in ("granular_sludge", "bnr_mbr", "mbr", "anmbr"):
         peak_m3h = wp.peak_flow_mld * 1000 / 24
         sor      = peak_m3h / wp.clarifier_area_m2
         if sor > _SOR_WARN_M_HR:

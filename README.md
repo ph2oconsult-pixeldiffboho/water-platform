@@ -146,6 +146,7 @@ still nitrifies to about 1 mg/L at 12C; at 10C it holds about 1.4 mg/L, so a 1 m
 | `test_carbon_engine.py` | 7 | Scope 1/2/3 |
 | `test_engineering_calculations.py` | 30 | O2 demand, SRT, sludge |
 | `test_bnr_mbr.py` | 16 | BNR + MBR technology |
+| `test_integrated_mbr.py` | 10 | Integrated MBR option on the MBR Designer municipal basis |
 | `test_scope1_methodology.py` | 17 | Scope 1 N2O, Whitepaper Rev 14 |
 | `test_decision_engine.py` | 81 | Hierarchy, fields, two-pathway, consistency |
 | `test_wastewater_full_run.py` | 8 | Full pipeline |

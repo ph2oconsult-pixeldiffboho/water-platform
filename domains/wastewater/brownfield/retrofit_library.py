@@ -677,7 +677,7 @@ def _apply_clarifier(
 ) -> RetrofitApplicationResult:
     """BF-04: Clarifier expansion to resolve SOR overload."""
     # Not applicable to technologies without conventional clarifiers
-    _no_clarifier = {"granular_sludge", "bnr_mbr", "anmbr"}
+    _no_clarifier = {"granular_sludge", "bnr_mbr", "mbr", "anmbr"}
     if tech_code in _no_clarifier:
         return RetrofitApplicationResult(
             retrofit_code=retrofit.code, retrofit_name=retrofit.name,

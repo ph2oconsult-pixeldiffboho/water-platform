@@ -43,6 +43,7 @@ _TECH_N2O_FACTORS: Dict[str, float] = {
     "granular_sludge": 0.75,   # AGS: feast-famine cycle reduces N₂O (Volcke et al. 2012)
     "mabr_bnr":        0.70,   # MABR: membrane-aerated biofilm has lower N₂O (aerobic shell)
     "bnr_mbr":         0.85,   # MBR: higher MLSS, more stable nitrification
+    "mbr":             0.85,
     "ifas_mbbr":       0.90,   # IFAS: similar to BNR, slightly lower
     "anmbr":           0.60,   # anaerobic: very low N₂O, some CH₄ credit
     "sidestream_pna":  1.30,   # PNA/anammox: higher N₂O (pathway specific)

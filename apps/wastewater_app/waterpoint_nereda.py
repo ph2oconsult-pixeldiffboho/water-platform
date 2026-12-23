@@ -70,7 +70,7 @@ _DECANT_RISK_CR   = 0.15   # compression_ratio > this (i.e. cycle < 85% of DWF) 
 _BTK_FILL_HOURS_FAIL = 2.0 # hours_to_fill < this → Failure Risk
 _MIN_CYCLE_MIN_ABS   = 120.0  # absolute minimum cycle — below this → instability
 
-_NO_CLARIFIER_TECHS = {"granular_sludge", "bnr_mbr", "anmbr"}
+_NO_CLARIFIER_TECHS = {"granular_sludge", "bnr_mbr", "mbr", "anmbr"}
 
 # V2: Brownfield conversion suitability thresholds
 _BF_HIGH_RATIO    = 0.80   # existing_vol / required_vol ≥ this → high suitability

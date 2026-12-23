@@ -25,6 +25,7 @@ _TECH_PROFILES = {
     "granular_sludge": (3, 3,   3, 3,   2, 3,   3, 3),  # ~200 full-scale, granule instability
     "mabr_bnr":        (4, 3,   2, 3,   3, 3,   3, 3),  # <50 full-scale, novel gas supply
     "bnr_mbr":         (2, 2,   3, 4,   2, 3,   2, 2),  # Mature but high ops complexity
+    "mbr":             (2, 2,   3, 4,   2, 3,   2, 2),  # Integrated MBR: same profile
     "ifas_mbbr":       (2, 3,   2, 3,   2, 3,   2, 2),  # Established retrofit technology
     "anmbr":           (4, 3,   3, 4,   4, 4,   3, 3),  # Emerging, few full-scale refs
     "ad_chp":          (2, 3,   2, 3,   2, 3,   2, 3),  # Mature, common in large plants

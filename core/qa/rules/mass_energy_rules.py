@@ -14,6 +14,7 @@ ENERGY_BENCHMARKS = {
     "granular_sludge": (220, 420),
     "ifas_mbbr":       (280, 500),
     "bnr_mbr":         (450, 800),
+    "mbr":             (450, 900),
     "mabr_bnr":        (180, 380),
 }
 
