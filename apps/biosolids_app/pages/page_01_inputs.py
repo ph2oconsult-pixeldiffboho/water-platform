@@ -10,7 +10,8 @@ st = _scrubbed(_st_real)   # removes cost wording from displayed text when costs
 
 def render():
     st.header("⚙️ System Inputs")
-    st.caption("Define feedstock, site, and economic parameters for the analysis.")
+    st.caption("Define feedstock, site, and economic parameters for the analysis." if costs_enabled()
+               else "Define feedstock, site and strategy parameters for the analysis.")
 
     col1, col2, col3 = st.columns(3)
 
@@ -58,7 +59,8 @@ def render():
         if st.session_state["bp_pfas"] == "confirmed":
             st.error("⚠️ PFAS confirmed — only ITS (Level 3) and Incineration (Level 4) pathways are acceptable.")
         elif st.session_state["bp_pfas"] == "unknown":
-            st.warning("🟡 PFAS unknown — product revenue business case is conditional.")
+            st.warning("🟡 PFAS unknown — product revenue business case is conditional." if costs_enabled()
+                       else "🟡 PFAS unknown — product pathway marketability is conditional.")
 
     with col2:
         st.subheader("Site Infrastructure")

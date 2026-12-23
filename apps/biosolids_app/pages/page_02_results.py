@@ -102,7 +102,7 @@ def render():
     if pfas == "confirmed":
         st.error("🔴 **PFAS CONFIRMED** — Only Level 3 ITS and Level 4 Incineration are acceptable. Thermal is mandatory.")
     elif pfas == "unknown":
-        st.info("🟡 **PFAS unknown** — product pathway marketability is conditional. Commission characterisation before finalising any product revenue case.")
+        st.info("🟡 **PFAS unknown** — product pathway marketability is conditional. Commission characterisation before finalising any product pathway.")
 
     # Engine warnings
     critical = [w for w in result["warnings"] if any(
