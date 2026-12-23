@@ -8230,6 +8230,83 @@ def _recommendation(story, S, d: Tier1ReportData, section_num: int):
 
 
 
+def _boq_section(story, S, d: Tier1ReportData, section_num: int):
+    """Unpriced bill of quantities: a summary across configurations and the recommended one in full."""
+    result = d.cmp_result
+    if not result:
+        return
+    try:
+        try:
+            from engine.config_boq import build_config_boqs
+        except ImportError:
+            from .config_boq import build_config_boqs
+        from core.boq import SECTION_TITLES
+        boqs = build_config_boqs(result)
+    except Exception:
+        return
+    if not boqs:
+        return
+    story.append(PageBreak())
+    story.append(_p(f"{section_num}. Bill of Quantities", S["h1"]))
+    story.append(_section_rule())
+    story.append(_p(
+        "BioPoint lists what each configuration adds to the existing plant as unpriced quantities, for an estimator "
+        "with local market and project knowledge. The existing digesters are retained in every configuration. "
+        "Process equipment is given by the duty this assessment calculated. Sidestream nitrogen treatment is sized "
+        "from the centrate ammonia load, with its electrical and civil quantities. Screening-grade; not for construction.",
+        S["body"]))
+    story.append(_sp(3))
+
+    def qty(i):
+        if i is None or i.quantity is None:
+            return "—"
+        q = i.quantity
+        return f"{q:,.0f}" if (abs(q) >= 10 or float(q).is_integer()) else f"{q:,.1f}"
+
+    # summary across configurations
+    lines = [("New equipment items", lambda b: str(sum(1 for i in b.section("C") if i.quantity is not None))),
+             ("Sidestream reactor volume (m³)", lambda b: qty(b.find("Sidestream nitrogen treatment reactors", "B"))),
+             ("Cake storage (m³)", lambda b: qty(b.find("Cake storage silo", "B"))),
+             ("Structural concrete (m³)", lambda b: qty(b.find("Total structural concrete", "E"))),
+             ("Maximum demand added (kVA)", lambda b: qty(b.find("Estimated maximum demand", "D"))),
+             ("CHP capacity required (kWe)", lambda b: qty(b.find("Combined heat and power capacity required", "C"))),
+             ("Wet cake to disposal (t/yr)", lambda b: qty(b.find("Wet cake to disposal", "F"))),
+             ("Dewatering polymer (t/yr)", lambda b: qty(b.find("Dewatering polymer", "F")))]
+    n = len(boqs)
+    cw_l = 58*mm
+    cw_c = (CONTENT_W - cw_l) / n
+    rows = [[PH("Quantity", S)] + [PH(b.title, S) for b in boqs]]
+    for label, fn in lines:
+        rows.append([P(label, S)] + [P(fn(b), S) for b in boqs])
+    story.append(_tbl(rows, [cw_l] + [cw_c]*n, row_bgs=True))
+    story.append(_sp(4))
+
+    # the recommended configuration in full
+    win = next((b for b in boqs if b.technology_codes and b.technology_codes[0] == result.winner_id), boqs[0])
+    story.append(_p(f"Recommended configuration in full: {win.title}", S["h2"]))
+    for w in win.warnings:
+        story.append(_p(w, S["body"]))
+    cw = [13*mm, 62*mm, 17*mm, 27*mm, CONTENT_W - 119*mm]
+    for letter, heading in SECTION_TITLES.items():
+        items = win.section(letter)
+        if not items:
+            continue
+        story.append(_sp(3))
+        rows = [[PH(f"{letter}", S), PH(heading, S), PH("Qty", S), PH("Unit", S), PH("Basis", S)]]
+        for i in items:
+            rows.append([P(i.ref, S), P(i.description, S), P("" if i.quantity is None else qty(i), S),
+                         P(i.unit.replace("₂", "2").replace("₃", "3"), S),
+                         P(i.basis.replace("₂", "2").replace("₃", "3"), S)])
+        story.append(_tbl(rows, cw, row_bgs=True))
+    story.append(_sp(3))
+    story.append(_p("<b>Sizing basis</b>", S["body"]))
+    for note in win.process_assumptions + win.me_basis_notes + win.civil_basis_notes:
+        story.append(_p("• " + note.replace("₂", "2").replace("₃", "3"), S["body"]))
+    story.append(_p(
+        "Bills of quantities for the other configurations are on the Config Comparison page, with an Excel workbook.",
+        S["body"]))
+
+
 def _disclaimer_section(story, S, d: Tier1ReportData):
     story.append(PageBreak())
     story.append(_p("Disclaimer & Basis of Assessment", S["h1"]))
@@ -9427,6 +9504,8 @@ def generate_tier1_report(d: Tier1ReportData) -> bytes:
     _strategic_roadmap(story, S, d, sec); sec += 1
     # Resource Fate Analysis (C-N-P)
     _cnp_fate_section(story, S, d, sec); sec += 1
+    # Bill of quantities (unpriced)
+    _boq_section(story, S, d, sec); sec += 1
 
     _disclaimer_section(story, S, d)
 

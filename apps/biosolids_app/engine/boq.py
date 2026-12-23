@@ -33,8 +33,10 @@ from core.boq.me_scope import MEBasis, MotorGroup, electrical_scope, std_motor
 
 try:
     from engine.quantities import pathway_quantities, TRUCK_PAYLOAD_T
+    from engine.sidestream import SidestreamBasis, size_sidestream, sidestream_scope
 except ImportError:                                        # imported as a package
     from .quantities import pathway_quantities, TRUCK_PAYLOAD_T
+    from .sidestream import SidestreamBasis, size_sidestream, sidestream_scope
 
 THERMAL = ("pyrolysis", "gasification", "incineration", "thp_incineration", "centralised")
 HTC = ("HTC", "HTC_sidestream")
@@ -145,7 +147,8 @@ def _cylinder(n: int, volume_each_m3: float, h_to_d: float, cb: CivilBasis) -> D
 
 
 def build_pathway_boq(fs, basis: Optional[BPBasis] = None, civil_basis: Optional[CivilBasis] = None,
-                      me_basis: Optional[MEBasis] = None) -> BillOfQuantities:
+                      me_basis: Optional[MEBasis] = None,
+                      sidestream_basis: Optional["SidestreamBasis"] = None) -> BillOfQuantities:
     b = basis or BPBasis()
     cb = civil_basis or CivilBasis()
     mb = me_basis or MEBasis()
@@ -172,6 +175,7 @@ def build_pathway_boq(fs, basis: Optional[BPBasis] = None, civil_basis: Optional
     motors: List[MotorGroup] = []
     instruments: List[tuple] = []
     conc_total = 0.0
+    sidestream_f: List[tuple] = []
 
     def add(section, description, quantity, unit, basis_text=""):
         counters[section] = counters.get(section, 0) + 1
@@ -343,9 +347,22 @@ def build_pathway_boq(fs, basis: Optional[BPBasis] = None, civil_basis: Optional
         instruments += [("HTC reactor temperature and pressure transmitters", 4 * n, "four per reactor"),
                         ("Liquor flow meter and sampler", 2, "liquor return")]
         if ptype == "HTC_sidestream":
-            add("C", "Sidestream liquor treatment plant (nitrogen and COD removal)", 1, "No.",
-                f"hydraulic duty {liquor:,.0f} m³/d; the nitrogen and COD load is not calculated by BioPoint — size from liquor sampling")
-            boq.warnings.append(f"{T}: the sidestream treatment plant is listed by flow only. Its load, tankage and aeration are not sized.")
+            sb = sidestream_basis or SidestreamBasis()
+            sz = size_sidestream(flow_m3_d=liquor, feed_ds_tpd=ds, basis=sb)
+            sc = sidestream_scope(sz, sb, cb, b.motor_margin)
+            for sec in ("B", "C"):
+                for line in sc[sec]:
+                    add(sec, *line)
+            for line in sc["E"]:
+                add("E", *line)
+            conc_total += sc["concrete"]
+            motors.extend(sc["motors"])
+            instruments.extend(sc["instruments"])
+            sidestream_f = sc["F"]
+            boq.process_assumptions.extend(sb.notes())
+            boq.warnings.append(
+                f"{T}: the sidestream nitrogen load ({sz.n_load_kg_d:,.0f} kg N/d) is estimated from feed nitrogen, not "
+                "measured. HTC liquor also carries COD that this sizing does not treat: confirm both from liquor sampling.")
 
     if ptype == "decentralised":
         boq.warnings.append(f"{T}: quantities are for the total duty as one installation. Divide across sites once the number of sites is fixed.")
@@ -392,6 +409,8 @@ def build_pathway_boq(fs, basis: Optional[BPBasis] = None, civil_basis: Optional
         if key == "Product (t/yr)":
             label = f"Product: {q['Product']}"
         add("F", label, q[key], unit, "from the mass and energy balance, 365 d/yr")
+    for line in sidestream_f:
+        add("F", *line)
 
     for text in EXCLUSIONS:
         add("G", text, None, "", "not quantified by BioPoint")
