@@ -36,6 +36,14 @@ except Exception:
         st.error('Filter Comparator page could not be loaded.')
 
 
+try:
+    from .pages import render_pointmix
+except Exception:
+    def render_pointmix():
+        import streamlit as st
+        st.error('PointMix page could not be loaded.')
+
+
 PAGES = {
     "project_setup": {
         "label": "Project Setup",
@@ -102,6 +110,12 @@ PAGES = {
         "icon": "🪣",
         "render": render_filter_comparator,
         "number": 11,
+    },
+    "pointmix": {
+        "label": "PointMix",
+        "icon": "🌀",
+        "render": render_pointmix,
+        "number": 12,
     },
 }
 
