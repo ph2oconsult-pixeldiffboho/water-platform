@@ -287,6 +287,30 @@ def run_biopoint_v1(inputs: BioPointV1Inputs) -> dict:
             "Cannot rank as Preferred. Confirm external energy source before selection."
         )
 
+    # --- SCALE GATE ---
+    # A pathway well below its practical minimum throughput cannot be preferred
+    # or carried as viable, whatever its score.
+    for fs in flowsheets:
+        sf = getattr(fs, "scale_fit", None)
+        if sf is not None and sf.not_recommended and fs.decision_status != "Not recommended":
+            fs.decision_status = "Not recommended"
+            warnings.append(f"⚠ SCALE: {fs.name} not recommended. {sf.note}")
+        elif sf is not None and not sf.at_scale and fs.decision_status == "Preferred":
+            fs.decision_status = "Viable but conditional"
+            warnings.append(f"⚠ SCALE: {fs.name} is conditional. {sf.note}")
+    # The first pathway that is not ruled out leads the ranking.
+    flowsheets.sort(key=lambda f: (bool(getattr(f, "scale_fit", None) and f.scale_fit.not_recommended), -f.score))
+    for i, fs in enumerate(flowsheets):
+        fs.rank = i + 1
+    _lead = flowsheets[0] if flowsheets else None
+    _moved_up = _lead is not None and any(
+        getattr(f, "scale_fit", None) is not None and f.scale_fit.not_recommended for f in flowsheets)
+    if _moved_up and _lead.decision_status == "Viable but conditional":
+        _sf, _dd = getattr(_lead, "scale_fit", None), getattr(_lead, "drying_dominance", None)
+        if ((_sf is None or _sf.at_scale) and (_dd is None or _dd.can_rank_as_preferred)
+                and _lead.risk.overall_risk != "High"):
+            _lead.decision_status = "Preferred"
+
     # --- BUILD OUTPUT CARDS ---
     for fs in flowsheets:
         fs.output_card = build_output_card(fs)

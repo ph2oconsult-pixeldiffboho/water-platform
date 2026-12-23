@@ -14,6 +14,8 @@ from .constants import (
     TECHNOLOGY_RISK,
     LIFECYCLE_DEFAULTS,
     MCA_DEFAULT_WEIGHTS,
+    MCA_ENERGY_BEST_KWH_ML, MCA_ENERGY_WORST_KWH_ML, MCA_CO2_BEST_KG_KL, MCA_CO2_WORST_KG_KL,
+    MCA_WQ_COMPLIANCE_POINTS, MCA_WQ_MARGIN_POINTS, MCA_WQ_DISINFECTION_POINTS,
     ADWG_GUIDELINES,
     SOURCE_WATER_QUALITY_PARAMS,
 )
@@ -858,6 +860,16 @@ def active_mca_weights(weights: dict = None) -> dict:
 
 # ─── MCA Scoring ─────────────────────────────────────────────────────────────────
 
+def _log_scale_score(value: float, best: float, worst: float) -> float:
+    """100 at or below `best`, 0 at or above `worst`, logarithmic in between."""
+    import math
+    if value <= best:
+        return 100.0
+    if value >= worst:
+        return 0.0
+    return 100.0 * (math.log(worst) - math.log(value)) / (math.log(worst) - math.log(best))
+
+
 def calculate_mca_score(treatment_performance: dict, lifecycle_cost: dict,
                          risk_results: dict, energy_results: dict,
                          environmental_results: dict, regulatory_results: dict,
@@ -873,8 +885,14 @@ def calculate_mca_score(treatment_performance: dict, lifecycle_cost: dict,
     # Water quality (0–100): based on compliance and predicted quality
     n_compliant = sum(1 for c in treatment_performance.get("compliance", {}).values() if c["compliant"])
     n_total = max(len(treatment_performance.get("compliance", {})), 1)
-    disinfect_bonus = 10 if treatment_performance.get("disinfection_adequate") else 0
-    scores["water_quality"] = min(100, (n_compliant / n_total) * 90 + disinfect_bonus)
+    disinfect_bonus = MCA_WQ_DISINFECTION_POINTS if treatment_performance.get("disinfection_adequate") else 0
+    # Margin: how far each predicted value sits below its guideline (0 at the limit, 1 at zero).
+    _margins = [max(0.0, min(1.0, 1.0 - c["predicted"] / c["guideline"]))
+                for c in treatment_performance.get("compliance", {}).values()
+                if c.get("guideline") and c.get("predicted") is not None]
+    _margin = sum(_margins) / len(_margins) if _margins else 0.0
+    scores["water_quality"] = min(100, (n_compliant / n_total) * MCA_WQ_COMPLIANCE_POINTS
+                                  + _margin * MCA_WQ_MARGIN_POINTS + disinfect_bonus)
 
     # Lifecycle cost (0–100): lower cost = higher score; normalise against $500M NPV
     if costs_enabled():
@@ -885,13 +903,13 @@ def calculate_mca_score(treatment_performance: dict, lifecycle_cost: dict,
     risk_score = risk_results.get("overall", {}).get("composite_score", 2)  # 1-3
     scores["risk"] = max(0, 100 - (risk_score - 1) * 50)
 
-    # Energy (0–100): normalise against 5000 kWh/ML
+    # Energy (0–100): log scale between the best and worst practical values
     specific_energy = energy_results.get("specific_energy_kWh_ML", {}).get("typical", 400)
-    scores["energy"] = max(0, 100 - (specific_energy / 5000) * 100)
+    scores["energy"] = _log_scale_score(specific_energy, MCA_ENERGY_BEST_KWH_ML, MCA_ENERGY_WORST_KWH_ML)
 
-    # Environmental (0–100): lower CO2/kL = higher score; normalise against 2 kg CO2/kL
+    # Environmental (0–100): lower CO2/kL = higher score, on the same kind of scale
     unit_CO2 = environmental_results.get("unit_CO2_kg_per_kL", 0.5)
-    scores["environmental"] = max(0, 100 - (unit_CO2 / 2) * 100)
+    scores["environmental"] = _log_scale_score(unit_CO2, MCA_CO2_BEST_KG_KL, MCA_CO2_WORST_KG_KL)
 
     # Regulatory (0–100): compliance fraction
     comp_items = regulatory_results.get("compliance_items", [])

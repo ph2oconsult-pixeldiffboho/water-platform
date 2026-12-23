@@ -222,8 +222,8 @@ or scheme-specific validation.
 **Typical applications:** Agricultural irrigation (non-edible crops), dust suppression, 
 construction water, some industrial process water.
 
-**Treatment philosophy:** Coagulation, clarification, dual-media filtration, chlorine disinfection. 
-No membrane or advanced oxidation required at this class.
+**Treatment philosophy:** Coagulation, clarification, dual-media filtration, UV disinfection, chlorine disinfection. 
+UV provides the protozoa barrier. No membrane or advanced oxidation required at this class.
 
 **Limitations:** Not suitable for food-crop irrigation, urban amenity, or any application 
 involving human contact. No PFAS treatment mechanism. Limited chemical contaminant control.

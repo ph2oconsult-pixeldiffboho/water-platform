@@ -74,7 +74,8 @@ def run_mass_balance_v2(flowsheet) -> MassBalanceV2:
 
     # --- CONVERSION (mass destruction) ---
     # mass_reduction_factor applies to DS — fraction of DS destroyed
-    ds_destroyed = ds_in * a.mass_reduction_factor
+    # Only volatile solids can be destroyed: the ash in the feed always remains.
+    ds_destroyed = min(ds_in * a.mass_reduction_factor, vs_in) if vs_in > 0 else ds_in * a.mass_reduction_factor
     residual_ds = ds_in - ds_destroyed
 
     # Residual wet mass: residual DS at assumed output moisture content
@@ -92,10 +93,13 @@ def run_mass_balance_v2(flowsheet) -> MassBalanceV2:
         "ash": 98.0,
     }.get(a.product_type, 95.0)
 
-    if output_ds_pct > 0 and a.product_type != "syngas":
+    if a.product_type == "syngas":
+        # The product is gas, but the ash and residual char leave as a dry solid.
+        residual_wet = residual_ds / 0.98
+    elif output_ds_pct > 0:
         residual_wet = residual_ds / (output_ds_pct / 100.0)
     else:
-        residual_wet = 0.0    # Syngas — all converted to gas phase
+        residual_wet = 0.0
 
     # Water balance: total water out = removed during drying + water in product
     water_in_product = residual_wet - residual_ds

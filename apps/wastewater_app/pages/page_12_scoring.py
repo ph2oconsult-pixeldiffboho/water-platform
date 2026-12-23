@@ -74,6 +74,10 @@ def _classify_compliance(scenario) -> str:
     Returns "Compliant" | "Compliant with intervention" | "Non-compliant"
     by comparing technology_performance effluent values against domain_inputs targets.
     """
+    # The status stamped by the engine is the single source of truth.
+    _stamped = getattr(scenario, "compliance_status", "")
+    if _stamped in ("Compliant", "Non-compliant", "Compliant with intervention"):
+        return _stamped
     dso  = getattr(scenario, "domain_specific_outputs", None) or {}
     tp   = dso.get("technology_performance", {})
     dinp = getattr(scenario, "domain_inputs", None) or {}
@@ -223,8 +227,9 @@ def render() -> None:
         for _opt in result.scored_options:
             _fst = _feasibility.get(_opt.scenario_name)
             if _fst and _fst.status == FEASIBILITY_FAIL:
+                if _opt.is_eligible or not _opt.excluded_reason:
+                    _opt.excluded_reason = "Engineering Feasibility: FAIL"
                 _opt.is_eligible = False
-                _opt.excluded_reason = "Engineering Feasibility: FAIL"
         # Apply confidence penalties
         try:
             from core.engineering.feasibility_status import apply_confidence_penalties

@@ -131,6 +131,12 @@ def run_reasoning_engine(inputs: EffluentInputs) -> PurePointResult:
         try:
             cr.boq = build_prw_boq(inputs, cls)
             cr.boq.warnings.extend(cr.train.get("annotations", []) or [])
+            if not cr.feasible:
+                _short = ", ".join(f"{k} {cr.lrv_achieved[k]:g} against {cr.lrv_required[k]:g} log"
+                                   for k in cr.lrv_required if cr.lrv_achieved.get(k, 0) < cr.lrv_required[k])
+                cr.boq.warnings.insert(0, (
+                    f"This train does not meet the Class {cls} log reduction requirement ({_short}). "
+                    "The quantities are for the train as shown: the additional barriers it needs are not included."))
         except Exception as e:
             cr.boq_error = str(e)
 
@@ -144,7 +150,9 @@ def _build_warnings(inputs, cls, lrv, quality_flags):
     warnings = []
     if inputs.turb_p99 > 10 and cls == "C":
         warnings.append("P99 turbidity elevated — verify clarification at event conditions")
-    if inputs.doc_p95 > 15:
+    if inputs.doc_p95 > 15 and cls == "C":
+        warnings.append("DOC P95 >15 mg/L — increased chlorine demand and lower UV transmittance; size accordingly")
+    elif inputs.doc_p95 > 15:
         warnings.append("DOC P95 >15 mg/L — increased ozone / AOP demand; size accordingly")
     if inputs.pfas > 100 and cls != "PRW":
         warnings.append("PFAS >100 ng/L — GAC EBCT must be verified for long-chain removal")

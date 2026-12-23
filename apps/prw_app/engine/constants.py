@@ -68,15 +68,17 @@ TREATMENT_TRAINS: Dict[str, dict] = {
             "Secondary effluent",
             "Coagulation + clarification",
             "Dual-media filtration",
+            "UV (40 mJ/cm²)",
             "Cl₂ disinfection",
             "Class C storage",
         ],
-        "key_barriers": ["Coagulation + clarification", "Cl₂ disinfection"],
-        "lrv_barriers": ["Coagulation + clarification", "Cl₂ disinfection"],
+        "key_barriers": ["Coagulation + clarification", "UV (40 mJ/cm²)", "Cl₂ disinfection"],
+        "lrv_barriers": ["Coagulation + clarification", "UV (40 mJ/cm²)", "Cl₂ disinfection"],
         "note": (
             "Minimum-sufficient train for non-potable reuse. "
             "No membrane or advanced oxidation required. "
-            "Disinfection provides primary microbial barrier. "
+            "UV provides the protozoa barrier that clarification, filtration and chlorine "
+            "cannot reach on their own; chlorine provides the virus and bacteria barrier. "
             "Not appropriate for food-crop irrigation or potable applications."
         ),
     },
@@ -530,7 +532,7 @@ FAILURE_RESPONSES: Dict[str, Dict[str, dict]] = {
         "PRW": {"lrv": "RO fouling accelerated — SDI critical", "chem": "MF load elevated — clean more frequently", "action": "Divert — reduce flow; trigger MF cleaning; monitor RO"},
     },
     "uv_failure": {
-        "C":   {"lrv": "UV not in train — no impact", "chem": "No impact", "action": "N/A"},
+        "C":   {"lrv": "Protozoa barrier lost — LRV shortfall", "chem": "No impact", "action": "Divert — replace lamp before resuming supply"},
         "A":   {"lrv": "Virus and protozoa LRV reduced", "chem": "AOP credit lost if UV-AOP configured", "action": "Alarm — replace lamp; increase Cl₂ CT to compensate"},
         "A+":  {"lrv": "Protozoa margin reduced; redundancy consumed", "chem": "AOP lost — CEC breakthrough possible", "action": "Divert — replace lamp before resuming A+ production"},
         "PRW": {"lrv": "AOP lost — RO covers organics but pathogen margin reduced", "chem": "Nitrosamine destruction impaired", "action": "Divert — replace lamp urgently; increase Cl₂ CT"},

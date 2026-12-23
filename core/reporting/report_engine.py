@@ -91,6 +91,40 @@ class ReportObject:
 # REPORT ENGINE
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _restate_after_adjustment(result: Any, fixed: list) -> None:
+    """
+    Rewrite the ranking statement after feasibility adjustments, so the text
+    quotes the same scores and the same preferred option as the score table.
+    """
+    pref, ru = result.preferred, result.runner_up
+    if not pref:
+        return
+    fixed_names = {f.scenario_name for f in (fixed or [])}
+    eligible = sorted([o for o in result.scored_options if o.is_eligible], key=lambda o: -o.total_score)
+    for i, o in enumerate(eligible):
+        o.rank = i + 1
+    text = f"{pref.scenario_name} is preferred on weighted score ({pref.total_score:.0f}/100)"
+    if pref.scenario_name in fixed_names:
+        text += ", as modified to pass the peak flow check"
+    if not ru:
+        result.close_decision = False
+        result.recommendation = text + ". It is the only eligible option."
+        result.trade_off = ""
+        return
+    gap = abs(pref.total_score - ru.total_score)
+    threshold = max(8.0, pref.total_score * 0.15)
+    result.close_decision = gap <= threshold
+    text += f", ahead of {ru.scenario_name} ({ru.total_score:.0f}/100)."
+    if result.close_decision:
+        text += (f" The gap of {gap:.1f} points is within concept-stage uncertainty, "
+                 "so both should be carried forward.")
+        result.trade_off = (f"{ru.scenario_name} is a valid alternative: the score difference "
+                            "does not justify excluding it at concept stage.")
+    else:
+        result.trade_off = ""
+    result.recommendation = text
+
+
 def _post_process_fixed_scenarios(report: Any, scored_scens: list, engine: Any,
                                     WeightProfile: Any) -> None:
     """
@@ -237,8 +271,10 @@ def _build_decision_pathway(
 
     # Step 1: Raw scoring (before any QA or feasibility checks)
     if scoring_result and scoring_result.scored_options:
+        # Only options that meet their effluent targets are in the field.
         raw_ranked = sorted(
-            [o for o in scoring_result.scored_options],
+            [o for o in scoring_result.scored_options
+             if getattr(o, "compliance_status", "Compliant") != "Non-compliant"],
             key=lambda x: -x.base_score if hasattr(x, "base_score") else -x.total_score
         )
         raw_top = raw_ranked[0] if raw_ranked else None
@@ -500,10 +536,9 @@ class ReportEngine:
                         # Runner-up note: when it's preferred
                         rr = runner_up_s.risk_result
                         runner_up_note = (
-                            "preferred where lowest operational risk or process familiarity "
-                            "is critical"
+                            "Lowest operational risk or process familiarity is critical."
                             if rr and rr.overall_level == "Low"
-                            else "preferred where higher compliance confidence is required"
+                            else "Higher compliance confidence is required."
                         )
                     else:
                         runner_up = None
@@ -792,22 +827,7 @@ class ReportEngine:
                 # Read compliance_status stamped directly onto the ScenarioModel.
                 # This is the single source of truth — set in domain_interface
                 # populate_scenario_from_calc after every run_scenario call.
-                def _classify_compliance_inline(scenario) -> str:
-                    # 1. Use ScenarioModel.compliance_status if already stamped (preferred)
-                    status = getattr(scenario, "compliance_status", "")
-                    if status in ("Compliant", "Non-compliant", "Compliant with intervention"):
-                        return status
-                    # 2. Fall back to pre-computed compliance_flag in technology_performance
-                    dso = getattr(scenario, "domain_specific_outputs", None) or {}
-                    tp  = dso.get("technology_performance", {})
-                    for tc_data in tp.values():
-                        flag   = tc_data.get("compliance_flag", "")
-                        issues = tc_data.get("compliance_issues", "") or ""
-                        if flag == "Review Required" and issues:
-                            return "Non-compliant"
-                        if flag == "Review Required":
-                            return "Compliant with intervention"
-                    return "Compliant"
+                from core.decision.compliance import classify_compliance as _classify_compliance_inline
 
                 compliance_map = {
                     s.scenario_name: _classify_compliance_inline(s) for s in scored_scens
@@ -989,8 +1009,10 @@ class ReportEngine:
                         for _opt in _re.scored_options:
                             _fstat = (report.feasibility_statuses or {}).get(_opt.scenario_name)
                             if _fstat and _fstat.status == FEASIBILITY_FAIL:
+                                # A non-compliant option keeps its own reason.
+                                if _opt.is_eligible or not _opt.excluded_reason:
+                                    _opt.excluded_reason = 'Engineering Feasibility: FAIL'
                                 _opt.is_eligible = False
-                                _opt.excluded_reason = 'Engineering Feasibility: FAIL'
 
                         # Apply confidence penalties (CONDITIONAL → -10 pts)
                         _all_fs = dict(report.feasibility_statuses or {})
@@ -1010,6 +1032,7 @@ class ReportEngine:
                         if _eligible_re:
                             _re.preferred = _eligible_re[0]
                             _re.runner_up = _eligible_re[1] if len(_eligible_re) > 1 else None
+                            _restate_after_adjustment(_re, _fixed)
                         report.scoring_result = _re
                         # Update feasible_preferred to reflect the re-scored result
                         if _re.preferred:

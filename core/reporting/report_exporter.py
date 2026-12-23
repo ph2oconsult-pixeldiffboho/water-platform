@@ -848,7 +848,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
         ])
         if ds.get("runner_up_note"):
             ds_rows.append([
-                Paragraph("<b>Runner-up preferred when</b>", styles["h2"]),
+                Paragraph("<b>Runner-up preferred where</b>", styles["h2"]),
                 Paragraph(rl_safe(ds["runner_up_note"]),     styles["body"]),
             ])
 
@@ -1860,6 +1860,11 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
             story.append(Spacer(1, 4))
             _bal = _sr.preferred.scenario_name if _sr and _sr.preferred else "—"
             _lc  = _cp.preferred.scenario_name
+            # A modified scenario is the same technology as the one it modifies.
+            _base_of = {r.modified_scenario.scenario_name: r.scenario_name
+                        for r in (getattr(report, "remediation_results", None) or [])
+                        if getattr(r, "modified_scenario", None)}
+            _same_tech = _base_of.get(_bal, _bal) == _base_of.get(_lc, _lc)
             story.append(P(rl_safe(
                 f"<b>Balanced profile:</b> {_bal}    |    "
                 f"<b>Low-carbon profile:</b> {_lc} ({_cp.preferred.total_score:.0f}/100)"
@@ -1911,7 +1916,7 @@ def _pdf_comprehensive(report: ReportObject) -> bytes:
                                 "The carbon profile does not change the recommendation."
                             ), styles["body"]))
 
-            if _lc != _bal:
+            if _lc != _bal and not _same_tech:
                 story.append(Spacer(1, 4))
                 story.append(P(rl_safe(
                     f"Note: the carbon profile changes the recommendation from {_bal} to {_lc}. "

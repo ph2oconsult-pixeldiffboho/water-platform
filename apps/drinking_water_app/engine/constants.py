@@ -596,6 +596,18 @@ TECHNOLOGY_RISK = {
 }
 
 # ─── Scoring Weights (MCA) ────────────────────────────────────────────────────────
+# Score scales. Energy and carbon use a log scale across the practical range of
+# water treatment, from a gravity conventional plant to seawater desalination,
+# so that trains separate instead of all scoring near 100.
+MCA_ENERGY_BEST_KWH_ML = 50.0       # scores 100
+MCA_ENERGY_WORST_KWH_ML = 4000.0    # scores 0
+MCA_CO2_BEST_KG_KL = 0.05           # scores 100
+MCA_CO2_WORST_KG_KL = 3.0           # scores 0
+# Water quality: points for meeting guidelines, for margin below them, and for disinfection.
+MCA_WQ_COMPLIANCE_POINTS = 60.0
+MCA_WQ_MARGIN_POINTS = 30.0
+MCA_WQ_DISINFECTION_POINTS = 10.0
+
 MCA_DEFAULT_WEIGHTS = {
     "water_quality": 0.30,
     "lifecycle_cost": 0.25,

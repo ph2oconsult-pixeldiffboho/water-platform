@@ -150,6 +150,15 @@ def score_flowsheet(flowsheet, all_flowsheets: list,
     risk_score = risk.risk_score          # 0-100 (higher = riskier)
     compat_score = compat.score_numeric   # 0-100 (higher = better)
     operability_score = (1 - risk_score / 100) * 60 + compat_score * 0.40
+    # Scale fit: a pathway below its practical minimum throughput is harder to
+    # procure, staff and keep in service, so its operability is reduced.
+    try:
+        from engine.scale_fit import assess_scale
+    except ImportError:
+        from .scale_fit import assess_scale
+    scale_fit = assess_scale(flowsheet.pathway_type, mb.ds_in_tpd)
+    flowsheet.scale_fit = scale_fit
+    operability_score *= scale_fit.multiplier
 
     # --- MARKET DEPENDENCE SCORE (0-100, higher = LESS market dependent) ---
     # Revenue confidence and dependency

@@ -564,6 +564,11 @@ class ScoringEngine:
         if not costs_enabled():
             weights = non_cost_weights(weights)
 
+        if compliance_map is None:
+            # No map given: read compliance from the scenarios, so a bare
+            # ranking can never prefer an option that fails its targets.
+            from core.decision.compliance import compliance_map_for
+            compliance_map = compliance_map_for(scenarios)
         compliance  = compliance_map  or {}
         bf_map      = brownfield_map  or {}
         is_brownfield_mode = (weight_profile == WeightProfile.BROWNFIELD)

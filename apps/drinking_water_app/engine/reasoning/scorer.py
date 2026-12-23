@@ -145,6 +145,32 @@ DELIVERY_RISK_SCORES = {
 }
 
 
+# DAF source fit. The table values for DAF (8 and 8) describe algae and NOM
+# waters, where flotation has its advantage. In a water whose events are
+# turbidity, DAF has no such advantage and loses reliability as the solids
+# load rises, so its scores follow the 95th percentile turbidity.
+DAF_TURBIDITY_COMFORT_NTU = 50.0    # above this, flotation is working outside its usual range
+DAF_TURBIDITY_LIMIT_NTU = 100.0     # above this, sedimentation is the indicated clarifier
+
+
+def daf_has_flotation_driver(inputs: SourceWaterInputs) -> bool:
+    return (inputs.algae_risk in ("moderate", "high", "confirmed_bloom")
+            or getattr(inputs, "cyanobacteria_confirmed", False)
+            or inputs.toc_median_mg_l > 8)
+
+
+def daf_source_fit(inputs: SourceWaterInputs) -> tuple:
+    """(variability robustness, event response) for DAF on this source, each 1 to 10."""
+    p95 = inputs.turbidity_p95_ntu
+    if p95 > DAF_TURBIDITY_LIMIT_NTU:
+        return 3, 3
+    if p95 > DAF_TURBIDITY_COMFORT_NTU:
+        return 5, 4
+    if daf_has_flotation_driver(inputs):
+        return VARIABILITY_ROBUSTNESS["D"], EVENT_RESPONSE["D"]
+    return 7, 6
+
+
 # ─── Tier 1 Assessment ────────────────────────────────────────────────────────
 
 def _assess_tier1(archetype_key: str, inputs: SourceWaterInputs,
@@ -210,6 +236,8 @@ def score_archetypes(
         # Tier 2
         s.variability_robustness = VARIABILITY_ROBUSTNESS.get(key, 5)
         s.event_response = EVENT_RESPONSE.get(key, 5)
+        if key == "D":
+            s.variability_robustness, s.event_response = daf_source_fit(inputs)
         s.barrier_redundancy = BARRIER_REDUNDANCY.get(key, 5)
         s.operability = OPERABILITY_SCORES.get(arch_data.get("operability", ""), 5)
         # Scale operability for remote/small sites

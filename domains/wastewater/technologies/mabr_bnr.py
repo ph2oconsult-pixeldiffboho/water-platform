@@ -332,10 +332,16 @@ class MABRBNRTechnology(BaseTechnology):
         ancillary_kwh = 70.0 * design_flow_mld
 
         # Clarifier sizing
-        peak_flow = flow * 2.5
-        sor       = self._get_eng("secondary_clarifier_sor_m_hr", 1.0)
+        # Same basis as the BNR module: the scenario peak flow factor and
+        # 1.5 m/h at peak, with the same rule for the number of units.
+        peak_factor = self._get_eng("peak_flow_factor", 2.5)
+        peak_flow = flow * peak_factor
+        sor       = self._get_eng("secondary_clarifier_sor_m_hr", 1.5)
         clar_area = peak_flow / 24.0 / sor
-        n_clar    = max(2, int(clar_area / 500) + 1)
+        n_clar    = max(2, int(clar_area / 900) + 1)
+        r.notes.add_assumption(
+            f"Clarifier sized at peak flow factor {peak_factor:.1f}x (SOR={sor} m/hr at peak)"
+        )
 
         r.energy.aeration_kwh_day = round(mabr_aer_kwh, 1)
         r.energy.mixing_kwh_day   = round(mix_kwh, 1)

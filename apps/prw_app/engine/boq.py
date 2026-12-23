@@ -29,7 +29,7 @@ from apps.drinking_water_app.engine.calculations import (
 
 # PurePoint train step → AquaPoint technology keys
 TRAIN_TECHNOLOGIES: Dict[str, List[str]] = {
-    "C":   ["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "chlorination", "sludge_thickening"],
+    "C":   ["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
     "A":   ["mf_uf", "ozonation", "bac", "chlorination"],
     "A+":  ["mf_uf", "ozonation", "gac", "uv_disinfection", "chlorination"],
     "PRW": ["mf_uf", "ro", "aop", "chlorination", "brine_management"],
