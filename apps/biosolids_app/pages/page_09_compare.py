@@ -37,6 +37,44 @@ def _from_mad(ss, mad_key, cmp_key, default):
     return default
 
 
+def _render_config_boqs(result) -> None:
+    """Unpriced bill of quantities for each configuration compared."""
+    import os, tempfile
+    import pandas as pd
+    import streamlit as S
+    from core.boq import boq_to_csv, boqs_to_xlsx, SECTION_TITLES
+    from engine.config_boq import build_config_boqs
+    S.subheader("Bill of quantities — by configuration")
+    S.caption("BioPoint does not estimate cost. Each configuration's added equipment is listed with the duty the "
+              "comparison calculated, as unpriced quantities for an estimator with local market and project knowledge. "
+              "The existing digesters are retained. Screening-grade; not for construction.")
+    try:
+        boqs = build_config_boqs(result)
+    except Exception as e:                                  # the BoQ must never break the page
+        S.error(f"Bill of quantities could not be built: {e}")
+        return
+    with tempfile.TemporaryDirectory() as d:
+        path = boqs_to_xlsx(boqs, os.path.join(d, "boq.xlsx"))
+        with open(path, "rb") as fh:
+            data = fh.read()
+    S.download_button("⬇ BoQ, all configurations (Excel)", data, file_name="BioPoint BoQ digestion configurations.xlsx",
+                      mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="cmp_boq_xlsx")
+    for boq in boqs:
+        with S.expander(f"Bill of quantities — {boq.title}", expanded=False):
+            for letter, heading in SECTION_TITLES.items():
+                rows = boq.section(letter)
+                if not rows:
+                    continue
+                S.markdown(f"**{letter}. {heading}** ({len(rows)} lines)")
+                S.dataframe(pd.DataFrame([{
+                    "Ref": i.ref, "Description": i.description,
+                    "Quantity": ("" if i.quantity is None else f"{i.quantity:,.0f}" if abs(i.quantity) >= 100
+                                 else f"{i.quantity:,.1f}" if abs(i.quantity) >= 10 else f"{i.quantity:,.2f}"),
+                    "Unit": i.unit, "Basis": i.basis} for i in rows]), use_container_width=True, hide_index=True)
+            for n in boq.process_assumptions:
+                S.markdown(f"- {n}")
+
+
 def _mad_prefill_banner():
     """Show a banner if comparison inputs were pre-filled from the MAD Analyser."""
     import streamlit as st
@@ -396,6 +434,8 @@ def render():
     """)
 
     st.divider()
+
+    _render_config_boqs(result)
 
     # ── Per-config tabs ────────────────────────────────────────────
     st.subheader("Configuration detail")
