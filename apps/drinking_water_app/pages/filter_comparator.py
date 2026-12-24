@@ -503,7 +503,7 @@ def render():
     if st.checkbox("Show forward run length", value=False, key="fc_fwd_on"):
         from ..filter_comparator.engine.solids_forward import (
             assess_solids_forward, mints_tien_forward, DEFAULTS as _FWD,
-            applied_solids_mgL, direct_filtration_params, DEPOSIT_DENSITY_FACTOR,
+            applied_solids_mgL, direct_filtration_params, hydroxide_fraction, DEPOSIT_DENSITY_FACTOR,
             DIRECT_FILTRATION_PARAMS, COAGULANT_LABELS)
         from ..filter_comparator.engine.calculations import effective_k_multiplier
         with st.expander("Model settings (defaults are placeholders)"):
@@ -557,11 +557,11 @@ def render():
                     help="At the coagulation operating point: feeds the solids applied alongside into the "
                          "feed TSS of both designs, and replaces the deposit settings above with the direct "
                          "filtration planning set (deposit density %.0f kg/m³, exponent %.0f, surface share "
-                         "%.1f, surface resistance %.0f ×10⁹ m/kg, pore fill 0.20 for anthracite and "
-                         "0.15 for sand)."
+                         "%.1f, pore fill 0.20 for anthracite and 0.15 for sand, and a surface resistance "
+                         "that follows the coagulant hydroxide: turbidity and colour fill the bed but add "
+                         "no surface headloss)."
                          % (DIRECT_FILTRATION_PARAMS["rho_d_kg_m3"], DIRECT_FILTRATION_PARAMS["m_exponent"],
-                            DIRECT_FILTRATION_PARAMS["surface_share"],
-                            DIRECT_FILTRATION_PARAMS["alpha_surface_m_per_kg"] / 1e9))
+                            DIRECT_FILTRATION_PARAMS["surface_share"]))
             with dc2:
                 st.caption("Solids applied in direct filtration, on the loading basis. With the direct "
                            "filtration basis ticked this becomes the coagulation feed TSS of both designs.")
@@ -575,11 +575,15 @@ def render():
                                         step=0.05, key="fc_fwd_lpol", on_change=_feed_loading_basis)
                 st.markdown("**Solids applied: %.1f mg/L**"
                             % applied_solids_mgL(l_turb, l_col, l_met, f_coag, l_pol))
-            coag_over = direct_filtration_params(f_coag) if f_df else {}
+            f_hyd = hydroxide_fraction(l_turb, l_col, l_met, f_coag, l_pol)
+            coag_over = direct_filtration_params(f_coag, f_hyd) if f_df else {}
             coag_over["compactness"] = f_k * DEPOSIT_DENSITY_FACTOR[f_coag]
             st.caption("Deposit density used at the coagulation operating point: %.1f kg/m³. "
                        "Lime softening rows use the entered settings."
                        % (coag_over.get("rho_d_kg_m3", f_rho) * coag_over["compactness"]))
+            if f_df:
+                st.caption("Hydroxide is %.0f%% of the solids applied; surface resistance used %.1f ×10⁹ m/kg."
+                           % (100 * f_hyd, coag_over["alpha_surface_m_per_kg"] / coag_over["compactness"] / 1e9))
         fwd_params = {"rho_d_kg_m3": f_rho, "m_exponent": f_m, "effluent_limit_mgL": f_ce,
                       "run_cap_h": f_cap, "surface_share": f_share,
                       "alpha_surface_m_per_kg": f_alpha * 1e9, "clean_bed_scale": f_scale,

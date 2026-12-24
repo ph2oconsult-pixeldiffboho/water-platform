@@ -225,8 +225,17 @@ polymer-aided deposit is stronger). The pore fill was set so that breakthrough t
 solids held at breakthrough match the same pilot run; that rests on one site. The set was fitted
 to a measured direct filtration headloss curve that rose close to linearly with time. A surface
 deposit gives that shape, because its headloss is linear in the mass held; the default exponent
-of 3 with no surface deposit does not. Against run lengths at three other sites the set was
-within about a factor of three either way, running long on the cleanest water at low dose.
+of 3 with no surface deposit does not.
+
+The surface headloss follows the coagulant hydroxide, not the whole solids load. Across runs at
+four sites, turbidity and colour added mass, so they still fill the bed and bring on
+breakthrough, but they added no measurable surface headloss: the cleaner the raw water, the more
+headloss each unit of applied solids produced. The surface resistance is therefore 3 x 10^10 m/kg
+per unit of hydroxide, multiplied by the hydroxide share of the applied solids (a typical share
+of 0.5 gives 1.5 x 10^10 where the share is not known). How closely the four sites then agree
+depends on the head available on two of the pilot columns, known only as 2 m or more: within
+about 30 per cent of one value at best and a factor of about two and a half at worst, with the
+fitted resistance between 2.5 and 3.7 x 10^10 m/kg.
 
 The coagulant acts as a floc compactness on that set: 1.0 for alum, 1.1 for ferric and 0.6 for
 polyaluminium chloride. It multiplies the deposit density and divides the surface resistance.

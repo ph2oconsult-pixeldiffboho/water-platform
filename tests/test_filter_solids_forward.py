@@ -187,13 +187,13 @@ def test_coagulant_changes_the_deposit_density_and_the_run():
 def test_direct_filtration_set_gives_a_near_linear_headloss_rise():
     p = S.direct_filtration_params("alum")
     assert p == {"rho_d_kg_m3": 12.0, "m_exponent": 1.0, "surface_share": 0.5,
-                 "alpha_surface_m_per_kg": 9.0e9, "compactness": 1.0,
+                 "alpha_surface_m_per_kg": 1.5e10, "compactness": 1.0,
                  "pore_fill_fraction": {"anthracite": 0.20, "gac": 0.20, "sand": 0.15}}
     assert S.direct_filtration_params("pacl")["compactness"] == 0.6
     lay = [{"media": "anthracite", "depth": 0.40, "d_mm": 1.5, "uc": 1.4, "porosity": 0.53},
            {"media": "sand", "depth": 0.80, "d_mm": 0.70, "uc": 1.4, "porosity": 0.42}]
     def series(coag):
-        q = S.direct_filtration_params(coag)
+        q = S.direct_filtration_params(coag, 0.35)
         cells = S.build_cells(lay, 7 / 3600, temp_C=7, rho_d=q["rho_d_kg_m3"])
         return S.simulate_run(cells, 7.0, 8.0, 99.0, temp_C=7, rho_d=q["rho_d_kg_m3"], m=q["m_exponent"],
                               surface_share=q["surface_share"], alpha_surface=q["alpha_surface_m_per_kg"],
@@ -205,6 +205,23 @@ def test_direct_filtration_set_gives_a_near_linear_headloss_rise():
     assert 0.8 < second / first < 1.25, (first, second)          # close to a straight line
     assert 1.0 < at(a, 20) - at(a, 0) < 3.0                       # a rise of the order of 2 m in 20 h
     assert at(series("pacl"), 20) > at(a, 20) > at(series("ferric"), 20)
+
+
+def test_surface_headloss_follows_the_hydroxide_share():
+    assert abs(S.hydroxide_fraction(1.0, 10.0, 1.0) - 2.9 / 6.0) < 1e-9
+    assert abs(S.hydroxide_fraction(0.2, 2.0, 1.0, "ferric", 0.1) - 1.9 / (0.22 + 0.4 + 1.9 + 0.1)) < 1e-9
+    assert S.hydroxide_fraction(1.0, 10.0, 0.0) == 0.0
+    assert abs(S.direct_filtration_params("alum", 0.8)["alpha_surface_m_per_kg"] - 2.4e10) < 1
+    assert S.direct_filtration_params("alum")["alpha_surface_m_per_kg"] == S.direct_filtration_params("alum", 0.5)["alpha_surface_m_per_kg"]
+    filt = dict(DESIGNER_DEFAULTS["D2"]["filter"])
+    run = lambda share: S.assess_solids_forward(filt, 120.0, 6.0, available_head=2.0,
+                                                params=dict(S.direct_filtration_params("alum", share), effluent_limit_mgL=1e9))["modes"]["N"]
+    clean, dirty = run(0.85), run(0.35)                      # same solids applied: clean water is mostly hydroxide
+    assert clean["limit"] == dirty["limit"] == "headloss" and clean["run_h"] < 0.75 * dirty["run_h"]
+    try:
+        S.direct_filtration_params("alum", 1.2); raise AssertionError("accepted a share above 1")
+    except ValueError:
+        pass
 
 
 def test_direct_filtration_pore_fill_delays_breakthrough():

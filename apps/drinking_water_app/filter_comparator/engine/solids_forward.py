@@ -53,7 +53,8 @@ counts the solids applied in direct filtration from turbidity, colour, coagulant
 polymer. deposit_density_kg_m3 gives a deposit density for alum, ferric or polyaluminium
 chloride from the alum value. direct_filtration_params gives a matching set of deposit density,
 exponent (1), surface share and surface resistance, fitted to a direct filtration headloss curve
-that rose close to linearly with time. All are planning values, not a plant calibration.
+that rose close to linearly with time; its surface resistance follows the hydroxide share of
+the solids. All are planning values, not a plant calibration.
 
 Pure calculation: no UI, no I/O. Uses numpy.
 """
@@ -115,15 +116,25 @@ DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
 # solids basis only. They were fitted to a measured headloss curve that rose close to linearly
 # with time: half the solids act as a surface deposit, whose headloss is linear in the mass
 # held, and the in-depth deposit follows plain Kozeny (m = 1). With the default exponent of 3
-# and no surface deposit the same curve cannot be reproduced. Checked against run lengths at
-# three other sites the set was within about a factor of three either way (it ran long on the
-# cleanest water at low dose), so treat run lengths from it as planning estimates.
+# and no surface deposit the same curve cannot be reproduced.
+#
+# The surface headloss follows the coagulant hydroxide, not the whole solids load. Across runs
+# at four sites, turbidity and colour added mass (so they still fill the bed and bring on
+# breakthrough) but no measurable surface headloss: the cleaner the raw water, the more
+# headloss each unit of applied solids produced. The surface resistance is therefore stated per
+# unit of hydroxide and scaled by the hydroxide share of the applied solids. How closely the
+# four sites then agree depends on the head assumed for two pilot columns, known only as 2 m or
+# more: within about 30 per cent of one value at best, a factor of about two and a half at
+# worst, with the fitted resistance between 2.5 and 3.7 x 10^10 m/kg. Treat run lengths from
+# the set as planning estimates.
 DIRECT_FILTRATION_RHO_D_KG_M3 = 12.0
+DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG = 3.0e10
+DIRECT_FILTRATION_TYPICAL_HYDROXIDE_FRACTION = 0.5
 DIRECT_FILTRATION_PARAMS = {
     "rho_d_kg_m3": DIRECT_FILTRATION_RHO_D_KG_M3,
     "m_exponent": 1.0,
     "surface_share": 0.5,
-    "alpha_surface_m_per_kg": 9.0e9,
+    "alpha_surface_m_per_kg": DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG * DIRECT_FILTRATION_TYPICAL_HYDROXIDE_FRACTION,
     # Pore fill fraction by media, above the general defaults: a polymer-aided deposit is
     # stronger and fills more of the pore space before capture stops. Fitted so breakthrough
     # and the solids held at breakthrough match the same pilot run as the headloss curve
@@ -160,13 +171,27 @@ def deposit_density_kg_m3(coagulant="alum", alum_rho_d_kg_m3=None):
     return base * DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
 
 
-def direct_filtration_params(coagulant="alum"):
+def hydroxide_fraction(turbidity_ntu, colour_hazen, metal_dose_mgL, coagulant="alum", polymer_mgL=0.0):
+    """Share of the applied solids (loading basis) that is coagulant hydroxide."""
+    total = applied_solids_mgL(turbidity_ntu, colour_hazen, metal_dose_mgL, coagulant, polymer_mgL)
+    return SOLIDS_PER_MG_METAL[_coagulant_key(coagulant)] * metal_dose_mgL / total if total > 0 else 0.0
+
+
+def direct_filtration_params(coagulant="alum", hydroxide_share=None):
     """The direct filtration planning set for a coagulant, as overrides for DEFAULTS.
+
+    hydroxide_share  share of the applied solids that is coagulant hydroxide (see
+                     hydroxide_fraction); None uses a typical 0.5. The surface resistance is the
+                     per-hydroxide value times this share.
 
     The coagulant acts as a floc compactness: it multiplies the deposit density and divides the
     surface resistance, so a lighter deposit builds headloss faster in the bed and at the surface.
     """
+    share = DIRECT_FILTRATION_TYPICAL_HYDROXIDE_FRACTION if hydroxide_share is None else float(hydroxide_share)
+    if not 0.0 <= share <= 1.0:
+        raise ValueError("hydroxide share must be between 0 and 1")
     p = dict(DIRECT_FILTRATION_PARAMS)
+    p["alpha_surface_m_per_kg"] = DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG * share
     p["pore_fill_fraction"] = dict(p["pore_fill_fraction"])
     p["compactness"] = DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
     return p
