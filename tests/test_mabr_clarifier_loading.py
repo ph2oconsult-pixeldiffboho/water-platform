@@ -16,7 +16,7 @@ domain utilisation.
 
 Cases:
   1. Arithmetic — SOR and SLR at average and event flow
-  2. Rosedale train on DuPont's basis: tight at average, overloaded at 3× ADWF
+  2. Reference train on DuPont's basis: tight at average, overloaded at 3× ADWF
   3. More clarifier area relieves the constraint
   4. Design peak flow governs even in a dry-weather scenario
   5. MLSS missing → SOR only; RAS missing → 100% assumed and said so
@@ -28,7 +28,7 @@ Cases:
         checked for thickening at the current RAS; a flow peak judged on the
         overflow criterion with the RAS rate needed reported; inDENSE as an
         SVI reduction to a 125 mL/g planning value (80 mL/g potential beside it)
-        or a site value; the MLSS the clarifier can carry; the Rosedale case
+        or a site value; the MLSS the clarifier can carry; the reference case
   9-12. inDENSE put forward when the clarifier is constraining, with the
         1.3× capacity factor tested against the calculated loading
 """
@@ -48,7 +48,7 @@ from apps.wastewater_app.waterpoint_mabr import (  # noqa: E402
     CLAR_BASIS_CALC, CLAR_BASIS_FLAG, SLR_BASIS_SVI, SLR_BASIS_FIXED,
 )
 
-# Rosedale train, DuPont OxyMem design summary rev 1 (18/12/26)
+# Reference train, DuPont OxyMem design summary rev 1 (18/12/26)
 Q, AREA, MLSS = 22.0, 1589.0, 5000.0
 
 
@@ -81,7 +81,7 @@ def test_arithmetic():
     assert _close(r.clarifier_event_flow_mld, 66.0)
 
 
-def test_rosedale_average_is_tight_and_peak_is_overloaded():
+def test_reference_train_average_is_tight_and_peak_is_overloaded():
     avg = calculate_mabr_stress(_wp())
     assert _close(avg.clarifier_slr_avg_kg_m2_h, 5.77)       # DuPont sheet: 135 kg/m²·d
     assert _close(avg.clarifier_util, 0.96), avg.clarifier_util
@@ -282,8 +282,8 @@ def test_indense_site_target_svi():
     assert best.indense_potential_svi_ml_g == 60.0
 
 
-def test_rosedale_planning_case_and_mlss_limits():
-    # Rosedale: SVI 225 mL/g today, 125 for planning, 80 potential; MABR basis 5,000 mg/L; clarifiers 5 and 6.
+def test_reference_train_planning_case_and_mlss_limits():
+    # Reference plant: SVI 225 mL/g today, 125 for planning, 80 potential; MABR basis 5,000 mg/L; clarifiers 5 and 6.
     m, medium = _medium(_wp(svi_mLg=225.0, flow_mult=3.0, area=AREA * 1.5))
     assert _close(m.clarifier_util, 3.01) and _close(m.clarifier_util_with_indense, 1.36)
     assert _close(m.clarifier_util_with_indense_potential, 0.95)

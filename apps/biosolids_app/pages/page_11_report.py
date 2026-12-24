@@ -31,7 +31,7 @@ except Exception as _v2_imp_err:   # V2 is optional; never take down the V1 page
 REGULATORY_OPTIONS = {
     "epa_vic":      "EPA Victoria",
     "sydney_water": "Sydney Water / NSW EPA",
-    "qld_des":      "Queensland DES / Seqwater / Council",
+    "qld_des":      "Queensland DES / bulk water authority / Council",
     "sa_water":     "SA Water / EPA South Australia",
     "wa_water":     "Water Corporation WA / DWER",
     "nz":           "Watercare / NZ EPA",
@@ -164,7 +164,7 @@ def render():
     with st.expander("Project background (optional)", expanded=False):
         client_context = st.text_area("Brief project description",
             value=ss.get("t1_client_context", ""), height=90,
-            placeholder="e.g. Melbourne Water evaluating THP options at ETP ahead of 2027 EPA Class A deadline...",
+            placeholder="e.g. a utility evaluating THP options at its main plant ahead of a Class A deadline...",
             key="t1_client_context")
 
     # ── BioPoint V2 strategic report ─────────────────────────

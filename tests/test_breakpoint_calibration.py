@@ -2,7 +2,7 @@
 tests/test_breakpoint_calibration.py
 
 Updates made after cross-checking WaterPoint against an ASM1 / layered-settler simulation
-(Breakpoint Core) of one Rosedale train, December 2026.
+(Breakpoint Core) of one reference train, December 2026.
 
   1. Shared clarifier check (core/engineering/clarifier.py) and its use in the main stress engine
   2. Clarifier-limited sludge age and nitrifying capacity (core/engineering/capacity_link.py)
@@ -70,7 +70,7 @@ def test_main_engine_clarifier_flux_domain():
     ok = _bnr(svi_mLg=80.0, mlss_mgL=3000.0, aerobic_srt_days=12.0)
     assert clarifier_flux_check(ok).utilisation < 0.85
     assert not any("Clarifier solids flux" in m.title for m in detect_failure_modes(ok, calculate_system_stress(ok)).items)
-    bad = _bnr(svi_mLg=225.0, aerobic_srt_days=12.0)                      # today's Rosedale sludge at 4,500 mg/L
+    bad = _bnr(svi_mLg=225.0, aerobic_srt_days=12.0)                      # today's sludge at the reference plant at 4,500 mg/L
     s = calculate_system_stress(bad)
     assert s.primary_constraint.startswith("Clarifier solids flux") and s.state == "Failure Risk"
     fm = [m for m in detect_failure_modes(bad, s).items if m.title == "Clarifier solids flux limit"]

@@ -16,7 +16,7 @@ whenever a nitrogen load is supplied:
 Cases:
   1. Scale invariance — same specific loading at 1× and 20× plant size
   2. Utilisation rises with load and falls with installed area
-  3. Vendor-design check — Rosedale train, DuPont OxyMem basis (Dec 2026)
+  3. Vendor-design check — Reference train, DuPont OxyMem basis (Dec 2026)
   4. Default design share (30%) and explicit override
   5. Event load: mass-load ratio preferred over flow ratio
   6. TN load used when NH4 load is absent
@@ -70,7 +70,7 @@ def test_util_tracks_load_and_area():
     assert base.membrane_util > 0.5
 
 
-def test_rosedale_vendor_design():
+def test_reference_train_vendor_design():
     # DuPont OxyMem design summary rev 1 (18/12/26): 80 modules, 128,000 m²,
     # influent NH4-N 1,126.4 kg/d, MABR nitrifies 268.8 kg/d (23.9% of load).
     r = calculate_mabr_stress(_wp(

@@ -37,7 +37,7 @@ def render():
             client = st.text_input(
                 "Client / Utility",
                 value=st.session_state.get("client", ""),
-                placeholder="e.g. Melbourne Water",
+                placeholder="e.g. the water utility",
             )
             st.session_state["client"] = client
         with col_b:
