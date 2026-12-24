@@ -20,6 +20,9 @@ class EffluentInputs:
     # flow basis for the bill of quantities (the reasoning engine does not use it)
     product_flow_mld: float = 10.0
     peak_factor: float = 1.2
+    ro_standby_train: bool = True
+    ro_energy_recovery: bool = True
+    prw_ozone_bac: bool = False           # ozone and BAC ahead of MF/UF on the potable train
 
     turb_med: float = 2.0
     turb_p95: float = 6.0

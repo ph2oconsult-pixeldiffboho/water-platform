@@ -747,6 +747,7 @@ All constants (LRV requirements, barrier credits, treatment trains, chemical mat
 - Does not perform QMRA — LRV is used as a deterministic proxy
 - Does not validate barrier performance — it assumes barriers are operating within their design envelopes
 - Does not assess concentrate management for RO trains
+- RO in the bill of quantities: vessels are split into stages by recovery (two stages at 80%), one standby train and energy recovery turbochargers are included by default, and ozone with BAC can be added ahead of MF/UF. All three are set on the Project Setup page
 - RO chemical credits are by class of chemical (Chemical Matrix page). Small uncharged molecules such as NDMA pass RO and rely on UV-AOP; ammonia is only about three quarters removed
 - Does not perform compound-specific chemical fate modelling
 - Does not replace scheme-specific validation, pilot testing, or regulatory pre-consultation
