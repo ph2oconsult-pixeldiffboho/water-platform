@@ -27,6 +27,18 @@ def render_project_setup():
     with fcol2:
         st.number_input("Peak factor (design flow ÷ average)", min_value=1.0, max_value=3.0,
                         value=float(st.session_state.get("pp_peak_factor", 1.2)), step=0.05, key="pp_peak_factor")
+    st.markdown("**Potable reuse train (bill of quantities)**")
+    ocol1, ocol2, ocol3 = st.columns(3)
+    with ocol1:
+        st.checkbox("RO standby train", value=bool(st.session_state.get("pp_ro_standby", True)), key="pp_ro_standby",
+                    help="One RO train beyond those needed at design flow, so a train can be out for cleaning.")
+    with ocol2:
+        st.checkbox("RO energy recovery", value=bool(st.session_state.get("pp_ro_erd", True)), key="pp_ro_erd",
+                    help="A turbocharger on each train passes concentrate pressure to the feed of the last stage.")
+    with ocol3:
+        st.checkbox("Ozone and BAC ahead of MF/UF", value=bool(st.session_state.get("pp_prw_ozone_bac", False)),
+                    key="pp_prw_ozone_bac",
+                    help="Lowers membrane fouling and adds a chemical barrier. No pathogen credit is claimed for it.")
 
     st.markdown("---")
     section_header("Effluent source", "💧")

@@ -60,6 +60,9 @@ class ReuseBasis:
     remin_lime_mg_l: float = 40.0                 # as Ca(OH)2
     remin_co2_mg_l: float = 30.0
     tds_per_conductivity: float = 0.65            # mg/L per µS/cm
+    ro_standby_trains: int = 1                    # the RO is the main chemical barrier: one train can be out for cleaning
+    ro_energy_recovery: bool = True
+    prw_ozone_bac: bool = False                   # ozone and BAC ahead of MF/UF on the potable train
 
     def notes(self) -> List[str]:
         return [
@@ -71,6 +74,9 @@ class ReuseBasis:
             f"Ozone-AOP: {self.peroxide_per_ozone:g} mg hydrogen peroxide per mg ozone.",
             f"Product storage: {self.product_storage_hours:g} h at average flow in two cells, {self.storage_swd_m:g} m deep.",
             f"Re-mineralisation after RO: {self.remin_lime_mg_l:g} mg/L hydrated lime and {self.remin_co2_mg_l:g} mg/L carbon dioxide.",
+            f"RO: {self.ro_standby_trains} standby train(s); energy recovery turbochargers "
+            f"{'fitted' if self.ro_energy_recovery else 'not fitted'}. Potable train ozone and BAC ahead of MF/UF: "
+            f"{'included' if self.prw_ozone_bac else 'not included'}.",
             f"RO feed TDS taken as {self.tds_per_conductivity:g} × conductivity (µS/cm).",
             "Validation requirements for log-reduction credits (membrane integrity testing, UV and ozone validation) "
             "can change equipment selection and are not reflected in these quantities.",
@@ -83,6 +89,7 @@ class ReuseBasis:
             rgf_rate_m_h=self.filtration_rate_m_h,
             ozone_dose_mg_l=max(self.ozone_min_dose_mg_l, self.ozone_per_doc * doc_med), ozone_per_mg_toc=0.0,   # PurePoint's own dose rule
             gac_ebct_min=self.carbon_ebct_min, bac_ebct_min=self.carbon_ebct_min, carbon_ebct_all_in_service=False,
+            membrane_standby_trains=self.ro_standby_trains, ro_energy_recovery=self.ro_energy_recovery,
         )
 
 
@@ -107,9 +114,14 @@ EXCLUSIONS = [
 def build_prw_boq(inputs, cls: str, basis: Optional[ReuseBasis] = None,
                   civil_basis: Optional[CivilBasis] = None) -> BillOfQuantities:
     """Bill of quantities for one reuse class. `inputs` is PurePoint's EffluentInputs."""
-    rb = basis or ReuseBasis()
+    rb = basis or ReuseBasis(
+        ro_standby_trains=1 if getattr(inputs, "ro_standby_train", True) else 0,
+        ro_energy_recovery=bool(getattr(inputs, "ro_energy_recovery", True)),
+        prw_ozone_bac=bool(getattr(inputs, "prw_ozone_bac", False)))
     cb = civil_basis or CivilBasis()
     techs = list(TRAIN_TECHNOLOGIES[cls])
+    if cls == "PRW" and rb.prw_ozone_bac:
+        techs = ["ozonation", "bac"] + techs
     q_avg = float(getattr(inputs, "product_flow_mld", 10.0) or 10.0)
     pf = float(getattr(inputs, "peak_factor", 1.2) or 1.2)
     source = {
@@ -129,6 +141,11 @@ def build_prw_boq(inputs, cls: str, basis: Optional[ReuseBasis] = None,
                        product="PurePoint", exclusions=EXCLUSIONS)
     boq.technology_codes = [cls]
     boq.process_assumptions = rb.notes() + TRAIN_NOTES.get(cls, []) + boq.process_assumptions
+    if cls == "PRW" and rb.prw_ozone_bac:
+        boq.process_assumptions.insert(len(rb.notes()), (
+            "Ozone and BAC ahead of MF/UF are sized for the MF/UF feed flow. They break down and remove dissolved organic "
+            "matter, which lowers membrane fouling and adds a chemical barrier. No pathogen log reduction is claimed for them, "
+            "and they do not remove ammonia."))
 
     def add(section, description, quantity, unit, basis_text=""):
         n = len(boq.section(section)) + 1

@@ -99,7 +99,12 @@ class DWBasis:
     nf_feed_bar: float = 8.0
     ro_flux_lmh: float = 20.0
     ro_recovery: float = 0.75
-    membrane_antiscalant_mg_l: float = 3.0        # antiscalant on NF and RO feed
+    membrane_standby_trains: int = 0              # NF and RO trains installed beyond those needed at design flow
+    ro_two_stage_above: float = 0.50              # recovery above which the concentrate is treated in a second stage
+    ro_three_stage_above: float = 0.80            # and in a third
+    ro_energy_recovery: bool = False              # turbocharger on the concentrate, boosting the feed to the last stage
+    ro_energy_recovery_efficiency: float = 0.60   # hydraulic energy passed from concentrate to feed
+    ro_stage_loss_bar: float = 1.5                # pressure lost through each stage, feed to concentrate
     element_area_m2: float = 37.0                 # 8-inch spiral-wound element
     elements_per_vessel: int = 7
     max_vessels_per_train: int = 60
@@ -174,6 +179,8 @@ class DWBasis:
             + f"; bed area for {self.carbon_loading_m_h:g} m/h with one contactor out of service; bulk density "
             f"{self.carbon_bulk_density_kg_m3:g} kg/m³.",
             f"MF/UF: {self.uf_flux_lmh:g} L/m²·h at {self.uf_recovery:.0%} recovery with one train out of service. "
+            f"NF and RO staging: one stage to {self.ro_two_stage_above:.0%} recovery, two to {self.ro_three_stage_above:.0%}, three above, "
+            f"each stage about half the vessels of the one before; {self.membrane_standby_trains} standby train(s). "
             f"NF: {self.nf_flux_lmh:g} L/m²·h, {self.nf_recovery:.0%} recovery, {self.nf_feed_bar:g} bar. "
             f"RO: {self.ro_flux_lmh:g} L/m²·h, {self.ro_recovery:.0%} recovery, feed pressure = concentrate osmotic pressure "
             f"(0.7 bar per 1,000 mg/L) + 7 bar, at least 10 bar. "
@@ -275,6 +282,17 @@ def ro_feed_bar(tds_mg_l: float, recovery: float) -> float:
     """Feed pressure: concentrate osmotic pressure plus 7 bar net driving pressure and losses, at least 10 bar."""
     osmotic_conc = 0.0007 * tds_mg_l / max(1.0 - recovery, 0.05)      # about 0.7 bar per 1,000 mg/L
     return max(10.0, osmotic_conc + 7.0)
+
+
+def ro_stages(recovery: float, vessels_per_train: int, b: "DWBasis") -> List[int]:
+    """Vessels in each stage of one train. Each stage has about half the vessels of the one before (2:1, 4:2:1),
+    which keeps the flow through each vessel up as permeate is drawn off."""
+    n = 1 if recovery <= b.ro_two_stage_above else (2 if recovery <= b.ro_three_stage_above else 3)
+    n = max(1, min(n, vessels_per_train))
+    weights = [2 ** (n - 1 - k) for k in range(n)]
+    out = [max(1, int(round(vessels_per_train * w / sum(weights)))) for w in weights]
+    out[0] += vessels_per_train - sum(out)
+    return out
 
 
 def flow_factors(techs: List[str], b: "DWBasis") -> Dict[str, float]:
@@ -394,7 +412,6 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                             + (f", held at the {b.ozone_dose_max_mg_l:g} mg/L maximum" if b.ozone_per_mg_toc * float(_toc) > b.ozone_dose_max_mg_l else ""))
 
     washwater_m3_d = 0.0
-    antiscalant_kg_d = 0.0
     brine_m3_d = 0.0
     q_des_product, qh_product, qh_avg_product, q_avg_product = q_des, qh, qh_avg, q_avg
 
@@ -741,16 +758,39 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             elements = vessels * b.elements_per_vessel
             add("C", f"{nm} membrane elements, 8-inch spiral wound", elements, "No.",
                 f"{L}; {elements * b.element_area_m2:,.0f} m² at {flux:g} L/m²·h permeate flux")
-            add("C", f"{nm} pressure vessels, {b.elements_per_vessel}-element", vessels, "No.", f"{L}; {vessels // n} per train")
-            add("C", f"{nm} trains (skids, headers, valves, instruments)", n, "No.", f"{L}; no standby train")
+            n_duty, per_train = n, vessels // n
+            sb = max(0, int(b.membrane_standby_trains))
+            n = n_duty + sb
+            vessels, elements = per_train * n, per_train * n * b.elements_per_vessel
+            boq.items[-1].quantity = float(elements)
+            stages = ro_stages(rec, per_train, b)
+            staging = ("single stage" if len(stages) == 1 else
+                       f"{len(stages)} stages, {':'.join(str(s) for s in stages)} vessels")
+            if sb:
+                boq.items[-1].basis += f"; includes {sb} standby train{'s' if sb > 1 else ''}"
+            add("C", f"{nm} pressure vessels, {b.elements_per_vessel}-element", vessels, "No.",
+                f"{L}; {per_train} per train in {staging}")
+            add("C", f"{nm} trains (skids, headers, valves, instruments)", n, "No.",
+                f"{L}; {n_duty} duty" + (f" + {sb} standby" if sb else ", no standby train") + f"; each {staging}")
             feed = qh / rec
-            motor(f"{nm} high-pressure feed pumps", n, 1, _pump_kw(feed / n, bar * 10.2, b.pump_efficiency), L,
-                  detail=f"{feed / n:,.0f} m³/h each at {bar:.0f} bar; {rec:.0%} recovery",
-                  absorbed_avg=_pump_kw(qh_avg / rec, bar * 10.2, b.pump_efficiency))
+            p_avg = _pump_kw(qh_avg / rec, bar * 10.2, b.pump_efficiency)
+            erd = b.ro_energy_recovery and t == "ro" and len(stages) > 1
+            if erd:
+                # concentrate leaves at feed pressure less the loss through the stages; a turbocharger passes part of
+                # that energy to the feed of the last stage. The feed pump motors are not reduced: the plant must
+                # run with a turbocharger bypassed.
+                conc_bar = max(0.0, bar - b.ro_stage_loss_bar * len(stages))
+                rec_kw = (qh_avg / rec - qh_avg) * conc_bar * 100.0 / 3600.0 * b.ro_energy_recovery_efficiency
+                rec_kw = min(rec_kw, 0.5 * p_avg)
+                p_avg -= rec_kw
+            motor(f"{nm} high-pressure feed pumps", n_duty, max(1, sb), _pump_kw(feed / n_duty, bar * 10.2, b.pump_efficiency), L,
+                  detail=f"{feed / n_duty:,.0f} m³/h each at {bar:.0f} bar; {rec:.0%} recovery",
+                  absorbed_avg=p_avg)
+            if erd:
+                add("C", f"{nm} energy recovery turbochargers, concentrate to last-stage feed", n, "No.",
+                    f"{L}; one per train; concentrate at about {conc_bar:.0f} bar, {b.ro_energy_recovery_efficiency:.0%} of its "
+                    f"energy returned: {rec_kw:,.0f} kW at average flow, taken off the feed pump running load")
             add("C", f"{nm} cartridge filter housings, 5 micron", n + 1, "No.", f"{L}; one per train plus one standby")
-            add("C", f"{nm} antiscalant storage and dosing system", 1, "No.",
-                f"{L}; {b.membrane_antiscalant_mg_l:g} mg/L on the feed, {b.membrane_antiscalant_mg_l * q_avg / rec:,.1f} kg/d at average flow")
-            antiscalant_kg_d = antiscalant_kg_d + b.membrane_antiscalant_mg_l * q_avg / rec
             add("C", f"{nm} clean-in-place system (tank, pump, heater)", 1, "No.", L)
             motor(f"{nm} clean-in-place pump", 1, 0, 15.0 / b.motor_margin, L, vsd=False, absorbed_avg=0.0)
             add("C", f"{nm} permeate flush tank", 1, "No.", L)
@@ -1023,8 +1063,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             f"as 100% active; {float(c.get('annual_kg_commercial', 0) or 0) / 1000.0:,.1f} t/yr as {c.get('concentration_pct', 100):g}% "
             f"product; {float(c.get('annual_m3_commercial', 0) or 0):,.1f} m³/yr")
     if "ozonation" in techs:
-        add("F", "Ozone", ozone_dose * q_avg * 365.0 / 1000.0, "t/yr", f"{ozone_dose:.2g} mg/L at average flow")
-        add("F", "Liquid oxygen", ozone_dose * q_avg * 365.0 / 1000.0 / b.ozone_in_oxygen_wt, "t/yr",
+        _oz_f = factors.get("ozonation", 1.0)
+        add("F", "Ozone", ozone_dose * q_avg * _oz_f * 365.0 / 1000.0, "t/yr", f"{ozone_dose:.2g} mg/L at average flow" + ("" if _oz_f == 1.0 else f", on {_oz_f:.3g} × product flow ahead of the membranes"))
+        add("F", "Liquid oxygen", ozone_dose * q_avg * _oz_f * 365.0 / 1000.0 / b.ozone_in_oxygen_wt, "t/yr",
             f"ozone at {b.ozone_in_oxygen_wt:.0%} by weight in oxygen")
     if solids_kg_d > 0:
         add("F", "Dry solids in sludge", solids_kg_d * 365.0 / 1000.0, "t/yr",
@@ -1037,9 +1078,6 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             f"{washwater_m3_d / (q_avg * 1000.0):.1%} of production; recovered to the head of the plant where a recovery tank is listed")
     if brine_m3_d > 0:
         add("F", "NF/RO concentrate", brine_m3_d * 365.0 / 1000.0, "ML/yr", "at average flow")
-    if antiscalant_kg_d > 0:
-        add("F", "Membrane antiscalant", antiscalant_kg_d * 365.0 / 1000.0, "t/yr",
-            f"{b.membrane_antiscalant_mg_l:g} mg/L on the NF and RO feed at average flow")
 
     for text in (exclusions if exclusions is not None else EXCLUSIONS):
         add("G", text, None, "", f"not quantified by {product}")

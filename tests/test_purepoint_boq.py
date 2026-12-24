@@ -62,9 +62,9 @@ def test_potable_reuse_train_sizing():
     assert abs(_q(boq, "Feed water required at design flow", "A") - 12 / 0.80 / 0.92) < 0.01      # 16.3 ML/d
     # MF/UF delivers the RO feed: 500 ÷ 0.80 = 625 m³/h → 625,000 ÷ 45 ÷ 0.92 = 15,097 m², 5 trains with one out
     assert abs(_q(boq, "MF/UF membrane area installed", "C") - 625000 / 45 / 0.92 * 5 / 4) < 1.0
-    # RO: 500,000 L/h ÷ 18 = 27,778 m² → 751 elements → 108 vessels of 7
-    assert _q(boq, "RO pressure vessels", "C") == 108
-    assert _q(boq, "RO membrane elements", "C") == 756
+    # RO: 500,000 L/h ÷ 18 = 27,778 m² → 751 elements → 108 vessels of 7 in 2 duty trains, plus one standby train of 54
+    assert _q(boq, "RO pressure vessels", "C") == 162
+    assert _q(boq, "RO membrane elements", "C") == 1134
     assert abs(_q(boq, "Concentrate to brine management", "B") - 10000 * (1 / 0.80 - 1)) < 0.5     # 2,500 m³/d
     assert abs(_q(boq, "product water storage", "B") - 10000 * 12 / 24) < 0.1                      # 5,000 m³
     assert abs(_q(boq, "Hydrated lime", "F") - 40 * 10 * 365 / 1000) < 0.01                        # 146 t/yr
@@ -72,12 +72,41 @@ def test_potable_reuse_train_sizing():
     assert boq.find("UV advanced oxidation reactors", "C") is not None
 
 
-def test_ro_antiscalant_is_listed_and_scales_with_feed():
+def test_ro_antiscalant_is_listed_once():
     boq = build_prw_boq(_inp(), "PRW")
-    assert boq.find("RO antiscalant storage and dosing system", "C") is not None
-    # 3 mg/L on the RO feed: 10 ML/d average product ÷ 0.80 recovery = 12.5 ML/d → 37.5 kg/d → 13.7 t/yr
-    assert abs(_q(boq, "Membrane antiscalant", "F") - 3.0 * 10 / 0.80 * 365 / 1000) < 0.01
-    assert build_prw_boq(_inp(), "A").find("Membrane antiscalant", "F") is None
+    assert len([i for i in boq.section("F") if "ntiscalant" in i.description]) == 1
+    assert len([i for i in boq.section("C") if "ntiscalant" in i.description and "storage" in i.description]) == 1
+
+
+def test_ro_staging_standby_train_and_energy_recovery():
+    from apps.drinking_water_app.engine.boq import ro_stages, DWBasis
+    b = DWBasis()
+    assert ro_stages(0.45, 30, b) == [30] and ro_stages(0.80, 54, b) == [36, 18] and ro_stages(0.85, 56, b) == [32, 16, 8]
+    assert sum(ro_stages(0.80, 55, b)) == 55
+    boq = build_prw_boq(_inp(), "PRW")                       # default: one standby train, energy recovery fitted
+    old = build_prw_boq(_inp(), "PRW", basis=ReuseBasis(ro_standby_trains=0, ro_energy_recovery=False))
+    assert _q(old, "RO pressure vessels", "C") == 108 and _q(old, "RO trains", "C") == 2
+    assert _q(boq, "RO pressure vessels", "C") == 162 and _q(boq, "RO trains", "C") == 3 and _q(boq, "RO membrane elements", "C") == 1134
+    assert "2 duty + 1 standby" in boq.find("RO trains", "C").basis and "36:18" in boq.find("RO pressure vessels", "C").basis
+    assert _q(boq, "RO energy recovery turbochargers", "C") == 3 and old.find("RO energy recovery turbochargers", "C") is None
+    # recovered: concentrate 104.2 m³/h at 10 − 2 × 1.5 = 7 bar × 60% = 12.2 kW off the running load; motors unchanged
+    saved = _q(old, "Running load at average conditions", "D") - _q(boq, "Running load at average conditions", "D")
+    assert abs(saved - (10000 / 24 / 0.8 - 10000 / 24) * 7 * 100 / 3600 * 0.6) < 0.2
+    assert boq.find("RO high-pressure feed pumps", "C").description == old.find("RO high-pressure feed pumps", "C").description
+
+
+def test_ozone_and_bac_ahead_of_the_potable_membranes():
+    boq = build_prw_boq(_inp(), "PRW", basis=ReuseBasis(prw_ozone_bac=True))
+    base = build_prw_boq(_inp(), "PRW")
+    assert base.find("Ozone generators", "C") is None and boq.find("Ozone generators", "C") is not None
+    assert boq.find("BAC contactors: bed area installed", "B") is not None
+    # sized and dosed on the MF/UF feed, not the product: 8 mg/L × 10 ML/d ÷ 0.80 ÷ 0.92
+    assert abs(_q(boq, "Ozone", "F") - 8 * 10 / 0.80 / 0.92 * 365 / 1000) < 0.05
+    assert _q(boq, "RO pressure vessels", "C") == _q(base, "RO pressure vessels", "C")
+    assert any("No pathogen log reduction is claimed" in n for n in boq.process_assumptions)
+    inp = _inp(); inp.prw_ozone_bac = True; inp.ro_standby_train = False
+    b2 = build_prw_boq(inp, "PRW")
+    assert b2.find("Ozone generators", "C") is not None and _q(b2, "RO trains", "C") == 2
 
 
 def test_ozone_dose_follows_dissolved_organic_carbon():
@@ -118,8 +147,10 @@ def test_basis_is_editable_and_scales_with_flow():
     base = build_prw_boq(_inp(), "PRW")
     tight = build_prw_boq(_inp(), "PRW", basis=ReuseBasis(ro_recovery=0.70))
     assert _q(tight, "Concentrate to brine management", "B") > _q(base, "Concentrate to brine management", "B")
-    big = build_prw_boq(EffluentInputs(product_flow_mld=50.0, peak_factor=1.2), "PRW")
-    assert abs(_q(big, "RO membrane elements", "C") / _q(base, "RO membrane elements", "C") - 5.0) < 0.05
+    # duty trains scale with flow; the one standby train does not
+    duty = ReuseBasis(ro_standby_trains=0)
+    big = build_prw_boq(EffluentInputs(product_flow_mld=50.0, peak_factor=1.2), "PRW", basis=duty)
+    assert abs(_q(big, "RO membrane elements", "C") / _q(build_prw_boq(_inp(), "PRW", basis=duty), "RO membrane elements", "C") - 5.0) < 0.05
 
 
 def test_no_currency_and_workbook_of_all_classes():
