@@ -138,7 +138,7 @@ class DWBasis:
     thickener_solids_loading_kg_m2_d: float = 20.0
     washwater_tank_washes: float = 2.0            # wash water recovery tank holds this many washes
     washwater_lamella_rate_m_h: float = 5.0       # wash water lamella, on plan area
-    sludge_tank_hours: float = 24.0               # sludge tank holds this long of its feed
+    sludge_tank_hours: float = 72.0               # sludge tank holds this long of its feed (three days)
     return_tank_minutes: float = 30.0             # supernatant return tank
     residuals_tank_depth_m: float = 4.0
     dewatering_hours_per_day: float = 12.0

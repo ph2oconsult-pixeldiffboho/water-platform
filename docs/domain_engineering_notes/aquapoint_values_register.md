@@ -371,7 +371,7 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: thickener_solids_loading_kg_m2_d | 20 |  | standard sizing rule, editable |
 | Sizing: washwater_tank_washes | 2 |  | standard sizing rule, editable |
 | Sizing: washwater_lamella_rate_m_h | 5 |  | standard sizing rule, editable |
-| Sizing: sludge_tank_hours | 24 |  | standard sizing rule, editable |
+| Sizing: sludge_tank_hours | 72 |  | standard sizing rule, editable |
 | Sizing: return_tank_minutes | 30 |  | standard sizing rule, editable |
 | Sizing: residuals_tank_depth_m | 4 |  | standard sizing rule, editable |
 | Sizing: dewatering_hours_per_day | 12 |  | standard sizing rule, editable |

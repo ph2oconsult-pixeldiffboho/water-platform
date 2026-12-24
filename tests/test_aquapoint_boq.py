@@ -119,7 +119,7 @@ def test_residuals():
     wash = res["residuals_balance"]["case"]["wash_volume_kl"]
     assert abs(_q(boq, "Wash water recovery tank", "B") - 2.0 * wash) < 0.1
     assert abs(_q(boq, "Wash water lamella: plan area", "B") - need["lamella_feed_with_centrate_kl_d"] / 24.0 / 5.0) < 0.05
-    assert abs(_q(boq, "Sludge tank", "B") - need["sludge_tank_feed_kl_d"]) < 0.1                 # 24 hours of feed
+    assert abs(_q(boq, "Sludge tank", "B") - 3.0 * need["sludge_tank_feed_kl_d"]) < 0.1           # three days of feed
     assert abs(_q(boq, "Supernatant return to the head of the plant", "B") - need["return_kl_d"] / 24.0) < 0.05
     assert "capped at 10% of raw water" in boq.find("Supernatant return to the head of the plant", "B").basis
     assert boq.find("Centrifuges", "C").quantity == 2 and boq.find("Supernatant return tank", "B") is not None

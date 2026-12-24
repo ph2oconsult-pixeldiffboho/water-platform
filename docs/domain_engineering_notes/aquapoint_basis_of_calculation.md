@@ -351,7 +351,7 @@ above, and circular tanks 70 to 90%.
 Where sludge thickening and dewatering is in the train, the residuals units in the bill of
 quantities are those of the system selected in section 4.9, at design flow: wash water recovery
 tank (two washes), wash water lamella (plan area at the rate in the register), gravity thickeners
-(the larger of the rise rate and the solids loading), sludge tank (24 hours), centrifuges duty and
+(the larger of the rise rate and the solids loading), sludge tank (three days), centrifuges duty and
 standby, and one supernatant return tank and pump set. Sludge drawn off thick enough is listed as
 going straight to the sludge tank. With softening solids the earlier rule is used: thickeners on
 solids loading alone.
