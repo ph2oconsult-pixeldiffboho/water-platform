@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-410 values in 9 groups. The basis of calculation document explains how they are used.
+415 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 186 |
 | score | 89 |
-| standard | 92 |
+| standard | 97 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -360,6 +360,11 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: lime_sludge_factor | 2.7 |  | standard sizing rule, editable |
 | Sizing: soda_sludge_factor | 0.94 |  | standard sizing rule, editable |
 | Sizing: thickener_solids_loading_kg_m2_d | 20 |  | standard sizing rule, editable |
+| Sizing: washwater_tank_washes | 2 |  | standard sizing rule, editable |
+| Sizing: washwater_lamella_rate_m_h | 5 |  | standard sizing rule, editable |
+| Sizing: sludge_tank_hours | 24 |  | standard sizing rule, editable |
+| Sizing: return_tank_minutes | 30 |  | standard sizing rule, editable |
+| Sizing: residuals_tank_depth_m | 4 |  | standard sizing rule, editable |
 | Sizing: dewatering_hours_per_day | 12 |  | standard sizing rule, editable |
 | Sizing: cake_ds_pct | 20 |  | standard sizing rule, editable |
 | Sizing: softening_cake_ds_pct | 35 |  | standard sizing rule, editable |

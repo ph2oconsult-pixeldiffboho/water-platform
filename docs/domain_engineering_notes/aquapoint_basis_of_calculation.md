@@ -321,6 +321,14 @@ design basis, process tankage, mechanical equipment, electrical, instrumentation
 breakdown, annual operating quantities, and what is not quantified. It is unpriced. Sizing rules
 are editable.
 
+Where sludge thickening and dewatering is in the train, the residuals units in the bill of
+quantities are those of the system selected in section 4.9, at design flow: wash water recovery
+tank (two washes), wash water lamella (plan area at the rate in the register), gravity thickeners
+(the larger of the rise rate and the solids loading), sludge tank (24 hours), centrifuges duty and
+standby, and one supernatant return tank and pump set. Sludge drawn off thick enough is listed as
+going straight to the sludge tank. With softening solids the earlier rule is used: thickeners on
+solids loading alone.
+
 ### 4.9 Residuals system and balance
 
 `engine/residuals_balance.py`, page `pages/residuals_balance.py`. The residuals system is selected

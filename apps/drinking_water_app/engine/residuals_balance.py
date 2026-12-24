@@ -189,7 +189,7 @@ def steady_requirement(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
         "dry_solids_kg_d": ds, "wash_water_kl_d": wash, "clarifier_sludge_kl_d": clar_vol, "inflow_kl_d": inflow,
         "clarifier_sludge_pct": cs["pct"], "clarifier_sludge_direct": cs["direct"] and clar_vol > 0,
         "sludge_direct_kl_d": direct_vol, "lamella_feed_kl_d": wash if case.wash_water_lamella else 0.0,
-        "lamella_feed_with_centrate_kl_d": w_in if case.wash_water_lamella else 0.0, "lamella_return_kl_d": lam_ret, "thickener_feed_kl_d": feed, "thickener_supernatant_kl_d": feed - thickened,
+        "lamella_feed_with_centrate_kl_d": w_in if case.wash_water_lamella else 0.0, "lamella_return_kl_d": lam_ret, "thickener_feed_kl_d": feed, "thickener_feed_dry_solids_kg_d": feed_ds, "thickener_supernatant_kl_d": feed - thickened,
         "thickened_sludge_kl_d": thickened, "sludge_tank_feed_kl_d": tank_in,
         "sludge_tank_feed_pct": (tank_ds / tank_in / 10.0) if tank_in > 0 else None,
         "centrate_kl_d": centrate, "cake_dry_solids_kg_d": cake_ds if case.dewatering == "centrifuge" else None,
