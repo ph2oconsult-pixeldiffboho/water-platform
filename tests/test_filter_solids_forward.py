@@ -224,6 +224,24 @@ def test_surface_headloss_follows_the_hydroxide_share():
         pass
 
 
+def test_low_colour_water_lowers_the_surface_resistance():
+    cf = S.direct_filtration_colour_factor
+    assert cf() == cf(15) == cf(40) == 1.0
+    assert abs(cf(7.5) - 0.25) < 1e-12 and cf(7) > 0.2 and cf(3) == cf(0) == 0.2
+    base = S.direct_filtration_params("alum", 0.4, 1.5)
+    low = S.direct_filtration_params("alum", 0.4, 1.5, 7.5)
+    assert abs(low["alpha_surface_m_per_kg"] - 0.25 * base["alpha_surface_m_per_kg"]) < 1
+    assert {k: v for k, v in low.items() if k != "alpha_surface_m_per_kg"} == {k: v for k, v in base.items() if k != "alpha_surface_m_per_kg"}
+    filt = dict(DESIGNER_DEFAULTS["D2"]["filter"])
+    run = lambda col: S.assess_solids_forward(filt, 120.0, 4.0, available_head=2.5, params=dict(
+        S.direct_filtration_params("alum", 0.4, 1.5, col), effluent_limit_mgL=1e9))["modes"]["N"]["run_h"]
+    assert run(7.5) > 1.8 * run(20)
+    try:
+        cf(-1); raise AssertionError("accepted negative colour")
+    except ValueError:
+        pass
+
+
 def test_surface_share_falls_with_top_layer_grain_size():
     sh = S.direct_filtration_surface_share
     assert sh() == sh(1.5) == 0.5                                   # the fitted media

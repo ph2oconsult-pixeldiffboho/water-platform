@@ -578,7 +578,7 @@ def render():
             f_hyd = hydroxide_fraction(l_turb, l_col, l_met, f_coag, l_pol)
             def _coag_over_for(filt_):
                 top = (filt_.get("mediaLayers") or [{}])[0].get("d_mm")
-                o = direct_filtration_params(f_coag, f_hyd, top) if f_df else {}
+                o = direct_filtration_params(f_coag, f_hyd, top, l_col) if f_df else {}
                 o["compactness"] = f_k * DEPOSIT_DENSITY_FACTOR[f_coag]
                 return o
             coag_over = _coag_over_for({})
@@ -586,6 +586,10 @@ def render():
                        "Lime softening rows use the entered settings."
                        % (coag_over.get("rho_d_kg_m3", f_rho) * coag_over["compactness"]))
             if f_df:
+                if l_col < 15.0:
+                    st.caption("Raw colour below 15 Hazen lowers the surface resistance (limed, low-colour upland "
+                               "water gave much longer runs). Raw river water of low colour did not follow this: "
+                               "for such water, enter 15 Hazen or more to stay on the conservative side.")
                 st.caption("Hydroxide is %.0f%% of the solids applied; surface resistance used %.1f ×10⁹ m/kg. "
                            "Share held at the surface, from each design's top layer grain size: %s."
                            % (100 * f_hyd, coag_over["alpha_surface_m_per_kg"] / coag_over["compactness"] / 1e9,

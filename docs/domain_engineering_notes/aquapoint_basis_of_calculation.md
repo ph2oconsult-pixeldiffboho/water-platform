@@ -232,10 +232,19 @@ four sites, turbidity and colour added mass, so they still fill the bed and brin
 breakthrough, but they added no measurable surface headloss: the cleaner the raw water, the more
 headloss each unit of applied solids produced. The surface resistance is therefore 3 x 10^10 m/kg
 per unit of hydroxide, multiplied by the hydroxide share of the applied solids (a typical share
-of 0.5 gives 1.5 x 10^10 where the share is not known). How closely the four sites then agree
-depends on the head available on two of the pilot columns, known only as 2 m or more: within
-about 30 per cent of one value at best and a factor of about two and a half at worst, with the
-fitted resistance between 2.5 and 3.7 x 10^10 m/kg.
+of 0.5 gives 1.5 x 10^10 where the share is not known). At 2.5 m of clogging head, three waters
+with colour of 15 to 30 Hazen fitted within about 15 per cent of one value.
+
+The resistance falls on low-colour water. A limed, low-colour upland water (about 7 Hazen) gave
+deposits about five times less resistant per unit of hydroxide than the coloured waters, in two
+separate trials: ferric and alum, 6 and 15 m/h, with and without polymer. The resistance is
+therefore multiplied by
+
+    colour factor = (colour / 15 Hazen)^2, held between 0.2 and 1
+
+One unlimed, low-colour river water did not follow this and behaved like the coloured waters.
+It was left out of the fit. On raw, flashy river water of low colour the factor may therefore
+make runs look up to five times longer than they will be: for such water use 15 Hazen or more.
 
 The share held at the surface depends on the grain size of the top media layer. In a
 side-by-side trial of seven media on one coagulated water, fine sand took the deposit at its

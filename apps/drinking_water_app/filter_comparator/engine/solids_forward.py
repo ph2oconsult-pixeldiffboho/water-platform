@@ -122,11 +122,18 @@ DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
 # at four sites, turbidity and colour added mass (so they still fill the bed and bring on
 # breakthrough) but no measurable surface headloss: the cleaner the raw water, the more
 # headloss each unit of applied solids produced. The surface resistance is therefore stated per
-# unit of hydroxide and scaled by the hydroxide share of the applied solids. How closely the
-# four sites then agree depends on the head assumed for two pilot columns, known only as 2 m or
-# more: within about 30 per cent of one value at best, a factor of about two and a half at
-# worst, with the fitted resistance between 2.5 and 3.7 x 10^10 m/kg. Treat run lengths from
-# the set as planning estimates.
+# unit of hydroxide and scaled by the hydroxide share of the applied solids. At 2.5 m of
+# clogging head, three waters with colour of 15 to 30 Hazen then fitted within about 15 per
+# cent of one value.
+#
+# The resistance also falls on low-colour water. A limed, low-colour upland water (about
+# 7 Hazen) gave deposits about five times less resistant per unit of hydroxide than the
+# coloured waters, in two separate trials (ferric and alum, 6 and 15 m/h, with and without
+# polymer). The resistance is therefore multiplied by (colour / 15 Hazen)^2, held between 0.2
+# and 1. One unlimed, low-colour river water did not follow this and behaved like the coloured
+# waters; it was left out of the fit, so on raw, flashy river water of low colour the factor
+# may make runs look up to five times longer than they will be. Treat run lengths from the set
+# as planning estimates.
 #
 # The surface share depends on the grain size of the top media layer. In a side-by-side trial of
 # seven media on one coagulated water, fine sand took the deposit at its surface while coarse
@@ -143,6 +150,9 @@ DIRECT_FILTRATION_SURFACE_SHARE_GRAIN_EXPONENT = 1.5
 DIRECT_FILTRATION_SURFACE_SHARE_MAX = 0.8
 DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG = 3.0e10
 DIRECT_FILTRATION_TYPICAL_HYDROXIDE_FRACTION = 0.5
+DIRECT_FILTRATION_COLOUR_REF_HAZEN = 15.0
+DIRECT_FILTRATION_COLOUR_EXPONENT = 2.0
+DIRECT_FILTRATION_COLOUR_FACTOR_MIN = 0.2
 DIRECT_FILTRATION_PARAMS = {
     "rho_d_kg_m3": DIRECT_FILTRATION_RHO_D_KG_M3,
     "m_exponent": 1.0,
@@ -190,6 +200,16 @@ def hydroxide_fraction(turbidity_ntu, colour_hazen, metal_dose_mgL, coagulant="a
     return SOLIDS_PER_MG_METAL[_coagulant_key(coagulant)] * metal_dose_mgL / total if total > 0 else 0.0
 
 
+def direct_filtration_colour_factor(colour_hazen=None):
+    """Multiplier on the hydroxide surface resistance for raw water colour (1 at 15 Hazen and above)."""
+    if colour_hazen is None:
+        return 1.0
+    if colour_hazen < 0:
+        raise ValueError("colour must be zero or more")
+    f = (float(colour_hazen) / DIRECT_FILTRATION_COLOUR_REF_HAZEN) ** DIRECT_FILTRATION_COLOUR_EXPONENT
+    return min(1.0, max(DIRECT_FILTRATION_COLOUR_FACTOR_MIN, f))
+
+
 def direct_filtration_surface_share(top_grain_mm=None):
     """Share of applied solids held at the surface, from the grain size of the top media layer."""
     base = DIRECT_FILTRATION_PARAMS["surface_share"]
@@ -201,9 +221,11 @@ def direct_filtration_surface_share(top_grain_mm=None):
     return min(DIRECT_FILTRATION_SURFACE_SHARE_MAX, s)
 
 
-def direct_filtration_params(coagulant="alum", hydroxide_share=None, top_grain_mm=None):
+def direct_filtration_params(coagulant="alum", hydroxide_share=None, top_grain_mm=None, colour_hazen=None):
     """The direct filtration planning set for a coagulant, as overrides for DEFAULTS.
 
+    colour_hazen     raw water colour; None applies no colour factor (as for 15 Hazen and above).
+                     Low-colour water gives a less resistant deposit.
     top_grain_mm     grain size of the top media layer; None keeps the 0.5 surface share fitted
                      on a 1.5 mm anthracite cap. Coarser media hold less at the surface.
 
@@ -218,7 +240,8 @@ def direct_filtration_params(coagulant="alum", hydroxide_share=None, top_grain_m
     if not 0.0 <= share <= 1.0:
         raise ValueError("hydroxide share must be between 0 and 1")
     p = dict(DIRECT_FILTRATION_PARAMS)
-    p["alpha_surface_m_per_kg"] = DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG * share
+    p["alpha_surface_m_per_kg"] = (DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG * share
+                                   * direct_filtration_colour_factor(colour_hazen))
     p["surface_share"] = direct_filtration_surface_share(top_grain_mm)
     p["pore_fill_fraction"] = dict(p["pore_fill_fraction"])
     p["compactness"] = DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
