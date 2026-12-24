@@ -72,6 +72,14 @@ def test_potable_reuse_train_sizing():
     assert boq.find("UV advanced oxidation reactors", "C") is not None
 
 
+def test_ro_antiscalant_is_listed_and_scales_with_feed():
+    boq = build_prw_boq(_inp(), "PRW")
+    assert boq.find("RO antiscalant storage and dosing system", "C") is not None
+    # 3 mg/L on the RO feed: 10 ML/d average product ÷ 0.80 recovery = 12.5 ML/d → 37.5 kg/d → 13.7 t/yr
+    assert abs(_q(boq, "Membrane antiscalant", "F") - 3.0 * 10 / 0.80 * 365 / 1000) < 0.01
+    assert build_prw_boq(_inp(), "A").find("Membrane antiscalant", "F") is None
+
+
 def test_ozone_dose_follows_dissolved_organic_carbon():
     a = build_prw_boq(_inp(doc_med=10.0), "A")
     gen = a.find("Ozone generators", "C")

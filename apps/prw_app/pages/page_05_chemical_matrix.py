@@ -2,6 +2,7 @@
 import streamlit as st
 from ..ui_helpers import section_header, info_box, risk_badge, class_header_bar
 from ..engine import CHEMICAL_GROUPS
+from ..engine.constants import RO_CHEMICAL_CLASSES, RO_CREDIT_MIN_SALT_REJECTION
 
 
 def render_chemical_matrix():
@@ -50,6 +51,23 @@ def render_chemical_matrix():
                     unsafe_allow_html=True,
                 )
                 cols[5].markdown(risk_badge(row_data.get("residual_risk", "")), unsafe_allow_html=True)
+
+    # RO as a chemical barrier, by class of chemical
+    st.markdown("---")
+    section_header("Reverse osmosis: credit by class of chemical", "🧪")
+    info_box(
+        "RO is not an absolute chemical barrier. What it removes depends on the size and charge of the molecule. "
+        "Each class below carries a conservative log reduction, valid while salt rejection is at least "
+        f"{RO_CREDIT_MIN_SALT_REJECTION:.1%} and the membrane runs inside its validated flux and recovery. "
+        "Permeate conductivity is the online surrogate, as it is for the pathogen credit. "
+        "Small uncharged molecules pass RO, which is why UV-AOP follows it."
+    )
+    import pandas as pd
+    st.dataframe(pd.DataFrame([{"Class": c["class"], "Chemical": c["chemical"], "How RO acts": c["mechanism"],
+                                "Log reduction credited": ("none" if c["lrv"] == 0 else f"{c['lrv']:g}")}
+                               for c in RO_CHEMICAL_CLASSES]), use_container_width=True, hide_index=True)
+    st.caption("Basis: Northcott et al., IDA World Congress 2022, from sampling across a full-scale recycled water plant. "
+               "Confirm by challenge testing with a chemical from each class that matters for the scheme.")
 
     # Bioassay section
     st.markdown("---")

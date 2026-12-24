@@ -87,7 +87,7 @@ def classify_effluent(inputs: EffluentInputs) -> Tuple[List[str], Dict[str, str]
         flags["nh3"] = "marginal"
     else:
         flags["nh3"] = "poor"
-        constraints.append(f"NH₃-N {inputs.nh3} mg/L — nitrification or RO required for PRW")
+        constraints.append(f"NH₃-N {inputs.nh3} mg/L — nitrification required for PRW: RO removes only about three quarters of ammonia")
 
     # CEC / PPCP risk
     if inputs.cec_risk == "high":

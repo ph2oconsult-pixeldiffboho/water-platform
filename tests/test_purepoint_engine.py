@@ -227,6 +227,33 @@ def test_target_classes_respected():
     assert list(r.classes) == ["A+", "PRW"]
 
 
+def test_ro_is_credited_by_class_of_chemical_not_as_an_absolute_barrier():
+    from engine.constants import (RO_CHEMICAL_CLASSES, RO_CREDIT_MIN_SALT_REJECTION, ro_chemical_class,
+                                               CHEMICAL_MATRIX, TREATMENT_TRAINS, CCP_FRAMEWORK)
+    assert [c["class"] for c in RO_CHEMICAL_CLASSES] == list(range(1, 11)) and RO_CREDIT_MIN_SALT_REJECTION == 0.965
+    assert [c["lrv"] for c in RO_CHEMICAL_CLASSES] == [2.0, 1.5, 1.0, 0.5, 1.5, 1.0, 0.5, 0.0, 1.4, 0.6]
+    # bigger and charged is better rejected; small and uncharged passes
+    assert ro_chemical_class(450, charged=True)["lrv"] == 2.0 and ro_chemical_class(200.3, charged=True)["class"] == 2
+    assert ro_chemical_class(133, charged=False)["class"] == 7 and ro_chemical_class(205, charged=False)["lrv"] == 1.0
+    small = ro_chemical_class(75, charged=False)                     # a small uncharged molecule
+    assert small["class"] == 8 and small["lrv"] == 0.0
+    assert ro_chemical_class(charged=True, organic=False)["lrv"] == 1.4 and ro_chemical_class(charged=False, organic=False)["lrv"] == 0.6
+    for mv in (60, 150, 300, 500):
+        assert ro_chemical_class(mv, charged=True)["lrv"] >= ro_chemical_class(mv, charged=False)["lrv"]
+    # the matrix no longer claims more than the classes support
+    prw = {k: v["PRW"] for k, v in CHEMICAL_MATRIX.items()}
+    assert "no credit" in prw["Nitrosamines"]["mechanism"] and "UV-AOP" in prw["Nitrosamines"]["mechanism"]
+    assert prw["Nitrosamines"]["residual_risk"] == "Low" and "conductivity" not in prw["Nitrosamines"]["surrogate"]
+    assert "1.0 to 2.0 log" in prw["PFAS"]["mechanism"] and "definitive" not in prw["Industrial organics"]["mechanism"].lower()
+    note = TREATMENT_TRAINS["PRW"]["note"]
+    assert "not an absolute one" in note and "ammonia" in note
+    ro = next(r for r in CCP_FRAMEWORK if r["barrier"] == "RO")
+    assert "96.5%" in ro["envelope"] and "flux and recovery" in ro["envelope"] and "chemical credit" in ro["ccp"]
+    r = run_full_analysis(_clean(nh3=40.0, target_classes=["PRW"]))
+    text = " ".join(r.classes["PRW"].warnings)
+    assert "nitrification required" in text and "or RO required" not in text
+
+
 def _run_all():
     tests = [v for k, v in sorted(globals().items())
              if k.startswith("test_") and callable(v)]

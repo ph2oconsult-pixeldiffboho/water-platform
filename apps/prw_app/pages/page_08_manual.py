@@ -258,7 +258,7 @@ GAC polishing for PFAS and CEC management. Multi-endpoint bioassay monitoring re
 **Typical applications:** Indirect potable reuse via environmental buffer (aquifer or reservoir), 
 groundwater replenishment, reservoir augmentation.
 
-**Treatment philosophy:** MF/UF + RO (absolute chemical and ionic barrier) + UV-AOP 
+**Treatment philosophy:** MF/UF + RO (the main chemical and ionic barrier, credited by class of chemical) + UV-AOP 
 (pathogen kill and residual organic oxidation) + chlorine CT disinfection + re-mineralisation.
 
 **Key requirements:** RO is the defining barrier for PRW — it provides definitive PFAS, 
@@ -320,7 +320,7 @@ initially built to Class A or A+.
 |---|---|---|---|---|
 | Coagulation + clarification | 1.0 | 0.5 | 0.5 | Settled turbidity ≤2 NTU |
 | MF/UF membrane | 4.0 | 2.0 | 1.0 | PDT integrity verified; TMP within range |
-| RO | 2.0 | 2.0 | 2.0 | Salt rejection ≥98%; conductivity in range |
+| RO | 2.0 | 2.0 | 2.0 | Salt rejection ≥98% (never below 96.5%); conductivity in range; flux and recovery inside the validated range |
 | Ozone | 0.5 | 2.0 | 2.0 | O₃:TOC ≥0.5; CT achieved |
 | UV-AOP | 2.0 | 3.0 | 3.0 | Validated dose ≥500 mJ/cm²; UVT ≥65% |
 | UV (40 mJ/cm²) | 3.0 | 4.0 | 0.5 | Validated dose ≥40 mJ/cm²; UVT ≥75%. Virus credit is set by adenovirus (0.5 log at this dose) |
@@ -747,6 +747,7 @@ All constants (LRV requirements, barrier credits, treatment trains, chemical mat
 - Does not perform QMRA — LRV is used as a deterministic proxy
 - Does not validate barrier performance — it assumes barriers are operating within their design envelopes
 - Does not assess concentrate management for RO trains
+- RO chemical credits are by class of chemical (Chemical Matrix page). Small uncharged molecules such as NDMA pass RO and rely on UV-AOP; ammonia is only about three quarters removed
 - Does not perform compound-specific chemical fate modelling
 - Does not replace scheme-specific validation, pilot testing, or regulatory pre-consultation
         """)
