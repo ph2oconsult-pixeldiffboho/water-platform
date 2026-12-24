@@ -576,14 +576,21 @@ def render():
                 st.markdown("**Solids applied: %.1f mg/L**"
                             % applied_solids_mgL(l_turb, l_col, l_met, f_coag, l_pol))
             f_hyd = hydroxide_fraction(l_turb, l_col, l_met, f_coag, l_pol)
-            coag_over = direct_filtration_params(f_coag, f_hyd) if f_df else {}
-            coag_over["compactness"] = f_k * DEPOSIT_DENSITY_FACTOR[f_coag]
+            def _coag_over_for(filt_):
+                top = (filt_.get("mediaLayers") or [{}])[0].get("d_mm")
+                o = direct_filtration_params(f_coag, f_hyd, top) if f_df else {}
+                o["compactness"] = f_k * DEPOSIT_DENSITY_FACTOR[f_coag]
+                return o
+            coag_over = _coag_over_for({})
             st.caption("Deposit density used at the coagulation operating point: %.1f kg/m³. "
                        "Lime softening rows use the entered settings."
                        % (coag_over.get("rho_d_kg_m3", f_rho) * coag_over["compactness"]))
             if f_df:
-                st.caption("Hydroxide is %.0f%% of the solids applied; surface resistance used %.1f ×10⁹ m/kg."
-                           % (100 * f_hyd, coag_over["alpha_surface_m_per_kg"] / coag_over["compactness"] / 1e9))
+                st.caption("Hydroxide is %.0f%% of the solids applied; surface resistance used %.1f ×10⁹ m/kg. "
+                           "Share held at the surface, from each design's top layer grain size: %s."
+                           % (100 * f_hyd, coag_over["alpha_surface_m_per_kg"] / coag_over["compactness"] / 1e9,
+                              ", ".join("%s %.2f" % (names[dk], _coag_over_for(store["filters"][dk])["surface_share"])
+                                        for dk in ("D1", "D2"))))
         fwd_params = {"rho_d_kg_m3": f_rho, "m_exponent": f_m, "effluent_limit_mgL": f_ce,
                       "run_cap_h": f_cap, "surface_share": f_share,
                       "alpha_surface_m_per_kg": f_alpha * 1e9, "clean_bed_scale": f_scale,
@@ -594,7 +601,7 @@ def render():
                 for dk in ("D1", "D2"):
                     md = modes[mk][dk]
                     filt = store["filters"][dk]
-                    _p = dict(fwd_params, **coag_over) if mk == "coag" else fwd_params
+                    _p = dict(fwd_params, **_coag_over_for(filt)) if mk == "coag" else fwd_params
                     res = assess_solids_forward(filt, flow, md["tss"], params=_p)
                     kmult = effective_k_multiplier(md.get("precip"))["multiplier"]
                     for mode_key in ("N", "N-1"):

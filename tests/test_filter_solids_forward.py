@@ -224,6 +224,27 @@ def test_surface_headloss_follows_the_hydroxide_share():
         pass
 
 
+def test_surface_share_falls_with_top_layer_grain_size():
+    sh = S.direct_filtration_surface_share
+    assert sh() == sh(1.5) == 0.5                                   # the fitted media
+    assert sh(0.7) == 0.8                                            # capped for fine media
+    assert abs(sh(2.0) - 0.5 * (1.5 / 2.0) ** 1.5) < 1e-12 and 0.2 < sh(2.6) < 0.25
+    assert sh(1.0) > sh(1.5) > sh(2.0) > sh(2.6)
+    assert S.direct_filtration_params("alum", 0.5, 2.6)["surface_share"] == sh(2.6)
+    lay = lambda d: [{"media": "sand", "depth": 1.5, "d_mm": d, "uc": 1.3, "porosity": 0.42}]
+    def run(d):
+        q = S.direct_filtration_params("ferric", 0.6, d)
+        cells = S.build_cells(lay(d), 6 / 3600, temp_C=13, rho_d=q["rho_d_kg_m3"])
+        return S.simulate_run(cells, 6.0, 3.0, 1.5, temp_C=13, rho_d=q["rho_d_kg_m3"], m=q["m_exponent"],
+                              surface_share=q["surface_share"], alpha_surface=q["alpha_surface_m_per_kg"],
+                              compactness=q["compactness"], effluent_limit_mgL=1e9, run_cap_h=3000.0)["run_h"]
+    assert run(2.0) > 2.0 * run(0.7)                                 # coarse media run much longer to the same headloss
+    try:
+        sh(0); raise AssertionError("accepted zero grain size")
+    except ValueError:
+        pass
+
+
 def test_direct_filtration_pore_fill_delays_breakthrough():
     filt = dict(DESIGNER_DEFAULTS["D2"]["filter"])                      # anthracite over sand
     base = {k: v for k, v in S.direct_filtration_params("alum").items() if k != "pore_fill_fraction"}

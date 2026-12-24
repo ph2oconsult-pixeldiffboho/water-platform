@@ -237,6 +237,19 @@ depends on the head available on two of the pilot columns, known only as 2 m or 
 about 30 per cent of one value at best and a factor of about two and a half at worst, with the
 fitted resistance between 2.5 and 3.7 x 10^10 m/kg.
 
+The share held at the surface depends on the grain size of the top media layer. In a
+side-by-side trial of seven media on one coagulated water, fine sand took the deposit at its
+surface while coarse media let it penetrate, and the share needed to reproduce the time to
+terminal headloss fell roughly as grain size to the power -1.5. The share is therefore
+
+    surface share = 0.5 x (1.5 mm / top layer grain size)^1.5, at most 0.8
+
+anchored at the 1.5 mm anthracite cap of the fitted run. The trend came from ferric without
+polymer and the anchor from alum with polymer; the trend is assumed to carry across. Filtration
+rate probably acts the same way: above about 8 m/h the set is outside its evidence and is
+likely to predict runs that are too short. How well the bed was washed matters as much (run
+length doubled between a one minute and a five minute wash in that trial) and is not modelled.
+
 The coagulant acts as a floc compactness on that set: 1.0 for alum, 1.1 for ferric and 0.6 for
 polyaluminium chloride. It multiplies the deposit density and divides the surface resistance.
 Ferric therefore gives a slightly denser deposit, but it usually needs more metal and so loads

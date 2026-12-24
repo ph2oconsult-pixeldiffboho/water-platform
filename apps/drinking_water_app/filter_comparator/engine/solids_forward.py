@@ -127,7 +127,20 @@ DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
 # more: within about 30 per cent of one value at best, a factor of about two and a half at
 # worst, with the fitted resistance between 2.5 and 3.7 x 10^10 m/kg. Treat run lengths from
 # the set as planning estimates.
+#
+# The surface share depends on the grain size of the top media layer. In a side-by-side trial of
+# seven media on one coagulated water, fine sand took the deposit at its surface while coarse
+# media let it penetrate, and the share needed to reproduce the time to terminal headloss fell
+# roughly as grain size to the power -1.5 (0.5 at 0.7 mm, about 0.2 at 1.5 mm, under 0.1 at
+# 2 mm and above). The 0.5 fitted above belongs to a 1.5 mm anthracite cap with polymer, so the
+# share is anchored there and follows that trend, capped at 0.8 for finer media. The trend came
+# from ferric without polymer and the anchor from alum with polymer: the trend is assumed to
+# carry across. Filtration rate probably acts the same way (deeper penetration at higher
+# rates); above about 8 m/h the set is outside its evidence and is likely to run short.
 DIRECT_FILTRATION_RHO_D_KG_M3 = 12.0
+DIRECT_FILTRATION_SURFACE_SHARE_REF_GRAIN_MM = 1.5
+DIRECT_FILTRATION_SURFACE_SHARE_GRAIN_EXPONENT = 1.5
+DIRECT_FILTRATION_SURFACE_SHARE_MAX = 0.8
 DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG = 3.0e10
 DIRECT_FILTRATION_TYPICAL_HYDROXIDE_FRACTION = 0.5
 DIRECT_FILTRATION_PARAMS = {
@@ -177,8 +190,22 @@ def hydroxide_fraction(turbidity_ntu, colour_hazen, metal_dose_mgL, coagulant="a
     return SOLIDS_PER_MG_METAL[_coagulant_key(coagulant)] * metal_dose_mgL / total if total > 0 else 0.0
 
 
-def direct_filtration_params(coagulant="alum", hydroxide_share=None):
+def direct_filtration_surface_share(top_grain_mm=None):
+    """Share of applied solids held at the surface, from the grain size of the top media layer."""
+    base = DIRECT_FILTRATION_PARAMS["surface_share"]
+    if top_grain_mm is None:
+        return base
+    if top_grain_mm <= 0:
+        raise ValueError("grain size must be above zero")
+    s = base * (DIRECT_FILTRATION_SURFACE_SHARE_REF_GRAIN_MM / float(top_grain_mm)) ** DIRECT_FILTRATION_SURFACE_SHARE_GRAIN_EXPONENT
+    return min(DIRECT_FILTRATION_SURFACE_SHARE_MAX, s)
+
+
+def direct_filtration_params(coagulant="alum", hydroxide_share=None, top_grain_mm=None):
     """The direct filtration planning set for a coagulant, as overrides for DEFAULTS.
+
+    top_grain_mm     grain size of the top media layer; None keeps the 0.5 surface share fitted
+                     on a 1.5 mm anthracite cap. Coarser media hold less at the surface.
 
     hydroxide_share  share of the applied solids that is coagulant hydroxide (see
                      hydroxide_fraction); None uses a typical 0.5. The surface resistance is the
@@ -192,6 +219,7 @@ def direct_filtration_params(coagulant="alum", hydroxide_share=None):
         raise ValueError("hydroxide share must be between 0 and 1")
     p = dict(DIRECT_FILTRATION_PARAMS)
     p["alpha_surface_m_per_kg"] = DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG * share
+    p["surface_share"] = direct_filtration_surface_share(top_grain_mm)
     p["pore_fill_fraction"] = dict(p["pore_fill_fraction"])
     p["compactness"] = DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
     return p
