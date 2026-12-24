@@ -82,6 +82,46 @@ class CivilBasis:
     buried_fraction: float = 0.5              # share of wall height below ground
     working_space_m: float = 1.0              # each side, for excavation
     reinforcement_kg_per_m3: float = 110.0    # water-retaining structures
+    # Section sizes follow the structure: a deeper structure is thicker. wall_thickness_m and base_slab_thickness_m above are
+    # no longer used for quantities. A thickness entered by the user overrides the rule for every structure.
+    wall_thickness_per_m_height: float = 0.12     # average wall thickness, m per m of wall height
+    wall_thickness_min_m: float = 0.30
+    slab_thickness_per_m_height: float = 0.15     # base slab thickness, m per m of wall height
+    slab_thickness_min_m: float = 0.40
+    circular_floor_base_m: float = 0.30           # circular tank floor: this plus the next value times the diameter
+    circular_floor_per_m_diameter: float = 0.045
+    wall_thickness_user_m: Optional[float] = None
+    slab_thickness_user_m: Optional[float] = None
+
+    def __post_init__(self):
+        from .sections import user_sections
+        w, s = user_sections()
+        if self.wall_thickness_user_m is None: self.wall_thickness_user_m = w
+        if self.slab_thickness_user_m is None: self.slab_thickness_user_m = s
+
+    def wall_t(self, wall_height_m: float) -> float:
+        return self.wall_thickness_user_m or max(self.wall_thickness_min_m, self.wall_thickness_per_m_height * wall_height_m)
+
+    def slab_t(self, wall_height_m: float) -> float:
+        return self.slab_thickness_user_m or max(self.slab_thickness_min_m, self.slab_thickness_per_m_height * wall_height_m)
+
+    def floor_t(self, diameter_m: float) -> float:
+        return self.slab_thickness_user_m or max(self.clarifier_floor_thickness_m,
+                                                 self.circular_floor_base_m + self.circular_floor_per_m_diameter * diameter_m)
+
+    def how(self) -> str:
+        return ("entered" if self.wall_thickness_user_m and self.slab_thickness_user_m else
+                "part entered" if self.wall_thickness_user_m or self.slab_thickness_user_m else "by wall height")
+
+    def sections_note(self) -> str:
+        return ("Section sizes: "
+                + (f"walls {self.wall_thickness_user_m:g} m as entered" if self.wall_thickness_user_m else
+                   f"average wall thickness {self.wall_thickness_per_m_height:g} m per m of wall height, at least {self.wall_thickness_min_m:g} m")
+                + "; " + (f"slabs and floors {self.slab_thickness_user_m:g} m as entered" if self.slab_thickness_user_m else
+                          f"base slab {self.slab_thickness_per_m_height:g} m per m of wall height, at least {self.slab_thickness_min_m:g} m; "
+                          f"circular floors {self.circular_floor_base_m:g} m plus {self.circular_floor_per_m_diameter:g} m per m of diameter")
+                + ". These are concept allowances for ground-bearing structures on good ground, not a structural design: "
+                "a structural engineer sets the sections. Piling, ground improvement and anti-flotation measures are not included.")
 
     def notes(self) -> List[str]:
         return [
@@ -90,11 +130,10 @@ class CivilBasis:
             f"length:width {self.length_to_width:g}:1.",
             f"Each structure split into at least {self.min_trains} trains and no train above "
             f"{self.max_train_volume_m3:,.0f} m³. Trains are counted as free-standing: no saving for common walls.",
-            f"Walls {self.wall_thickness_m} m thick, base slab {self.base_slab_thickness_m} m. "
-            "Internal baffle and zone walls are not included.",
+            self.sections_note() + " Internal baffle and zone walls are not included.",
             f"Circular clarifiers: at least {self.min_clarifiers} units, diameter up to "
             f"{self.max_clarifier_diameter_m:g} m, side water depth {self.clarifier_swd_m} m, wall "
-            f"{self.clarifier_wall_thickness_m} m, floor {self.clarifier_floor_thickness_m} m "
+            f"{self.clarifier_wall_thickness_m} m, floor by diameter as above "
             f"with a {self.clarifier_floor_slope_factor:g} slope factor.",
             f"Excavation: {self.buried_fraction:.0%} of wall height plus the slab below ground, "
             f"{self.working_space_m} m working space each side, bulk volume with vertical faces "
@@ -150,12 +189,13 @@ def _rect_tank(volume_m3: float, swd: float, cb: CivilBasis, n: Optional[int] = 
     l = w * cb.length_to_width
     wall_h = swd + cb.freeboard_m
     wall_len = 2.0 * (l + w)                                  # centre-line, per train
-    wall_conc = wall_len * wall_h * cb.wall_thickness_m
-    slab_l, slab_w = l + 2 * cb.wall_thickness_m, w + 2 * cb.wall_thickness_m
-    slab_conc = slab_l * slab_w * cb.base_slab_thickness_m
-    exc_depth = cb.buried_fraction * wall_h + cb.base_slab_thickness_m
+    wall_t, slab_t = cb.wall_t(wall_h), cb.slab_t(wall_h)
+    wall_conc = wall_len * wall_h * wall_t
+    slab_l, slab_w = l + 2 * wall_t, w + 2 * wall_t
+    slab_conc = slab_l * slab_w * slab_t
+    exc_depth = cb.buried_fraction * wall_h + slab_t
     exc = (slab_l + 2 * cb.working_space_m) * (slab_w + 2 * cb.working_space_m) * exc_depth
-    return dict(n=n, length=l, width=w, wall_height=wall_h, plan=plan_each * n,
+    return dict(n=n, length=l, width=w, wall_height=wall_h, plan=plan_each * n, wall_t=wall_t, slab_t=slab_t,
                 wall_conc=wall_conc * n, slab_conc=slab_conc * n,
                 formwork=2.0 * wall_len * wall_h * n, excavation=exc * n)
 
@@ -169,10 +209,11 @@ def _clarifiers(area_m2: float, cb: CivilBasis) -> Dict[str, float]:
     wall_conc = wall_len * wall_h * cb.clarifier_wall_thickness_m
     outer = dia + 2 * cb.clarifier_wall_thickness_m
     floor_area = math.pi * outer ** 2 / 4.0
-    floor_conc = floor_area * cb.clarifier_floor_thickness_m * cb.clarifier_floor_slope_factor
-    exc_depth = cb.buried_fraction * wall_h + cb.clarifier_floor_thickness_m
+    floor_t = cb.floor_t(dia)
+    floor_conc = floor_area * floor_t * cb.clarifier_floor_slope_factor
+    exc_depth = cb.buried_fraction * wall_h + floor_t
     exc = math.pi * (outer + 2 * cb.working_space_m) ** 2 / 4.0 * exc_depth
-    return dict(n=n, diameter=dia, wall_height=wall_h, wall_conc=wall_conc * n,
+    return dict(n=n, diameter=dia, wall_height=wall_h, wall_t=cb.clarifier_wall_thickness_m, slab_t=floor_t, wall_conc=wall_conc * n,
                 floor_conc=floor_conc * n, formwork=2.0 * wall_len * wall_h * n, excavation=exc * n)
 
 
@@ -293,7 +334,7 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
                      f"{tank_swd} m water depth, {geo['wall_height']} m walls")
             add("B", f"  {i.name}: plan area", geo["plan"], "m²", shape)
             add("E", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
-            add("E", f"{i.name}: base slab concrete", geo["slab_conc"], "m³", f"{cb.base_slab_thickness_m} m slab")
+            add("E", f"{i.name}: base slab concrete", geo["slab_conc"], "m³", f"{geo['slab_t']:.2f} m slab, walls {geo['wall_t']:.2f} m ({cb.how()})")
             add("E", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
             add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["slab_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
                 "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
@@ -307,7 +348,7 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
             n_clar_total += geo["n"]
             add("C", f"{i.name}: scraper bridge and mechanism", geo["n"], "No.", f"{geo['diameter']:.1f} m diameter each")
             add("E", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
-            add("E", f"{i.name}: floor concrete", geo["floor_conc"], "m³", f"{cb.clarifier_floor_thickness_m} m floor")
+            add("E", f"{i.name}: floor concrete", geo["floor_conc"], "m³", f"{geo['slab_t']:.2f} m floor ({'entered' if cb.slab_thickness_user_m else 'by diameter'})")
             add("E", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
             add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["floor_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
                 "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")

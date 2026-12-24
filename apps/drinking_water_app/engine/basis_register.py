@@ -145,6 +145,11 @@ def sections() -> List[Tuple[str, str, List[Row]]]:
     # 7. sizing rules
     rows = [(f"Sizing: {f.name}", _fmt(f.default), "", STANDARD + " sizing rule, editable") for f in fields(DWBasis)]
     from . import boq as Q
+    from core.boq.boq import CivilBasis as _CB
+    _cb = _CB(wall_thickness_user_m=0.0, slab_thickness_user_m=0.0)
+    for _n in ("wall_thickness_per_m_height", "wall_thickness_min_m", "slab_thickness_per_m_height", "slab_thickness_min_m",
+               "circular_floor_base_m", "circular_floor_per_m_diameter"):
+        rows.append((f"Structural sections: {_n}", _fmt(getattr(_cb, _n)), "m", PLANNING))
     for text, pct, _of in Q.ADD_ON_ALLOWANCES:
         rows.append((f"Allowance for work not measured: {text}", _fmt(float(pct)), "% of measured works", PLANNING))
     rows.append(("Power factor correction", _fmt(Q.PFC_KVAR_PER_KW), "kVAr per kW of duty motor load", PLANNING))

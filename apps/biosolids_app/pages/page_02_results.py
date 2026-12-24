@@ -68,6 +68,8 @@ def _render_boq(fss) -> None:
     S.caption("BioPoint does not estimate cost. Each pathway is listed as unpriced quantities for an estimator with "
               "local market and project knowledge. Thermal plant is given as supplier packages with their design duty. "
               "The sizing rules are generic concept-stage values. Not for construction.")
+    from apps.ui.structural_sections import structural_sections_input
+    structural_sections_input(S, "bp_civil")
     try:
         ordered = sorted(fss, key=lambda f: f.rank or 99)
         boqs = build_all_boqs(ordered)

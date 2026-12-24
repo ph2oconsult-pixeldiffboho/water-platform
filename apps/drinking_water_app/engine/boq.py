@@ -70,15 +70,6 @@ class DWBasis:
     rgf_sand_m: float = 0.3
     rgf_box_depth_m: float = 6.0                  # invert to top of wall: plenum, underdrain, media, water over the bed, freeboard
     rgf_gallery_area_factor: float = 1.0          # pipe gallery, inlet, outlet and wash water channels: plan area over bed area
-    # structural sections: sized on wall height so a deeper structure is thicker. A user's own thickness overrides the rule.
-    wall_thickness_per_m_height: float = 0.12     # average wall thickness, m per m of wall height (rectangular, cantilever walls)
-    wall_thickness_min_m: float = 0.30
-    slab_thickness_per_m_height: float = 0.15     # base slab thickness, m per m of wall height
-    slab_thickness_min_m: float = 0.40
-    circular_floor_base_m: float = 0.30           # circular tank floor: this plus the next value times the diameter
-    circular_floor_per_m_diameter: float = 0.045
-    wall_thickness_user_m: Optional[float] = None     # overrides the rule for every rectangular wall
-    slab_thickness_user_m: Optional[float] = None     # overrides the rule for every slab and circular floor
     rgf_backwash_rate_m_h: float = 45.0
     rgf_backwash_minutes: float = 10.0
     rgf_backwash_head_m: float = 12.0
@@ -238,25 +229,18 @@ def _pump_kw(flow_m3_h: float, head_m: float, eff: float) -> float:
     return flow_m3_h / 3600.0 * 1000.0 * 9.81 * head_m / 1000.0 / eff
 
 
-def section_thicknesses(wall_h: float, b: Optional["DWBasis"], cb: CivilBasis) -> Tuple[float, float, str]:
+def section_thicknesses(wall_h: float, cb: CivilBasis) -> Tuple[float, float, str]:
     """Wall and base slab thickness for a rectangular structure of this wall height, and how they were set."""
-    if b is None:
-        return cb.wall_thickness_m, cb.base_slab_thickness_m, "fixed"
-    wall = b.wall_thickness_user_m or max(b.wall_thickness_min_m, b.wall_thickness_per_m_height * wall_h)
-    slab = b.slab_thickness_user_m or max(b.slab_thickness_min_m, b.slab_thickness_per_m_height * wall_h)
-    how = "entered" if (b.wall_thickness_user_m and b.slab_thickness_user_m) else "by wall height" if not (
-        b.wall_thickness_user_m or b.slab_thickness_user_m) else "part entered"
-    return wall, slab, how
+    return cb.wall_t(wall_h), cb.slab_t(wall_h), cb.how()
 
 
-def _box(n: int, plan_each_m2: float, water_depth_m: float, cb: CivilBasis, lw: Optional[float] = None,
-         b: Optional["DWBasis"] = None) -> Dict[str, float]:
+def _box(n: int, plan_each_m2: float, water_depth_m: float, cb: CivilBasis, lw: Optional[float] = None) -> Dict[str, float]:
     """Rectangular free-standing structures: n units of a given plan area and water depth."""
     lw = lw or cb.length_to_width
     w = math.sqrt(plan_each_m2 / lw)
     l = w * lw
     wall_h = water_depth_m + cb.freeboard_m
-    wall_t, slab_t, how = section_thicknesses(wall_h, b, cb)
+    wall_t, slab_t, how = section_thicknesses(wall_h, cb)
     wall_len = 2.0 * (l + w)
     wall_conc = wall_len * wall_h * wall_t
     slab_l, slab_w = l + 2 * wall_t, w + 2 * wall_t
@@ -267,15 +251,10 @@ def _box(n: int, plan_each_m2: float, water_depth_m: float, cb: CivilBasis, lw: 
                 formwork=2.0 * wall_len * wall_h * n, excavation=exc * n, wall_t=wall_t, slab_t=slab_t, how=how)
 
 
-def _circular(area_m2: float, cb: CivilBasis, b: "DWBasis") -> Dict[str, float]:
-    """Circular tanks, with the floor thickened for diameter unless the user has entered a slab thickness."""
-    from dataclasses import replace as _replace
+def _circular(area_m2: float, cb: CivilBasis) -> Dict[str, float]:
+    """Circular tanks: the floor thickens with diameter unless the user has entered a slab thickness."""
     geo = _clarifiers(area_m2, cb)
-    floor = b.slab_thickness_user_m or max(cb.clarifier_floor_thickness_m,
-                                           b.circular_floor_base_m + b.circular_floor_per_m_diameter * geo["diameter"])
-    geo = _clarifiers(area_m2, _replace(cb, clarifier_floor_thickness_m=floor))
-    geo.update(wall_t=cb.clarifier_wall_thickness_m, slab_t=floor,
-               how="entered" if b.slab_thickness_user_m else "by diameter")
+    geo["how"] = "entered" if cb.slab_thickness_user_m else "by diameter"
     return geo
 
 
@@ -313,12 +292,12 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                  civil_basis: Optional[CivilBasis] = None, me_basis: Optional[MEBasis] = None,
                  product: str = "AquaPoint", exclusions: Optional[List[str]] = None) -> BillOfQuantities:
     b = basis or DWBasis()
+    cb = civil_basis or CivilBasis()
     _wt, _st = inputs.get("civil_wall_thickness_m"), inputs.get("civil_slab_thickness_m")
     if _wt or _st:                                           # the user's own section sizes
         from dataclasses import replace as _replace
-        b = _replace(b, wall_thickness_user_m=float(_wt) if _wt else b.wall_thickness_user_m,
-                     slab_thickness_user_m=float(_st) if _st else b.slab_thickness_user_m)
-    cb = civil_basis or CivilBasis()
+        cb = _replace(cb, wall_thickness_user_m=float(_wt) if _wt else cb.wall_thickness_user_m,
+                      slab_thickness_user_m=float(_st) if _st else cb.slab_thickness_user_m)
     mb = me_basis or MEBasis()
     techs: List[str] = list(inputs.get("selected_technologies", []) or [])
     sw = inputs.get("source_water", {}) or {}
@@ -333,16 +312,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     boq = BillOfQuantities(
         title=title or "AquaPoint treatment train",
         technology_codes=techs,
-        civil_basis_notes=cb.notes() + [
-            "AquaPoint sets section sizes from the structure, not at the fixed values above: "
-            + (f"walls {b.wall_thickness_user_m:g} m as entered" if b.wall_thickness_user_m else
-               f"average wall thickness {b.wall_thickness_per_m_height:g} m per m of wall height, at least {b.wall_thickness_min_m:g} m")
-            + "; " + (f"slabs and floors {b.slab_thickness_user_m:g} m as entered" if b.slab_thickness_user_m else
-                      f"base slab {b.slab_thickness_per_m_height:g} m per m of wall height, at least {b.slab_thickness_min_m:g} m; circular "
-                      f"floors {b.circular_floor_base_m:g} m plus {b.circular_floor_per_m_diameter:g} m per m of diameter")
-            + ". These are concept allowances for ground-bearing structures on good ground, not a structural design: "
-            "a structural engineer sets the sections. Piling, ground improvement and anti-flotation measures are not included.",
-        ],
+        civil_basis_notes=cb.notes(),
         me_basis_notes=[
             f"Maximum demand = duty motor ratings × {mb.demand_factor:g} + {mb.small_power_allowance:.0%} small power, at "
             f"power factor {mb.power_factor:g}. Two transformers, each rated for the whole demand × {mb.transformer_spare:g}.",
@@ -384,7 +354,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         conc_total += geo["wall_conc"] + geo[slab_key]
 
     def rect(name, n, plan_each, depth, tech, unit_word="units", lw=None, extra=""):
-        geo = _box(n, plan_each, depth, cb, lw, b)
+        geo = _box(n, plan_each, depth, cb, lw)
         shape = f"{n} {unit_word}, {geo['length']:.1f} m × {geo['width']:.1f} m, {depth:g} m water depth"
         add("B", name, n * plan_each * depth, "m³", f"{tech}; {shape}" + (f"; {extra}" if extra else ""))
         civil(name, geo, tech, shape=shape)
@@ -596,7 +566,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
 
         elif t == "chemical_softening":
             area = qh / b.softening_rise_m_h
-            geo = _circular(area, cb, b)
+            geo = _circular(area, cb)
             shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
             add("B", "Softening clarifiers (solids contact): surface area", area, "m²",
                 f"{L}; {b.softening_rise_m_h:g} m/h rise at design flow. {shape}")
@@ -892,7 +862,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             a_hyd = need["thickener_area_m2"]
             a_sol = need["thickener_feed_dry_solids_kg_d"] / b.thickener_solids_loading_kg_m2_d
             area = max(a_hyd, a_sol)
-            geo = _circular(area, cb, b)
+            geo = _circular(area, cb)
             shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
             feeds = ("lamella sludge" if need["lamella_feed_kl_d"] > 0 else "wash water") + (
                 "" if system["clarifier_sludge_direct"] or need["clarifier_sludge_kl_d"] <= 0 else " and clarifier sludge")
@@ -945,7 +915,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         L = label("sludge_thickening")
         if solids_kg_d > 0:
             area = solids_kg_d * pf / b.thickener_solids_loading_kg_m2_d
-            geo = _circular(area, cb, b)
+            geo = _circular(area, cb)
             shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
             add("B", "Gravity thickeners: surface area", area, "m²",
                 f"{L}; {b.thickener_solids_loading_kg_m2_d:g} kg/m²·d on {solids_kg_d * pf:,.0f} kg/d at design flow. {shape}")

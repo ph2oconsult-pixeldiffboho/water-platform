@@ -117,18 +117,19 @@ def sidestream_scope(sz: SidestreamSizing, basis: SidestreamBasis = None, civil_
         w = math.sqrt(plan / 2.0); l = 2.0 * w
         wall_h = depth + cb.freeboard_m
         wall_len = 2.0 * (l + w)
-        wall = wall_len * wall_h * cb.wall_thickness_m * n
-        sl, sw = l + 2 * cb.wall_thickness_m, w + 2 * cb.wall_thickness_m
-        slab = sl * sw * cb.base_slab_thickness_m * n
-        exc = (sl + 2 * cb.working_space_m) * (sw + 2 * cb.working_space_m) * (cb.buried_fraction * wall_h + cb.base_slab_thickness_m) * n
-        return l, w, wall, slab, 2.0 * wall_len * wall_h * n, exc
+        wt, st = cb.wall_t(wall_h), cb.slab_t(wall_h)
+        wall = wall_len * wall_h * wt * n
+        sl, sw = l + 2 * wt, w + 2 * wt
+        slab = sl * sw * st * n
+        exc = (sl + 2 * cb.working_space_m) * (sw + 2 * cb.working_space_m) * (cb.buried_fraction * wall_h + st) * n
+        return l, w, wall, slab, 2.0 * wall_len * wall_h * n, exc, wt, st
 
     def civil(name, n, volume, depth, word):
-        l, w, wall, slab, form, exc = box(n, volume, depth)
+        l, w, wall, slab, form, exc, wt, st = box(n, volume, depth)
         shape = f"{n} {word}, {l:.1f} m × {w:.1f} m, {depth:g} m water depth"
         out["E"] += [
             (f"{name}: wall concrete", wall, "m³", shape),
-            (f"{name}: base slab concrete", slab, "m³", f"{cb.base_slab_thickness_m} m slab"),
+            (f"{name}: base slab concrete", slab, "m³", f"{st:.2f} m slab, walls {wt:.2f} m ({cb.how()})"),
             (f"{name}: wall formwork", form, "m²", "both faces"),
             (f"{name}: reinforcement", (wall + slab) * cb.reinforcement_kg_per_m3 / 1000.0, "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³"),
             (f"{name}: bulk excavation", exc, "m³", f"{cb.buried_fraction:.0%} buried"),

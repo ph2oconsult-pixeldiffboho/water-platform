@@ -185,6 +185,8 @@ def _render_boq_tab(scenario) -> None:
         "WaterPoint does not estimate cost. These are concept-level quantities for an estimator "
         "with local market and project knowledge to price. Not for construction."
     )
+    from apps.ui.structural_sections import structural_sections_input
+    structural_sections_input(st, "wp_civil")
     try:
         boq = boq_for_scenario(scenario)
     except Exception as e:                                    # the BoQ must never break the results page

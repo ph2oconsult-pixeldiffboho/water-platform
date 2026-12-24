@@ -57,7 +57,9 @@ def test_civil_breakdown_geometry():
     assert abs(plan - vol / cb.side_water_depth_m) < 1.0
     # two free-standing trains at 3:1
     w = math.sqrt(vol / 2 / cb.side_water_depth_m / 3.0)
-    walls = 2 * 2 * (3 * w + w) * (cb.side_water_depth_m + cb.freeboard_m) * cb.wall_thickness_m
+    wall_h = cb.side_water_depth_m + cb.freeboard_m
+    assert abs(cb.wall_t(wall_h) - 0.12 * wall_h) < 1e-9 and abs(cb.slab_t(wall_h) - 0.15 * wall_h) < 1e-9     # sections follow wall height
+    walls = 2 * 2 * (3 * w + w) * wall_h * cb.wall_t(wall_h)
     assert abs(b.find("BNR reactor tankage: wall concrete", "E").quantity - walls) < 0.5
     conc = b.find("wall concrete", "E").quantity + b.find("base slab concrete", "E").quantity
     assert abs(b.find("BNR reactor tankage: reinforcement", "E").quantity - conc * 0.110) < 0.1
@@ -74,9 +76,22 @@ def test_civil_basis_is_editable():
     _, base = _boq(["bnr"])
     _, deep = _boq(["bnr"], civil_basis=CivilBasis(side_water_depth_m=6.0))
     assert deep.find("plan area", "B").quantity < base.find("plan area", "B").quantity
-    _, thin = _boq(["bnr"], civil_basis=CivilBasis(wall_thickness_m=0.30))
+    _, thin = _boq(["bnr"], civil_basis=CivilBasis(wall_thickness_user_m=0.30, slab_thickness_user_m=0.40))
     assert thin.find("wall concrete", "E").quantity < base.find("wall concrete", "E").quantity
-    assert any("0.3 m thick" in n for n in thin.civil_basis_notes)
+    assert any("walls 0.3 m as entered" in n and "not a structural design" in n and "Piling" in n for n in thin.civil_basis_notes)
+    assert "0.40 m slab, walls 0.30 m (entered)" in thin.find("base slab concrete", "E").basis
+    assert "by wall height" in base.find("base slab concrete", "E").basis
+    # a thickness the user enters on a page applies to every bill built afterwards, in any module
+    from core.boq.sections import set_user_sections
+    try:
+        set_user_sections(0.9, 1.2)
+        _, entered = _boq(["bnr"])
+        assert entered.find("wall concrete", "E").quantity > base.find("wall concrete", "E").quantity
+        assert "1.20 m slab, walls 0.90 m (entered)" in entered.find("base slab concrete", "E").basis
+    finally:
+        set_user_sections(None, None)
+    _, again = _boq(["bnr"])
+    assert abs(again.find("wall concrete", "E").quantity - base.find("wall concrete", "E").quantity) < 1e-6
 
 
 def test_operating_quantities_are_annual_and_unpriced():
