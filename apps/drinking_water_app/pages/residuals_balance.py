@@ -10,6 +10,18 @@ def _num(label, key, value, lo=0.0, hi=1e7, step=None, help=None):
     return st.number_input(label, min_value=lo, max_value=hi, value=value, step=step, key=key, help=help)
 
 
+def _fill_from_analysis(case: dict) -> None:
+    """Put the train analysis values into the inputs (runs before the widgets are drawn)."""
+    st.session_state["rb_flow"] = float(case["flow_ml_d"])
+    st.session_state["rb_kgml"] = float(case["solids_kg_ml"])
+    st.session_state["rb_share"] = 100.0 * float(case["share_to_filters"])
+    st.session_state["rb_washes"] = int(case["washes_per_day"])
+    st.session_state["rb_washv"] = float(case["wash_volume_kl"])
+    st.session_state["rb_evflow"] = float(case["flow_ml_d"])
+    st.session_state["rb_evkgml"] = float(case["solids_kg_ml"])
+    st.session_state["rb_evw"] = int(case["washes_per_day"])
+
+
 def render():
     st.markdown("""
         <div style="margin-bottom:1rem">
@@ -20,11 +32,19 @@ def render():
             </p>
         </div>
     """, unsafe_allow_html=True)
-    info_box("This page has its own inputs. Take the solids production, washes a day and wash volume from the "
-             "train analysis and the filter capacity check. Thickener and sludge values are planning values: "
-             "see the values register.")
+    info_box("The flow, solids production, share reaching the filters, washes a day and wash volume can be taken "
+             "from the last train analysis and its filter capacity check, then changed here. Thickener and sludge "
+             "values are planning values: see the values register.")
 
     b0 = ResidualsBasis()
+    linked = (st.session_state.get("last_results") or {}).get("residuals_balance")
+    if linked:
+        st.caption("Last train analysis: " + linked["source"])
+        for n in linked.get("notes", []):
+            warning_box(n)
+        st.button("Use the last train analysis", key="rb_fill", on_click=_fill_from_analysis, args=(linked["case"],))
+    else:
+        st.caption("No train analysis with filters has been run in this session, so the values below are examples.")
     mode = st.radio("Purpose", ["Size for zero liquid discharge", "Check an existing system"], key="rb_mode", horizontal=True)
     sizing = mode.startswith("Size")
 

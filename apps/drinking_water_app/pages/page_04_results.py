@@ -71,6 +71,11 @@ def _render_capacity_and_lrv(results: dict) -> None:
             f = cap["filters"]
             st.caption(f"Filters: {f['number']} of {f['area_m2']:g} m², {f['source']}. "
                        + " ".join(cap.get("basis", [])))
+    rb = results.get("residuals_balance")
+    if rb:
+        (st.warning if rb.get("return_high") else st.info)(
+            "**Residuals.** " + rb["summary"][len("Residuals: "):] + " " + " ".join(rb.get("notes", []))
+            + " Size the storage on the Residuals Balance page.")
     lrv = results.get("lrv")
     if lrv:
         (st.success if lrv["meets"] else st.error)(

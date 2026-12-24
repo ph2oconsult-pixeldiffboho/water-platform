@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-401 values in 9 groups. The basis of calculation document explains how they are used.
+403 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -13,7 +13,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | Source | Values |
 |---|---|
 | guideline | 27 |
-| planning value | 177 |
+| planning value | 179 |
 | score | 89 |
 | standard | 92 |
 | stoichiometry | 3 |
@@ -262,6 +262,8 @@ Code: `engine/solids.py, engine/filter_capacity.py, engine/residuals_balance.py`
 | Residuals balance: clarifier_sludge_pct | 0.5 |  | planning value |
 | Residuals balance: thickener_rise_m_h | 1 |  | planning value |
 | Residuals balance: contained_tolerance | 0.005 |  | planning value |
+| Residuals balance: return_high_share | 0.1 |  | planning value |
+| Residuals balance: longest_filter_run_h | 72 |  | planning value |
 
 ## Sizing rules for the bill of quantities
 

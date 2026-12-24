@@ -31,6 +31,8 @@ class ResidualsBasis:
     clarifier_sludge_pct: float = 0.5          # clarifier or flotation sludge as drawn off, % dry solids
     thickener_rise_m_h: float = 1.0            # upflow rate the thickener area is checked and sized at
     contained_tolerance: float = 0.005         # stored volume may rise by this share of a day's inflow and still count as steady
+    return_high_share: float = 0.10            # a return above this share of the raw water is flagged
+    longest_filter_run_h: float = 72.0         # a filter is washed at least this often, however little it has collected
 
 
 @dataclass
@@ -83,6 +85,64 @@ def steady_requirement(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
         "thickener_area_m2": inflow / 24.0 / b.thickener_rise_m_h,
         "feed_solids_pct": feed_conc / 10.0,
     }
+
+
+def case_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
+                       basis: Optional[ResidualsBasis] = None) -> Optional[Dict[str, Any]]:
+    """The residuals case the train analysis and its filter capacity check imply. None where there are no filters to wash."""
+    cap = (results or {}).get("filter_capacity")
+    if not cap or cap.get("status") in (None, "not assessed"):
+        return None
+    flow = float(cap.get("demand_ML_d") or 0.0)
+    if flow <= 0:
+        return None
+    needed = cap.get("backwashes_needed_per_day")
+    capacity = float(cap.get("backwash_capacity_per_day") or 0.0)
+    n_filters = int((cap.get("filters") or {}).get("number") or 0)
+    notes: List[str] = []
+    b = basis or ResidualsBasis()
+    floor = int(math.ceil(n_filters * 24.0 / b.longest_filter_run_h))
+    if needed is None or float(needed) < floor:                  # runs end on time, not on solids
+        washes = floor
+        notes.append(f"Runs are ended at {b.longest_filter_run_h:g} hours, so {floor} washes a day are taken "
+                     f"for the {n_filters} filters.")
+    else:
+        washes = int(math.ceil(min(float(needed), capacity) if capacity > 0 else float(needed)))
+        if capacity > 0 and float(needed) > capacity + 1e-6:
+            notes.append(f"The filters need {float(needed):,.0f} washes a day but the wash system can do {capacity:,.0f}: "
+                         "the balance is at the wash system's capacity, and the plant cannot hold its output.")
+    wash_kl = float(cap.get("backwash_volume_m3") or 0.0)
+    if wash_kl <= 0:
+        notes.append("No wash volume is given for the filters: enter it.")
+    case = ResidualsCase(flow_ml_d=flow, solids_kg_ml=float(cap.get("solids_total_mg_l") or 0.0),      # mg/L is kg/ML
+                         washes_per_day=washes, wash_volume_kl=wash_kl,
+                         share_to_filters=float(cap.get("share_to_filters") or 1.0))
+    src = (f"{flow:,.1f} ML/d required; {case.solids_kg_ml:.1f} mg/L of solids produced, "
+           f"{case.share_to_filters:.0%} reaching the filters"
+           + (f" after {str(cap['clarifier']).replace('_', ' ')}" if cap.get("clarifier") else " (direct filtration)")
+           + f"; {washes} wash{'' if washes == 1 else 'es'} a day of {wash_kl:,.0f} kL; filters {(cap.get('filters') or {}).get('source', '')}.")
+    return {"case": case, "source": src, "notes": notes}
+
+
+def residuals_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
+                            basis: Optional[ResidualsBasis] = None) -> Optional[Dict[str, Any]]:
+    """Daily residuals requirement for the train analysed: what has to be returned and thickened for no discharge."""
+    b = basis or ResidualsBasis()
+    link = case_from_analysis(inputs, results, b)
+    if link is None:
+        return None
+    c = link["case"]
+    need = steady_requirement(c, b)
+    share = need["return_share_of_flow"] or 0.0
+    high = share > b.return_high_share + 1e-9
+    summary = (f"Residuals: {need['inflow_kl_d'] / 1000.0:,.2f} ML/d of wash water and sludge. For no discharge "
+               f"{need['return_l_s']:,.0f} L/s has to be returned ({share:.1%} of raw water), on "
+               f"{need['thickener_area_m2']:,.0f} m² of thickener at {b.thickener_rise_m_h:g} m/h, leaving "
+               f"{need['thickened_sludge_kl_d']:,.0f} kL/d of sludge at {b.thickened_solids_pct:g}% solids.")
+    if high:
+        summary += f" The return is above {b.return_high_share:.0%} of raw water."
+    return {"case": {k: getattr(c, k) for k in ("flow_ml_d", "solids_kg_ml", "washes_per_day", "wash_volume_kl", "share_to_filters")},
+            "source": link["source"], "notes": link["notes"], "requirement": need, "return_high": high, "summary": summary}
 
 
 def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = None) -> Dict[str, Any]:
