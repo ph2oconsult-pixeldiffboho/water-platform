@@ -416,7 +416,7 @@ def kplus_was_capacity(plant: dict = None, conv_hrt: float = 18.1) -> dict:
             "capacity_confidence": "B",
             "yield_confidence": "D",
             "yield_uplift_status": "unquantified (no SolidStream-treated-WAS BMP)",
-            "verdict": (f"At Mangere and ETP, WAS appears PREDOMINANTLY ceiling-limited (BMP f_bio {KIN.F_BIO_WAS:.2f}, "
+            "verdict": (f"At Mangere and Plant A, WAS appears PREDOMINANTLY ceiling-limited (BMP f_bio {KIN.F_BIO_WAS:.2f}, "
                         f"k {KIN.K_WAS:.2f}/d - it hydrolyses as fast as PS but reaches a low biodegradable ceiling). "
                         f"At the {floor:.0f} d floor it retains {retained*100:.0f}% of conventional ({conv_hrt:.0f} d) "
                         "WAS VS destruction, so short-HRT capacity is justified by measured BMP kinetics with no "
@@ -445,13 +445,13 @@ def constraint_ladder(plant=None):
     """BMP-reframed constraint ladder. The WAS digester is NOT rate-limited (BMP k_WAS 0.38/d, fast); it is
     biodegradability-CEILING-limited (f_bio 0.31). Short-HRT capacity is available to every configuration -
     what differs is the ceiling each unlocks. Only cell-lysis pre-treatment (THP / SolidStream) raises the
-    WAS ceiling, and at ETP/Mangere that uplift is unquantified pending treated-WAS BMP."""
+    WAS ceiling, and at Plant A/Mangere that uplift is unquantified pending treated-WAS BMP."""
     plant = plant if plant is not None else GENERIC
     floor = KIN.HRT_FLOOR_D
     rungs = [
         {"config": "Conventional MAD (~18 d)", "was_hrt_d": 18.1, "was_ceiling": KIN.F_BIO_WAS,
          "limit": "biodegradable ceiling (WAS rate fast; HRT not binding > ~12 d)",
-         "evidence": "BMP + ETP/Mangere VSR"},
+         "evidence": "BMP + Plant A/Mangere VSR"},
         {"config": "Pathway K / K+ (WAS at ~12 d floor)", "was_hrt_d": floor, "was_ceiling": KIN.F_BIO_WAS,
          "limit": "OLR/hydraulic floor; ceiling unchanged (~94% of conv WAS VSR retained)",
          "evidence": "measured BMP kinetics"},
@@ -460,7 +460,7 @@ def constraint_ladder(plant=None):
          "evidence": "Cambi VSR 0.703; plant-specific uplift pending treated-WAS BMP"},
     ]
     return {"floor_d": floor, "rungs": rungs,
-            "headline": ("At Mangere and ETP, WAS appears predominantly ceiling-limited rather than rate-limited: "
+            "headline": ("At Mangere and Plant A, WAS appears predominantly ceiling-limited rather than rate-limited: "
                          "short-HRT capacity is available to these configs; only cell-lysis pre-treatment raises the "
                          "WAS ceiling (yield). The principle is strong but plant-specific - confirm with a local BMP, "
                          "since older / higher-SRT / industrial / colder WAS can be genuinely slow.")}
@@ -522,7 +522,7 @@ def capacity_decision_table(plant=None):
     conventional long HRT / over-provisioned tankage - so their volume savings OVERLAP and are
     NOT additive. The decision variable is the THP PREMIUM over no-capex K+. SolidStream adds a
     biodegradable-ceiling / yield uplift (pilot-gated), not extra digester volume. The 'current'
-    governing constraint is read per-plant from capacity_view (hydrolysis at ETP, OLR at Mangere)."""
+    governing constraint is read per-plant from capacity_view (hydrolysis at Plant A, OLR at Mangere)."""
     plant = plant if plant is not None else GENERIC
     cap = capacity_view(build_worked_pathway(plant))
     unit = KCAP.DIGESTER_UNIT_M3
@@ -553,7 +553,7 @@ def capacity_decision_table(plant=None):
 def constraint_migration(plant=None):
     """Per-pathway governing constraint - 'which constraint governs the plant', which is BioPoint's
     real finding (the technology is almost secondary). Conventional/K read the plant's MEASURED
-    governing constraint (hydrolysis at ETP, OLR at the over-provisioned Mangere); K+ runs at the
+    governing constraint (hydrolysis at Plant A, OLR at the over-provisioned Mangere); K+ runs at the
     OLR/hydraulic floor; THP shifts the bind to OLR; THP+SolidStream is biodegradable-ceiling-limited."""
     plant = plant if plant is not None else GENERIC
     cur = capacity_view(build_worked_pathway(plant)).get("conv_governing", "hydrolysis")
@@ -589,7 +589,7 @@ ETP_THP_2015 = {  # ETP Cambi/AECOM THP conceptual-design calibration case (2015
     "was_only_thp":  {"vsr": 0.538, "ch4_nm3_d": 42026, "biogas_nm3_d": 66707, "cake_ds": 0.28, "hrt_d": 13.7},
     # per-stream VSR solved from the three plant-level targets (VS split = DS split, VS 81% both)
     "per_stream_vsr": {"ps_conv": 0.58, "was_conv": 0.32, "ps_thp": 0.61, "was_thp": 0.475},
-    "confidence": "site-calibrated (A, 90-95); full-scale Cambi/AECOM ETP design",
+    "confidence": "site-calibrated (A, 90-95); full-scale Cambi/AECOM Plant A design",
 }
 
 
@@ -604,7 +604,7 @@ ETP_CAL = {  # Measured ETP PST calibration record (2006-2017). Design PS_tds=12
     "ps_ds_recent_tpd": 115,                # 2015-2017 mean
     "ps_ds_design_tpd": 120.7,              # ADOPTED design basis (retained); inside measured band
     "ps_n_capture_tpd": 3.1,                # measured TKN capture into PS (only ~14% of influent TKN)
-    "confidence": "site-calibrated (A, 90-95); 2006-2017 ETP PST record",
+    "confidence": "site-calibrated (A, 90-95); 2006-2017 Plant A PST record",
     "was_basis": "WAS not measured in this dataset - PS/WAS ratio left as design (flagged)",
 }
 
@@ -629,7 +629,7 @@ ETP_SS_2026 = {  # Cambi SolidStream conceptual-design calibration case (TM-0703
     },
     "yield_confirmed": {"biogas_nm3_per_kg_vsd": 0.90, "ch4_fraction": 0.63},  # both memos agree
     "heat_recovery_kw": 2378.0,  # conventional 3458.7 -> SolidStream 1081 digester heating
-    "confidence": "site-calibrated (A, 90-95); full mass+energy balance, Cambi/Aurecon current ETP basis",
+    "confidence": "site-calibrated (A, 90-95); full mass+energy balance, Cambi current Plant A basis",
 }
 
 
@@ -686,7 +686,7 @@ GENERIC = dict(name="Generic 100 tDS/d", PS_tds=40.0, WAS_tds=60.0,
 # VS/DS mislabeled into the feed slot - that inflated the apparent biogas yield to 0.90; with the
 # correct 0.84 feed the yield is 0.70 (biogas 74,163 Nm3/d is the anchor, invariant to the split).
 # Digested VS/DS recomputes to ~0.69. P not measured at ETP -> estimate, flagged.
-ETP = dict(name="ETP (220 tDS/d, real basis)", PS_tds=120.7, WAS_tds=98.8,
+ETP = dict(name="Plant A (220 tDS/d, real basis)", PS_tds=120.7, WAS_tds=98.8,
            ps_ts=7.5, was_ts=3.5, vs_ts=0.84, biogas_yield=0.70,
            feed_N_kgd=12624.0, P_per_ds=0.012, digester_vol_m3=64000.0)
 
@@ -700,10 +700,10 @@ MANGERE = dict(name="Mangere WWTP (124 tDS/d, measured)", PS_tds=70.0, WAS_tds=5
 # Rosedale (DTRLE) screening calibration - North Shore MLE + ponds, 4 digesters ~7,880 m3.
 # FRESH feed 22.7 tDS/d (PS 15.1 + TWAS 7.6); workbook 32.2 tag rejected as recycle-inflated.
 # Confidence B core; ps_ts/biogas_yield/feed_N are screening estimates pending mass-balance closure.
-ROSEDALE = dict(name="Rosedale WWTP (DTRLE, ~23 tDS/d fresh, screening)", PS_tds=15.1, WAS_tds=7.6,
+ROSEDALE = dict(name="Plant B (~23 tDS/d fresh, screening)", PS_tds=15.1, WAS_tds=7.6,
                 ps_ts=7.5, was_ts=4.9, vs_ts=0.88, biogas_yield=0.81,
                 feed_N_kgd=1300.0, feed_N_estimated=True, P_per_ds=0.012, digester_vol_m3=7880.0,
-                screening_note=("Rosedale (DTRLE) screening calibration: fresh-feed basis 22.7 tDS/d "
+                screening_note=("Plant B screening calibration: fresh-feed basis 22.7 tDS/d "
                   "(workbook 32.2 t feed tag rejected as recycle-inflated). Separate-digestion magnitudes use "
                   "Mangere BMPs as a proxy (confidence D); the solids/VS mass balance and centrate flow are not "
                   "yet closed; SRT and OLR remain provisional. All figures are directional - not a business case."))
@@ -732,9 +732,9 @@ def _chp_split(biogas_chem, gas_util):
 
 
 def centrate_N(N_in: float, recycle: bool = False) -> float:
-    """Soluble NH4 returning to the plant in centrate (kgN/d). ETP-calibrated as a fraction of
+    """Soluble NH4 returning to the plant in centrate (kgN/d). Plant A-calibrated as a fraction of
     FEED N: single-pass (conventional / front-end THP) ~26%, SolidStream centrate recycle ~37%.
-    Replaces the legacy feed_N x VSR x 0.70 form, which over-predicted centrate N at ETP."""
+    Replaces the legacy feed_N x VSR x 0.70 form, which over-predicted centrate N at Plant A."""
     return N_in * (K.F_CENTRATE_RECYCLE if recycle else K.F_CENTRATE_BASE)
 
 
@@ -1348,7 +1348,7 @@ def build_pathway_k_plus(plant: dict = GENERIC) -> Pathway:
     moves = [
         Move("Separate PS (~10 d) + WAS at the OLR/hydraulic floor (~12 d)",
              addresses=["capacity", "capex"],
-             reward=f"Frees ~{relm:,.0f} m3 (~{eqd:.1f} digesters); defers ~${defc:.0f}M. WAS is predominantly ceiling-limited (Mangere/ETP) "
+             reward=f"Frees ~{relm:,.0f} m3 (~{eqd:.1f} digesters); defers ~${defc:.0f}M. WAS is predominantly ceiling-limited (Mangere/Plant A) "
                     f"and reaches its ceiling fast (BMP k_WAS 0.38/d), so the floor retains ~{ret:.0f}% of "
                     "conventional WAS VS destruction - short-HRT capacity is backed by measured BMP kinetics",
              residual_risk="CSTR mixing/stability at short WAS HRT - confirm operationally",
@@ -1878,7 +1878,7 @@ def capital_allocation(plant=None):
     return {
         "commit_now": [
             ("Separate-digestion assessment + PS %.0f d HRT implementation study" % kc["floor_d"],
-             "capacity confidence %s - the separate-digestion evidence base (Mangere strategy, ETP data, Cambi, "
+             "capacity confidence %s - the separate-digestion evidence base (Mangere strategy, Plant A data, Cambi, "
              "St Marys, hydrolysis modelling) is now strong; this is the proven, reversible core of K+" % kc["capacity_confidence"]),
             ("Struvite / phosphorus recovery", "Conf A - mature; de-risks centrate P and downstream scaling"),
             ("Sidestream N monitoring + PN/A readiness", "Conf A/B - nitrogen is the emerging binding constraint"),
@@ -2428,7 +2428,7 @@ def regret_profile(pw, weights, risk_threshold=HIGH_LIKELIHOOD) -> dict:
 # ---------------------------------------------------------------------------
 # V3.5 - PATHWAY X (strategic front-end) x ENDPOINT FAMILIES + carbon-strategy comparison
 def pathway_x_set(plant: dict = GENERIC) -> dict:
-    """V3.5 Pathway X: the strategic ETP front-end (K = separate PS/WAS short-HRT PS + WAS-side
+    """V3.5 Pathway X: the strategic Plant A front-end (K = separate PS/WAS short-HRT PS + WAS-side
     SolidStream recycle) composed with each Stage-3 endpoint. Returns {endpoint: Pathway}. K
     itself is the land/Retention variant; the thermal endpoints are fresh compositions."""
     return {ep: compose_pathway(build_pathway_k(plant), ep, plant)

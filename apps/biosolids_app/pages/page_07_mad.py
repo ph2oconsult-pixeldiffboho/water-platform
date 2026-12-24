@@ -175,7 +175,7 @@ def render():
                     "required), full pathogen kill, 50–57% cake volume reduction, and "
                     "~22.7% biogas uplift from COD-rich centrate recycled to digesters. "
                     "Minimum 15d HRT required.  \n"
-                    "_Source: Cambi Melbourne ETP memo 20.05.2026; "
+                    "_Source: Cambi conceptual design memo (2026); "
                     "Antwerp Schijnpoort 2025 operational._"
                 )
                 # Auto-set NH3 mode to thp for both THP configurations
@@ -360,7 +360,7 @@ def render():
         st.divider()
         st.subheader("SolidStream dewatering performance")
         st.caption(
-            "Estimates based on Cambi Melbourne ETP conceptual design memo (20.05.2026) "
+            "Estimates based on Cambi conceptual design memo (2026) "
             "and Antwerp Schijnpoort 2025 operational data. "
             "_Vendor-estimated — not guaranteed performance._"
         )

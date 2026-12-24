@@ -1009,7 +1009,7 @@ def validate_calibration() -> None:
 
     # ── ETP parameters ────────────────────────────────────────────────────
     print(f"\n{'─'*65}")
-    print("ETP COMPARISON (PS=120.7 tDS/d, WAS=98.8 tDS/d, 64,000m³)")
+    print("Plant A COMPARISON (PS=120.7 tDS/d, WAS=98.8 tDS/d, 64,000m³)")
     etp_ps  = StreamInput(120.7, 4.0, 75.0, SludgeType.PRIMARY,          15.0)
     etp_was = StreamInput( 98.8, 4.0, 70.0, SludgeType.WAS_CONVENTIONAL, 15.0)
     print(f"\n{'Mode':22s} | {'HRT':>5} | {'OLR':>5} | {'VSR':>5} | {'Biogas':>8} | {'Cake':>5} | {'Constraint'}")

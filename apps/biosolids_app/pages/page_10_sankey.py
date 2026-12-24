@@ -455,7 +455,7 @@ def render():
             thp_kw = getattr(cr, "thp_steam_demand_kw", 0.0)
             ds_total = site.ps_ds_tpd + site.was_ds_tpd
             st.caption(
-                f"THP steam demand: {thp_kw:,.0f} kW (from Cambi Melbourne ETP memo, scaled to {ds_total:.0f} tDS/day). "
+                f"THP steam demand: {thp_kw:,.0f} kW (from Cambi conceptual design memo, scaled to {ds_total:.0f} tDS/day). "
                 f"CHP waste heat available: {heat_kw:,.0f} kW. "
                 + ("SolidStream hot centrate recycle reduces digester demand by "
                    f"{ds_total * 10.5:,.0f} kW. " if selected == "solidstream" else "")

@@ -412,7 +412,7 @@ def _executive_summary(story, S, inputs, ps, was, energy, sidestream, flags):
             "dewatered cake \u226538% DS (no thermal drying required); ~22.7% biogas uplift "
             "from COD-rich centrate recycled to digesters; ~50\u201357% cake volume reduction; "
             "full pathogen kill equivalent to Class A. "
-            "<i>Figures are vendor-estimated (Cambi Melbourne ETP memo 20.05.2026) \u2014 "
+            "<i>Figures are vendor-estimated (Cambi conceptual design memo (2026)) \u2014 "
             "not guaranteed performance. Minimum 15d HRT required.</i>"
         )
         ss_data = [[Paragraph(ss_text, ParagraphStyle(
@@ -729,7 +729,7 @@ def _solidstream_section(story, S, solidstream_data):
     story.append(_p(
         "The following performance estimates apply to the SolidStream post-digestion "
         "THP configuration. All figures are vendor-estimated based on Cambi's "
-        "conceptual design memo for Melbourne Eastern Treatment Plant (20 May 2026) "
+        "conceptual design memo for a large metropolitan plant (2026) "
         "and Antwerp Schijnpoort 2025 operational data. "
         "<b>These are not guaranteed performance values.</b> Minimum 15d HRT in "
         "existing digesters is required for SolidStream operation.",
@@ -740,11 +740,11 @@ def _solidstream_section(story, S, solidstream_data):
         ["Dewatered cake DS%",
          f"\u2265{solidstream_data['cake_ds_pct']:.0f}% DS",
          "20–22% DS",
-         "Antwerp 2025 operational; Melbourne ETP memo min. guarantee"],
+         "Antwerp 2025 operational; Vendor memo min. guarantee"],
         ["VSR in digestion",
          f"~{solidstream_data['vsr_pct']:.1f}%",
          "57.5%",
-         "Melbourne ETP memo Sc1 & Sc2; literature 65–75%"],
+         "Vendor memo Sc1 & Sc2; literature 65–75%"],
         ["Biogas uplift",
          f"+{solidstream_data['biogas_uplift_pct']:.1f}%",
          "Baseline",
@@ -752,7 +752,7 @@ def _solidstream_section(story, S, solidstream_data):
         ["Cake volume reduction",
          f"~{solidstream_data['cake_vol_reduction_pct']:.0f}%",
          "Baseline",
-         "Melbourne ETP memo: -50.6% (65%VS), -56.5% (72%VS)"],
+         "Vendor memo: -50.6% (65%VS), -56.5% (72%VS)"],
         ["Drying energy reduction",
          f"~{solidstream_data['drying_reduction_pct']:.0f}%",
          "Baseline",
@@ -760,7 +760,7 @@ def _solidstream_section(story, S, solidstream_data):
         ["Electricity production uplift",
          f"+{solidstream_data['elec_uplift_pct']:.1f}%",
          "Baseline",
-         "Melbourne ETP memo Sc1"],
+         "Vendor memo Sc1"],
         ["Pathogen kill",
          "Class A equivalent",
          "Class B (conventional)",
@@ -781,9 +781,9 @@ def _solidstream_section(story, S, solidstream_data):
 
     story.append(Spacer(1, 3*mm))
     story.append(_p(
-        "Source: Cambi Conceptual Design Memo, Melbourne Eastern Treatment Plant, "
-        "20.05.2026 (Doc 10590-ZME-001-7035 A01). Client: Melbourne Water Corporation "
-        "/ Aurecon. Confidence: vendor model, pre-contract conceptual stage.",
+        "Source: Cambi conceptual design memo, "
+        "2026. "
+        "Confidence: vendor model, pre-contract conceptual stage.",
         S["caption"]))
 
 

@@ -562,7 +562,7 @@ def _heat_balance_section(story, S, result):
         "eliminating Scope 1c and Scope 3c GHG. "
         "SolidStream benefits from hot centrate recycle (~77°C) back to digesters, "
         "reducing digester heating demand. "
-        "Source: Cambi Melbourne ETP memo 20.05.2026; standard CHP heat recovery literature.",
+        "Source: Cambi conceptual design memo (2026); standard CHP heat recovery literature.",
         S["body"]))
 
     included = [result.configs[k] for k in result.included_ids]
@@ -627,7 +627,7 @@ def _disclaimer(story, S):
         "screening-grade for Stage 1–2 options analysis. "
         "Capital cost estimates are not provided — equipment scope lists are in Appendix C. "
         "Energy and sidestream figures carry ±15–20% uncertainty. "
-        "SolidStream performance figures are vendor-estimated (Cambi Melbourne ETP "
+        "SolidStream performance figures are vendor-estimated (Cambi conceptual design "
         "memo, May 2026) and are not guaranteed. Independent engineering verification "
         "is required before capital commitment or regulatory submission. "
         "GHG figures are indicative only and do not constitute a certified carbon account.",

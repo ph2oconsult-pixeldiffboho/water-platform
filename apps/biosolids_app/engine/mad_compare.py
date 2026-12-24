@@ -423,7 +423,7 @@ CAPEX_DATA = {
             "pre-dewatering centrifuge, final dewatering centrifuge, coolveyor, "
             "polymer station, pipework. Lower CAPEX than pre-THP as existing digesters "
             "are retained at full volume. ±30%. "
-            "Source: Cambi Melbourne ETP memo 20.05.2026; Antwerp Schijnpoort 2025."
+            "Source: Cambi conceptual design memo (2026); Antwerp Schijnpoort 2025."
         ),
         "equipment": [
             "CambiTHP SolidStream — B6/B8 hydrolysis reactors (post-digestion)",
@@ -893,7 +893,7 @@ def _heat_balance(config_id: str, elec_gross_kw: float,
     - If CHP heat >= (steam + digester): self-sufficient, no gas boiler
     - If deficit: supplementary boiler required → Scope 1 + Scope 3 gas emissions
 
-    Source: Cambi Melbourne ETP memo 20.05.2026; typical CHP heat recovery literature.
+    Source: Cambi conceptual design memo (2026); typical CHP heat recovery literature.
     """
     chp_eff_frac = site.chp_eff_pct / 100.0
     fuel_input_kw = elec_gross_kw / max(chp_eff_frac, 0.01)

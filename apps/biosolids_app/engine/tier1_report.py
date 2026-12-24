@@ -1175,7 +1175,7 @@ def _mad_performance(story, S, d: Tier1ReportData, section_num: int):
     story.append(_p(
         "All performance figures are screening-grade ±15% (energy) and ±20% (sidestream). "
         "SolidStream dewatering performance (≥38% DS, Class A) is vendor-estimated "
-        "(Cambi Melbourne ETP memo, May 2026).",
+        "(Cambi conceptual design memo, May 2026).",
         S["caption"]))
     story.append(_sp(4))
 
@@ -2189,7 +2189,7 @@ def _heat_balance_section(story, S, d: Tier1ReportData, section_num: int):
         "Scope 1c and Scope 3c GHG are eliminated. "
         "At small plant scales (<15 tDS/day) a supplementary boiler may be needed for "
         "pre-THP at low loads. SolidStream's centrate heat recycle typically avoids this. "
-        "Source: Cambi Melbourne ETP memo 20.05.2026.",
+        "Source: Cambi conceptual design memo (2026).",
         S["small"]))
 
 
@@ -2554,7 +2554,7 @@ def _sidestream_nitrogen_section(story, S, d: Tier1ReportData, section_num: int)
     story.append(_sp(3))
     story.append(_p(
         "Recommendation: commission a dedicated sidestream nitrogen impact assessment "
-        "as part of Stage 2, using actual ETP TN licence conditions, aeration capacity, "
+        "as part of Stage 2, using actual Plant A TN licence conditions, aeration capacity, "
         "and alkalinity data. This should be completed before the THP configuration "
         "is confirmed.",
         S["body_bold"]))
@@ -2942,7 +2942,7 @@ def _thermal_treatment_section(story, S, d: Tier1ReportData, section_num: int):
         [("WORDWRAP",(0,0),(-1,-1),"LTR")], row_bgs=True))
     story.append(_sp(2))
     story.append(_p(
-        "Source: Cambi Conceptual Design Memo 10590-ZME-001-7035 A01, 20 May 2026 "
+        "Source: Cambi conceptual design memo (2026) "
         "(Scenario 1, 65%VS). The 67% reduction in drying energy and dryer capacity "
         "is one of the most significant economic benefits of SolidStream.",
         S["caption"]))
@@ -2955,7 +2955,7 @@ def _thermal_treatment_section(story, S, d: Tier1ReportData, section_num: int):
         "technology in Europe and Asia for large-scale biosolids management. "
         "At 38%DS, the SolidStream cake has sufficient calorific value (~8-10 MJ/kg VS) "
         "to sustain autogenous combustion without auxiliary fuel under normal conditions. "
-        "The ETP SolidStream cake at 106,958 wet t/yr (38%DS) = ~40,645 tDS/yr = "
+        "The Plant A SolidStream cake at 106,958 wet t/yr (38%DS) = ~40,645 tDS/yr = "
         "~30,000 t organic VS/yr at ~68%VS. "
         "At 10 MJ/kg VS: ~300,000 MWh/yr thermal energy available. "
         "A 2-3 train FBF installation at 30-50 MW thermal would be appropriate. "
@@ -3084,7 +3084,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
         "separately. PS is dominated by lipids and carbohydrates (rapid hydrolysis, "
         "k\u2248\u200a0.25\u2009/day), while WAS is cell-mass dominated (slow hydrolysis, "
         "k\u2248\u200a0.12\u2009/day). When blended, WAS kinetics suppress PS performance. "
-        "This section quantifies the impact for ETP's existing 8\u2009\u00d7\u20048,000\u2009m3 "
+        "This section quantifies the impact for Plant A's existing 8\u2009\u00d7\u20048,000\u2009m3 "
         "digester configuration, and presents the volume optimisation results.",
         S["body"]))
     story.append(_sp(2))
@@ -3359,7 +3359,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
         "WAS bottleneck: 6 digesters at 17.0\u2009d HRT supports current WAS load "
         f"({cur_was:,.0f}\u2009tDS/yr) with moderate headroom. "
         "Any significant WAS catchment growth will require additional WAS digester volume. "
-        "This is the primary operational constraint of separate digestion at ETP.",
+        "This is the primary operational constraint of separate digestion at Plant A.",
         S["small"]))
     story.append(_sp(4))
 
@@ -3406,7 +3406,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
     story.append(_sp(4))
 
     # ── Pros and cons ─────────────────────────────────────────────────────
-    story.append(_p("Pros and Cons \u2014 ETP-Specific Assessment", S["h2"]))
+    story.append(_p("Pros and Cons \u2014 Plant A-Specific Assessment", S["h2"]))
 
     # Pull 2PS+6WAS numbers
     _best_compliant = next((r for _,r,ok in sc_data if ok), sc_data[0][1] if sc_data else None)
@@ -3439,7 +3439,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
         "BLENDED HRT ALREADY GOOD: at 18.1\u2009d blended, the plant is well-operated. "
         f"The uplift (+{sc2_uplift:.1f}%) is real but incremental, not transformational",
         "LITERATURE UNCERTAINTY: 30% PS yield uplift is empirical (range 10\u201335% "
-        "across studies). ETP-specific PS characteristics should be validated",
+        "across studies). Plant A-specific PS characteristics should be validated",
         "MIXING COMPLEXITY: PS at 7.5%\u2009TS requires different mixing than "
         "WAS at 3.5%\u2009TS. Existing mixing systems may need modification",
         "SOLIDSTREAM INTERFACE: separate digestate streams must recombine "
@@ -3461,7 +3461,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
 
     # ── Verdict box ───────────────────────────────────────────────────────
     verdict = (
-        "<b>Verdict:</b> For the EXISTING ETP plant, separate digestion (2PS\u200a+\u200a6WAS) "
+        "<b>Verdict:</b> For the EXISTING plant, separate digestion (2PS\u200a+\u200a6WAS) "
         f"delivers a genuine +{sc2_uplift:.1f}% biogas uplift (+{uplift_mwh:,.0f}\u2009MWh/yr) "
         "but re-piping cost and tight WAS HRT headroom make it a marginal business case "
         "at current energy prices. <b>For a NEW FACILITY (Stage 2 expansion), "
@@ -3548,12 +3548,12 @@ def _recommendation(story, S, d: Tier1ReportData, section_num: int):
         [PH2h("Hold Point"), PH2h("Status"), PH2h("Responsible"), PH2h("Required action")],
         [P2h("HRT confirmation under peak load"),
          Paragraph("Required", ParagraphStyle("hp", parent=S["cell_b"], textColor=WARN)),
-         P2h("Aurecon / Cambi"),
+         P2h("Consultant / Cambi"),
          P2h("Confirm HRT ≥15 days across all peak load and future growth scenarios. "
              "Include centrate recycle volume in hydraulic model.")],
         [P2h("Cambi performance guarantee"),
          Paragraph("Required", ParagraphStyle("hp2", parent=S["cell_b"], textColor=WARN)),
-         P2h("Aurecon / Cambi"),
+         P2h("Consultant / Cambi"),
          P2h("Obtain contractual guarantee for 38%DS cake, Class A classification, "
              "22.7% biogas uplift, and minimum HRT requirement. Define test protocol.")],
         [P2h("PFAS biosolids characterisation"),
@@ -3583,7 +3583,7 @@ def _recommendation(story, S, d: Tier1ReportData, section_num: int):
         [P2h("Independent CAPEX estimate"),
          Paragraph("To be commissioned", ParagraphStyle("hp8", parent=S["cell_b"],
                    textColor=colors.HexColor("#1a3a5c"))),
-         P2h("Aurecon"),
+         P2h("Consultant"),
          P2h("Obtain Class 3-4 CAPEX estimate for THP + digester expansion scope. "
              "Current assessment uses relative bands only — not suitable for funding approval.")],
         [P2h("N2O emission factor validation"),
@@ -3593,7 +3593,7 @@ def _recommendation(story, S, d: Tier1ReportData, section_num: int):
          P2h("The N2O land application emission factor (IPCC default 0.01 kg N2O-N/kg N) "
              "drives a large portion of the GHG totals and the thermal treatment narrative. "
              "Sensitivity testing shows this factor can vary by ±8× (0.003–0.025). "
-             "Confirm actual ETP biosolids application conditions and soil type before "
+             "Confirm actual Plant A biosolids application conditions and soil type before "
              "using GHG figures for carbon accounting or regulatory claims.")],
     ]
     cw_h = [50*mm, 28*mm, 30*mm, CONTENT_W-108*mm]
@@ -3612,7 +3612,7 @@ def _recommendation(story, S, d: Tier1ReportData, section_num: int):
         "All outputs are screening-grade (±15% energy, ±20% sidestream, ±40-60% CAPEX context). "
         "Independent verification is required before detailed design or procurement.",
         "SolidStream dewatering performance (≥38% DS, Class A) is vendor-estimated from "
-        "Cambi Melbourne ETP memo (May 2026). Performance guarantee requires site-specific testing.",
+        "Cambi conceptual design memo (May 2026). Performance guarantee requires site-specific testing.",
         "GHG figures are indicative only. The assumed fugitive CH4 rate of 1.5% is a screening "
         "assumption — actual rates vary significantly with gas handling system integrity.",
         "CAPEX band rankings reflect relative capital intensity only. No cost estimates are "
@@ -4810,7 +4810,7 @@ def _mad_performance(story, S, d: Tier1ReportData, section_num: int):
     story.append(_p(
         "All performance figures are screening-grade ±15% (energy) and ±20% (sidestream). "
         "SolidStream dewatering performance (≥38% DS, Class A) is vendor-estimated "
-        "(Cambi Melbourne ETP memo, May 2026).",
+        "(Cambi conceptual design memo, May 2026).",
         S["caption"]))
     story.append(_sp(4))
 
@@ -5019,7 +5019,7 @@ def _mad_performance(story, S, d: Tier1ReportData, section_num: int):
         da_rows = [[PH("HRT (d)", S), PH("Da (WAS)", S), PH("HU_WAS", S),
                     PH("HU_PS", S), PH("Status", S)]]
         for _hv, _note in [
-            (5.0, ""), (8.0, ""), (_hrt_was_c, " \u2190 ETP"), (12.0, ""),
+            (5.0, ""), (8.0, ""), (_hrt_was_c, " \u2190 Plant A"), (12.0, ""),
             (15.0, " \u2190 criterion"), (18.0, ""), (20.0, " \u2190 Mangere"), (25.0, "")
         ]:
             _dw = _k_was * _hv;  _dp = _k_ps * _hv
@@ -6188,7 +6188,7 @@ def _heat_balance_section(story, S, d: Tier1ReportData, section_num: int):
         "Scope 1c and Scope 3c GHG are eliminated. "
         "At small plant scales (<15 tDS/day) a supplementary boiler may be needed for "
         "pre-THP at low loads. SolidStream's centrate heat recycle typically avoids this. "
-        "Source: Cambi Melbourne ETP memo 20.05.2026.",
+        "Source: Cambi conceptual design memo (2026).",
         S["small"]))
     story.append(_p(
         "<b>Note on Separate+THP electricity:</b> "
@@ -6565,7 +6565,7 @@ def _sidestream_nitrogen_section(story, S, d: Tier1ReportData, section_num: int)
     story.append(_sp(3))
     story.append(_p(
         "Recommendation: commission a dedicated sidestream nitrogen impact assessment "
-        "as part of Stage 2, using actual ETP TN licence conditions, aeration capacity, "
+        "as part of Stage 2, using actual Plant A TN licence conditions, aeration capacity, "
         "and alkalinity data. This should be completed before the THP configuration "
         "is confirmed.",
         S["body_bold"]))
@@ -6953,7 +6953,7 @@ def _thermal_treatment_section(story, S, d: Tier1ReportData, section_num: int):
         [("WORDWRAP",(0,0),(-1,-1),"LTR")], row_bgs=True))
     story.append(_sp(2))
     story.append(_p(
-        "Source: Cambi Conceptual Design Memo 10590-ZME-001-7035 A01, 20 May 2026 "
+        "Source: Cambi conceptual design memo (2026) "
         "(Scenario 1, 65%VS). The 67% reduction in drying energy and dryer capacity "
         "is one of the most significant economic benefits of SolidStream.",
         S["caption"]))
@@ -6966,7 +6966,7 @@ def _thermal_treatment_section(story, S, d: Tier1ReportData, section_num: int):
         "technology in Europe and Asia for large-scale biosolids management. "
         "At 38%DS, the SolidStream cake has sufficient calorific value (~8-10 MJ/kg VS) "
         "to sustain autogenous combustion without auxiliary fuel under normal conditions. "
-        "The ETP SolidStream cake at 106,958 wet t/yr (38%DS) = ~40,645 tDS/yr = "
+        "The Plant A SolidStream cake at 106,958 wet t/yr (38%DS) = ~40,645 tDS/yr = "
         "~30,000 t organic VS/yr at ~68%VS. "
         "At 10 MJ/kg VS: ~300,000 MWh/yr thermal energy available. "
         "A 2-3 train FBF installation at 30-50 MW thermal would be appropriate. "
@@ -7095,7 +7095,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
         "separately. PS is dominated by lipids and carbohydrates (rapid hydrolysis, "
         "k\u2248\u200a0.25\u2009/day), while WAS is cell-mass dominated (slow hydrolysis, "
         "k\u2248\u200a0.12\u2009/day). When blended, WAS kinetics suppress PS performance. "
-        "This section quantifies the impact for ETP's existing 8\u2009\u00d7\u20048,000\u2009m3 "
+        "This section quantifies the impact for Plant A's existing 8\u2009\u00d7\u20048,000\u2009m3 "
         "digester configuration, and presents the volume optimisation results.",
         S["body"]))
     story.append(_sp(2))
@@ -7254,7 +7254,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
     story.append(_p("THP Configuration Performance Comparison", S["h2"]))
     story.append(_p(
         "The following table shows how VSR, biogas, cake DS, and steam demand "
-        "vary across THP configurations at the ETP digester volume (64,000 m\u00b3) "
+        "vary across THP configurations at the Plant A digester volume (64,000 m\u00b3) "
         "and feed load (219.5 tDS/d). Values are screening-grade (±15%).",
         S["body"]))
     story.append(_sp(2))
@@ -7321,7 +7321,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
             "(hot centrate recycle maintains dewaterability). "
             "Separate digestion (no THP) at 17d HRT: ~22% DS (conventional). "
             "Separate+THP: ~32% DS from improved WAS-stream dewaterability. "
-            "Steam demand shown for ETP total DS load (219.5 tDS/d). "
+            "Steam demand shown for Plant A total DS load (219.5 tDS/d). "
             "All values screening-grade (±15%). "
             "Key trade-off: THP benefits (VSR, cake DS, Class A) peak at ~10-12d "
             "HRT. Operating at 18-20d HRT captures minimal additional VSR "
@@ -7690,7 +7690,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
         "WAS bottleneck: 6 digesters at 17.0\u2009d HRT supports current WAS load "
         f"({cur_was:,.0f}\u2009tDS/yr) with moderate headroom. "
         "Any significant WAS catchment growth will require additional WAS digester volume. "
-        "This is the primary operational constraint of separate digestion at ETP.",
+        "This is the primary operational constraint of separate digestion at Plant A.",
         S["small"]))
     story.append(_sp(4))
 
@@ -7737,7 +7737,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
     story.append(_sp(4))
 
     # ── Pros and cons ─────────────────────────────────────────────────────
-    story.append(_p("Pros and Cons \u2014 ETP-Specific Assessment", S["h2"]))
+    story.append(_p("Pros and Cons \u2014 Plant A-Specific Assessment", S["h2"]))
 
     # Pull 2PS+6WAS numbers
     _best_compliant = next((r for _,r,ok in sc_data if ok), sc_data[0][1] if sc_data else None)
@@ -7770,7 +7770,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
         "BLENDED HRT ALREADY GOOD: at 18.1\u2009d blended, the plant is well-operated. "
         f"The uplift (+{sc2_uplift:.1f}%) is real but incremental, not transformational",
         "LITERATURE UNCERTAINTY: 30% PS yield uplift is empirical (range 10\u201335% "
-        "across studies). ETP-specific PS characteristics should be validated",
+        "across studies). Plant A-specific PS characteristics should be validated",
         "MIXING COMPLEXITY: PS at 7.5%\u2009TS requires different mixing than "
         "WAS at 3.5%\u2009TS. Existing mixing systems may need modification",
         "SOLIDSTREAM INTERFACE: separate digestate streams must recombine "
@@ -7792,7 +7792,7 @@ def _separate_digestion_section(story, S, d: Tier1ReportData, section_num: int):
 
     # ── Verdict box ───────────────────────────────────────────────────────
     verdict = (
-        "<b>Verdict:</b> For the EXISTING ETP plant, separate digestion (2PS\u200a+\u200a6WAS) "
+        "<b>Verdict:</b> For the EXISTING plant, separate digestion (2PS\u200a+\u200a6WAS) "
         f"delivers a genuine +{sc2_uplift:.1f}% biogas uplift (+{uplift_mwh:,.0f}\u2009MWh/yr) "
         "but re-piping cost and tight WAS HRT headroom make it a marginal business case "
         "at current energy prices. <b>For a NEW FACILITY (Stage 2 expansion), "
@@ -9232,7 +9232,7 @@ def _thp_strategic_value(story, S, d: "Tier1ReportData", section_num: int):
         ref = {
             "base":         "Mangere operating data (22%DS typical)",
             "pre_thp":      "Davyhulme 31.3%DS; Thames 35-45%DS",
-            "solidstream":  "Cambi Melbourne memo (38%DS guarantee)",
+            "solidstream":  "Cambi conceptual design memo (38%DS guarantee)",
             "separate_thp": "WAS-only THP reference range 30-35%DS",
         }.get(cr.config_id, "BioPoint model")
         dew_rows.append([
@@ -9837,7 +9837,7 @@ def _strategic_roadmap(story, S, d: Tier1ReportData, section_num: int):
                 "or biomethane injection as grid decarbonises.",
                 "Integrate biosolids strategy with utility net-zero commitments, "
                 "including carbon accounting to ISO 14064 standard.",
-                "Deliverable: ETP biosolids operates as an energy recovery, "
+                "Deliverable: Plant A biosolids operates as an energy recovery, "
                 "nutrient recovery, and carbon management facility in equal proportion.",
             ]
         ),

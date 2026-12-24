@@ -3,7 +3,7 @@ Detailed BioPoint V2 strategic pathway report (PDF).
 Surfaces everything the spine actually computes: full conserved-quantity ledger tables,
 energy balance, capacity intensification, OPEX breakdown, multi-dimensional confidence,
 road-test validation, and a constants register with provenance (calibrated / estimate /
-provisional). Driven by the spine on the road-tested ETP basis.
+provisional). Driven by the spine on the road-tested Plant A basis.
 """
 import biopoint_v2_spine as S
 import separate_digestion as SD
@@ -306,7 +306,7 @@ def build(bundle):
         f"(~${cap['avoided_capex_aud']/1e6:.0f}M deferred)."))
     story.append(P(
         "Two objectives dominate the endpoint and nutrient decisions. <b>Nitrogen:</b> conventional digestion "
-        "returns a large sidestream ammonia load to the plant (~3,300 kgN/d conventional, rising to ~4,650 on the SolidStream recycle, measured against ETP\u2019s Cambi mass balances) &mdash; a "
+        "returns a large sidestream ammonia load to the plant (~3,300 kgN/d conventional, rising to ~4,650 on the SolidStream recycle, measured against Plant A\u2019s Cambi mass balances) &mdash; a "
         "near-term operational and consenting constraint that sidestream PN/A can cut by ~88%, and that for "
         "many plants binds sooner than PFAS. <b>Carbon / PFAS:</b> the endpoint sets carbon fate and PFAS "
         "destruction &mdash; land retention, pyrolysis (durable biochar plus carbon credits), gasification, or "
@@ -401,7 +401,7 @@ def build(bundle):
         P("Biology (separate digestion) optimises methane and capacity; biosolids quality "
           "(SolidStream) optimises the cake; the <i>endpoint</i> optimises where the carbon "
           "finally goes &mdash; a third, independent decision. BioPoint composes the strategic "
-          "ETP front-end (Pathway K) with each Stage-3 endpoint and groups them by carbon fate "
+          "Plant A front-end (Pathway K) with each Stage-3 endpoint and groups them by carbon fate "
           "into three families. The columns are deliberately NOT combined into one score: "
           "retaining carbon, converting it to energy and destroying it for PFAS resilience are "
           "different objectives, and each family wins a different one."),
@@ -622,7 +622,7 @@ def build(bundle):
     kc = dh.get("L2_kplus_kinetics") or S.kplus_was_capacity(plant)
     kpb = S.build_pathway_k_plus(plant).basis
     cc = S.kinetics_calibration_check()
-    story.append(P("7b &nbsp; Digestion Architecture &mdash; WAS is Predominantly Ceiling-Limited (Mangere / ETP)", S_H1))
+    story.append(P("7b &nbsp; Digestion Architecture &mdash; WAS is Predominantly Ceiling-Limited (Mangere / Plant A)", S_H1))
     story.append(P("Section 7 showed THP wins capacity by pre-completing hydrolysis. Pathway K+ asks whether the "
                    "WAS train can run at a short HRT without a THP front end. Per-stream BMP tests on Mangere "
                    "primary (TPS) and waste-activated (TWAS) sludge answer it directly &mdash; and overturn the "
@@ -634,16 +634,16 @@ def build(bundle):
     story.append(styled(Table(rows, colWidths=[40*mm, 44*mm, 38*mm, 38*mm])))
     story.append(Spacer(1, 3))
     story.append(P("Two findings, the second decisive. <b>(1)</b> These per-stream kinetics, blended at the real "
-                   f"VS split, independently reproduce both plants: ETP {cc['ETP_VSR_at_18_1d']:.3f} (measured 0.575) "
+                   f"VS split, independently reproduce both plants: Plant A {cc['ETP_VSR_at_18_1d']:.3f} (measured 0.575) "
                    f"and Mangere {cc['Mangere_VSR_at_21_7d']:.3f} (measured 0.585) &mdash; a bottom-up validation "
                    "from lab BMP to full-scale VSR. <b>(2)</b> WAS hydrolyses <i>as fast as PS</i> "
                    f"(k_WAS {kc['was_k']:.2f} &ge; k_PS {kc['ps_k']:.2f}/d) but its biodegradable fraction is only "
-                   f"~one-third (f_bio {kc['was_f_bio']:.2f} vs {kc['ps_f_bio']:.2f}). At Mangere and ETP, WAS is "
+                   f"~one-third (f_bio {kc['was_f_bio']:.2f} vs {kc['ps_f_bio']:.2f}). At Mangere and Plant A, WAS is "
                    "therefore <b>predominantly ceiling-limited rather than rate-limited</b>: it reaches its low "
                    "ceiling fast, and the recalcitrant ~70% never converts at any HRT.", S_SMALL))
     story.append(P("The <i>principle</i> is strong; its <i>universality</i> is not. Different WAS ages, sludge ages, "
                    "industrial fractions and temperatures can produce genuinely rate-limited WAS, so this is a "
-                   "plant-specific finding &mdash; well supported for Mangere and ETP on their own BMP data, but to be "
+                   "plant-specific finding &mdash; well supported for Mangere and Plant A on their own BMP data, but to be "
                    "confirmed with a local BMP before it is assumed for WAS in general.",
                    mk("wascaveat", parent=S_SMALL, backColor=LIGHT, borderPadding=6, spaceBefore=3)))
     story.append(P("This is why K+ frees capacity &mdash; and it is measured, not assumed. Because WAS reaches its "
@@ -775,7 +775,7 @@ def build(bundle):
         ("All eight ledgers close (4 per pathway)", "imbalance <0.01% across all", "PASS"),
         ("Feed N basis", f"{N_in:,.0f} kgN/d ({'scaled estimate' if feedN_est else 'measured / production fixture'})",
          "OPEN" if feedN_est else "PASS"),
-        ("Return-liquor N tracks the ETP-measured fraction", f"{frac:.0f}% of feed N ({nliq:,.0f} kgN/d)",
+        ("Return-liquor N tracks the Plant A-measured fraction", f"{frac:.0f}% of feed N ({nliq:,.0f} kgN/d)",
          "CALIB" if 18 <= frac <= 40 else "OPEN"),
         ("THP avoids >2 reference digesters", f"{cap['digesters_avoided']:.1f} digesters / ${cap['avoided_capex_aud']/1e6:.0f}M",
          "PASS" if cap['digesters_avoided'] > 2 else "OPEN"),
@@ -786,7 +786,7 @@ def build(bundle):
         rows.append([P(lab, S_CELL), P(det, S_CELL), P(f"<font color='{col}'><b>{txt}</b></font>", S_CR)])
     story.append(styled(Table(rows, colWidths=[78*mm, 62*mm, 30*mm])))
     story.append(P("Status key: <b>PASS</b> = hard check met; <b>CALIBRATED</b> = value tied to measured data "
-                   "(here the ETP Cambi centrate balances, single-pass ~26% / recycle ~37% of feed N); <b>OPEN</b> = "
+                   "(here the Plant A Cambi centrate balances, single-pass ~26% / recycle ~37% of feed N); <b>OPEN</b> = "
                    "an input that is still an estimate, not yet validated against plant data. " +
                    ("At Mangere the PS/WAS split and feed N are scaled estimates, so the feed-N basis is OPEN, not a "
                     "fail &mdash; the energy and capacity results do not depend on it. " if feedN_est else
@@ -796,10 +796,10 @@ def build(bundle):
 
     # ===== 12 constants register =====
     # ===== ETP Calibration Basis (measured 2006-2017) =====
-    if "ETP" in plant.get("name", ""):
+    if "Plant A" in plant.get("name", ""):
         cal = S.ETP_CAL
-        story.append(P("ETP Calibration Basis (measured 2006-2017)", S_H1))
-        story.append(P("The ETP feedstock model is anchored in the measured ETP primary sedimentation "
+        story.append(P("Plant A Calibration Basis (measured 2006-2017)", S_H1))
+        story.append(P("The Plant A feedstock model is anchored in the measured Plant A primary sedimentation "
                        "record (2006-2017), not generic literature factors. Flow, feed/effluent quality "
                        "and clarifier performance below are site data; P10/P50/P90 give the operating "
                        "envelope.", S_SMALL))
@@ -828,7 +828,7 @@ def build(bundle):
         ("Methane yield", f"{K.METHANE_YIELD_NM3_TDS} Nm\u00b3/tDS", "Calibrated", "St Marys / Davyhulme"),
         ("THP steam demand", f"{K.STEAM_T_PER_TDS} t/tDS", "Calibrated", "St Marys (band 0.85-1.00)"),
         ("Biogas CH\u2084 fraction", f"{K.CH4_FRACTION*100:.0f}%", "Calibrated", "THP-AD reference"),
-        ("Centrate-N return (single-pass / recycle)", f"{K.F_CENTRATE_BASE*100:.0f}% / {K.F_CENTRATE_RECYCLE*100:.0f}% of feed N", "Calibrated", "ETP Cambi mass balances 2015/2026"),
+        ("Centrate-N return (single-pass / recycle)", f"{K.F_CENTRATE_BASE*100:.0f}% / {K.F_CENTRATE_RECYCLE*100:.0f}% of feed N", "Calibrated", "Plant A Cambi mass balances 2015/2026"),
         ("Carbon per VS", f"{K.C_PER_VS} gC/gVS", "Estimate", "Municipal sludge literature"),
         ("Phosphorus content", f"{K.P_PER_DS*100:.1f}% DS", "Estimate", "Plant P not measured"),
         ("Struvite P recovery", f"{K.STRUVITE_P_RECOVERY*100:.0f}%", "Estimate", "Process literature"),
@@ -1108,7 +1108,7 @@ def build(bundle):
         "<b>Biosolids quality (SolidStream):</b> treat SolidStream as the Stage-2 quality platform &mdash; "
         "Class-A cake at ~38% DS, roughly half the wet tonnes, and far less drying energy for any downstream "
         "thermal endpoint. This is a value stream in its own right, not merely a digestion add-on.",
-        "<b>Nitrogen:</b> the sidestream return load (~4,650 kgN/d on the SolidStream route, ETP-measured) is a near-term binding constraint. "
+        "<b>Nitrogen:</b> the sidestream return load (~4,650 kgN/d on the SolidStream route, Plant A-measured) is a near-term binding constraint. "
         "Recover phosphorus via struvite while it is still recoverable, and commit sidestream PN/A to destroy "
         "~88% of the return-liquor ammonia &mdash; for many plants this binds before PFAS does.",
         "<b>Carbon endpoint (Stage 3):</b> choose by objective, not by score. Land is cheapest but low-"
@@ -1551,7 +1551,7 @@ def generate(mode, plant=S.ETP, outdir="/mnt/user-data/outputs"):
     out = f"{outdir}/{fname}"
     doc = SimpleDocTemplate(out, pagesize=A4, topMargin=18*mm, bottomMargin=20*mm,
                             leftMargin=20*mm, rightMargin=20*mm, title=title, author="BioPoint")
-    foot = make_footer(f"BioPoint - {title} ({plant.get('name', 'ETP')})")
+    foot = make_footer(f"BioPoint - {title} ({plant.get('name', 'Plant A')})")
     doc.build(story_fn(bundle), onFirstPage=foot, onLaterPages=foot)
     print("PDF written:", out)
     return out

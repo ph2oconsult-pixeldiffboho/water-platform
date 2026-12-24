@@ -209,7 +209,7 @@ hydrolysis is slow" model (the prior k_WAS 0.12, no ceiling).
 
 The separate-digestion advantage is therefore **freed volume** (run PS at a short HRT; give
 WAS only its floor), not a biogas uplift. The old empirical x1.30 PS uplift is removed - the
-high PS ceiling (0.97 vs WAS 0.31) already expresses that difference. (At Mangere/ETP;
+high PS ceiling (0.97 vs WAS 0.31) already expresses that difference. (At Mangere/Plant A;
 plant-specific until a local BMP - older / colder / industrial WAS can be genuinely slow.)
         """)
 
@@ -306,7 +306,7 @@ plant-specific until a local BMP - older / colder / industrial WAS can be genuin
         "Add SolidStream THP on the WAS stream (additional, inferred, confidence D)",
         value=False, key="sep_solidstream",
         help="Lifts ONLY the WAS BMP from the measured 152 to an inferred ~320 mL CH4/gVS, backed out of "
-             "the Cambi 0.703 overall VSR (ETP). PS is untouched. Cross-plant transfer, unproven at this plant.",
+             "the Cambi 0.703 overall VSR (Plant A). PS is untouched. Cross-plant transfer, unproven at this plant.",
     )
     scn = separate_scenario(vs_ps_t, vs_was_t, ps_flow, was_flow, installed_vol,
                             hrt_ps_d=hrt_ps, hrt_was_d=hrt_was, solidstream=ss_on,

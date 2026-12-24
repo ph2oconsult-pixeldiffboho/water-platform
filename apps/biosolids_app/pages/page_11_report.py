@@ -180,8 +180,8 @@ def render():
         )
         st.caption(
             "V2 runs the conserved-quantity (C/N/P/energy) engine on the same plant "
-            "inputs as V1. Note: the V2 reports are authored on the ETP reference basis — "
-            "the computed numbers reflect your inputs, but some narrative labels still say ETP."
+            "inputs as V1. Note: the V2 reports are authored on a reference plant basis (Plant A) — "
+            "the computed numbers reflect your inputs, but some narrative labels still refer to Plant A."
         )
         gas_util_pct = st.slider(
             "CHP gas utilisation (%)", min_value=50, max_value=100, value=95,
