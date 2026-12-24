@@ -18,7 +18,6 @@ from .constants import (
     MCA_WQ_COMPLIANCE_POINTS, MCA_WQ_MARGIN_POINTS, MCA_WQ_DISINFECTION_POINTS,
     ADWG_GUIDELINES, MANGANESE_OXIDATION_STEPS, MANGANESE_TARGET_LADDER_UG_L,
     MANGANESE_DEFAULT_TARGET_UG_L, MANGANESE_ULTRA_LOW_UG_L, MANGANESE_COATED_MEDIA,
-    MANGANESE_ASK_DISSOLVED_ABOVE_MG_L,
     SOURCE_WATER_QUALITY_PARAMS,
 )
 
@@ -398,16 +397,19 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
                                        predicted.get("manganese_mg_l", 0.0), _particles_left,
                                        selected_technologies, manganese_operating)
         predicted["manganese_mg_l"] = mn_removal.pop("treated_mg_l")
-        # A high total taken as all dissolved, where that decides the result: ask for the dissolved share.
-        mn_removal["dissolved_share_needed"] = (
-            not mn_removal["soluble_measured"] and mn_removal["mode"] != "coated media"
-            and (source_water.get("manganese_mg_l") or 0.0) >= MANGANESE_ASK_DISSOLVED_ABOVE_MG_L)
+        # Dissolved raw water manganese is always asked for: it is the load on the oxidation step,
+        # and a total taken as all dissolved overstates the result where much of it is particulate.
+        mn_removal["dissolved_share_needed"] = (not mn_removal["soluble_measured"]
+                                                and (source_water.get("manganese_mg_l") or 0.0) > 0)
         if mn_removal["dissolved_share_needed"]:
             mn_removal["data_request"] = (
-                f"Raw manganese of {mn_removal['raw_total_ug_l']:g} ug/L is taken as all dissolved, because the dissolved "
-                "share was not entered. High totals are often mostly particulate, which is removed with the turbidity, "
-                f"so the treated value of {predicted['manganese_mg_l'] * 1000:.0f} ug/L is likely to be overstated. "
-                "Enter dissolved manganese (from a filtered sample) on the source water page.")
+                f"Dissolved raw water manganese was not entered, so the total of {mn_removal['raw_total_ug_l']:g} ug/L "
+                "is taken as all dissolved. "
+                + ("The coated media floor does not depend on the split, but the dissolved part is the load the media "
+                   "and the chlorine must carry. " if mn_removal["mode"] == "coated media" else
+                   "Particulate manganese is removed with the turbidity, so the treated value of "
+                   f"{predicted['manganese_mg_l'] * 1000:.1f} ug/L is overstated by however much of the total is particulate. ")
+                + "Enter dissolved manganese (from a filtered sample) on the source water page.")
 
     # ── End Mn adjustments ────────────────────────────────────────────────────
 

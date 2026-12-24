@@ -345,14 +345,19 @@ def test_manganese_on_coated_media_holds_a_floor():
     assert "particulate manganese removed with the turbidity" in mostly_particulate["manganese_removal"]["note"]
     assert "taken as dissolved" in all_dissolved["manganese_removal"]["note"]
     assert mn(perf(dict(POOR, manganese_mg_l=0.67, manganese_soluble_mg_l=-1.0), plain)) == mn(all_dissolved)
-    # a high total with no dissolved share entered is not silently taken as all dissolved
+    # dissolved raw water manganese is always asked for where it is not entered
     asked = all_dissolved["manganese_removal"]
     assert asked["dissolved_share_needed"] is True and "taken as all dissolved" in asked["data_request"]
+    assert "overstated" in asked["data_request"]
     assert asked["data_request"] in all_dissolved["advisories"][0]
     assert mostly_particulate["manganese_removal"]["dissolved_share_needed"] is False
     assert "data_request" not in mostly_particulate["manganese_removal"]
-    assert perf(dict(POOR, manganese_mg_l=0.05), plain)["manganese_removal"]["dissolved_share_needed"] is False   # not high
-    assert r["manganese_removal"]["dissolved_share_needed"] is False            # the coated media floor does not depend on it
+    assert perf(dict(POOR, manganese_mg_l=0.005), plain)["manganese_removal"]["dissolved_share_needed"] is True    # at any level
+    assert r["manganese_removal"]["dissolved_share_needed"] is True             # with the coated media floor too
+    assert "load the media" in r["manganese_removal"]["data_request"] and "overstated" not in r["manganese_removal"]["data_request"]
+    assert perf(dict(POOR, manganese_mg_l=0.0), plain)["manganese_removal"]["dissolved_share_needed"] is False     # none to split
+    src02 = (ROOT / "apps/drinking_water_app/pages/page_02_source_water.py").read_text()
+    assert src02.index('if param_key == "manganese_mg_l"') < src02.index("for param_key, param_meta in left_params")   # beside the total
     assert "manganese_soluble_mg_l" in (ROOT / "apps/drinking_water_app/pages/page_02_source_water.py").read_text()
     # through the full analysis and the pages
     full = _res(coated + ["sludge_thickening"], dict(POOR, manganese_mg_l=0.67), manganese_operating={"filtered_free_chlorine_min_mg_l": 0.1})
