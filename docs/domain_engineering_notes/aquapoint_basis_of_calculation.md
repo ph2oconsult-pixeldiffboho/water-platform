@@ -333,6 +333,18 @@ the thickened sludge leaves. Water and dry solids are carried hour by hour.
     return needed (L/s)     = (inflow - thickened sludge) / 86.4
     thickener area (m2)     = inflow / 24 / rise rate
 
+Clarifier sludge is taken at the concentration it is drawn off at, by clarifier (register). Sludge
+drawn off at or above the thickened concentration does not go to the thickeners: it goes straight
+to sludge handling, and the thickeners take the wash water only. On the values in the register
+that is the case for a Densadeg, which thickens in the unit, and for scraped DAF float; it is not
+for sedimentation, flooded DAF or DAFF float, or Actiflo, whose hydrocyclone overflow is thin.
+These concentrations are planning values to confirm with the supplier and against the float
+removal method.
+
+Wash water can be given its own lamella. The lamella overflow is returned, and counts against the
+return limit; the lamella sludge, a share of the flow carrying a share of the solids (register),
+goes to the thickeners. The thickeners are then much smaller.
+
 The train analysis runs the daily balance for every train with filters (`residuals_from_analysis`):
 the flow is the flow required, solids produced are those of section 4.4, and the share reaching the
 filters, the washes a day and the volume of one wash are those of the filter capacity check

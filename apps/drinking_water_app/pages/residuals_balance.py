@@ -10,6 +10,10 @@ def _num(label, key, value, lo=0.0, hi=1e7, step=None, help=None):
     return st.number_input(label, min_value=lo, max_value=hi, value=value, step=step, key=key, help=help)
 
 
+_CLARIFIERS = {"none": "No clarifier (direct filtration)", "sedimentation": "Sedimentation", "daf": "DAF, float scraped",
+               "daff": "DAFF, float flooded off", "densadeg": "Densadeg", "actiflo": "Actiflo", "actiflo_carb": "Actiflo Carb"}
+
+
 def _fill_from_analysis(case: dict) -> None:
     """Put the train analysis values into the inputs (runs before the widgets are drawn)."""
     st.session_state["rb_flow"] = float(case["flow_ml_d"])
@@ -20,6 +24,7 @@ def _fill_from_analysis(case: dict) -> None:
     st.session_state["rb_evflow"] = float(case["flow_ml_d"])
     st.session_state["rb_evkgml"] = float(case["solids_kg_ml"])
     st.session_state["rb_evw"] = int(case["washes_per_day"])
+    st.session_state["rb_clar"] = case.get("clarifier") if case.get("clarifier") in _CLARIFIERS else "none"
 
 
 def render():
@@ -54,11 +59,16 @@ def render():
         kgml = _num("Dry solids produced (kg/ML)", "rb_kgml", 16.0, 0.0, 2000.0)
         share = _num("Share of solids reaching the filters (%)", "rb_share", 100.0, 0.0, 100.0,
                      help="100 with no clarifier. With a clarifier, the carryover share.") / 100.0
+        clar = st.selectbox("Clarifier", list(_CLARIFIERS), format_func=_CLARIFIERS.get, key="rb_clar",
+                            help="Sets the sludge concentration as drawn off. Sludge as thick as thickened sludge "
+                                 "goes straight to sludge handling, not to the thickeners.")
     with c2:
         washes = int(_num("Filter washes a day", "rb_washes", 20, 0, 500, 1))
         washv = _num("Volume of one wash (kL)", "rb_washv", 250.0, 0.0, 5000.0,
                      help="Include drain down and any filter to waste.")
         days = int(_num("Run length (days)", "rb_days", 28, 2, 120, 1))
+        lam = st.checkbox("Wash water has its own lamella", value=False, key="rb_lam",
+                          help="Lamella overflow is returned; only the lamella sludge goes to the thickeners.")
     with c3:
         use_lim = st.checkbox("Return flow is limited", value=True, key="rb_uselim")
         lim = _num("Return limit (L/s)", "rb_lim", 60.0, 0.0, 5000.0) if use_lim else None
@@ -86,13 +96,18 @@ def render():
             cap = _num("Thickener solids capture (%)", "rb_cap", b0.thickener_capture * 100, 1.0, 100.0) / 100.0
             thk = _num("Thickened sludge (% dry solids)", "rb_thk", b0.thickened_solids_pct, 0.05, 30.0)
         with p2:
-            clr = _num("Clarifier sludge as drawn (% dry solids)", "rb_clr", b0.clarifier_sludge_pct, 0.01, 10.0)
+            clr = _num("Clarifier sludge as drawn (% dry solids, 0 = by clarifier type)", "rb_clr", 0.0, 0.0, 15.0,
+                       help="By type: " + "; ".join(f"{_CLARIFIERS.get(k, k)} {v:g}" for k, v in b0.clarifier_sludge_pct_by_type.items()))
+            lam_s = _num("Lamella: share of wash water leaving as sludge (%)", "rb_lams", b0.lamella_sludge_share * 100, 0.5, 50.0) / 100.0
+            lam_c = _num("Lamella: solids capture (%)", "rb_lamc", b0.lamella_capture * 100, 1.0, 100.0) / 100.0
         with p3:
             rise = _num("Thickener rise rate (m/h)", "rb_rise", b0.thickener_rise_m_h, 0.1, 10.0)
-    basis = ResidualsBasis(thickener_capture=cap, thickened_solids_pct=thk, clarifier_sludge_pct=clr, thickener_rise_m_h=rise)
+    basis = ResidualsBasis(thickener_capture=cap, thickened_solids_pct=thk, thickener_rise_m_h=rise,
+                           lamella_sludge_share=lam_s, lamella_capture=lam_c)
 
     case = ResidualsCase(flow_ml_d=flow, solids_kg_ml=kgml, washes_per_day=washes, wash_volume_kl=washv,
-                         share_to_filters=share, return_limit_l_s=lim, thickener_area_m2=area or None,
+                         share_to_filters=share, clarifier=None if clar == "none" else clar,
+                         clarifier_sludge_pct=clr or None, wash_water_lamella=lam, return_limit_l_s=lim, thickener_area_m2=area or None,
                          storage_kl=storage, days=days, event_start_h=ev_start, event_hours=ev_h,
                          event_flow_ml_d=ev_flow, event_solids_kg_ml=ev_kgml, event_washes_per_day=ev_w,
                          outage_start_h=out_start, outage_hours=out_h, lagoon_volume_kl=lag_v, lagoon_decant_share=lag_d)
@@ -108,6 +123,11 @@ def render():
         warning_box("The balance could not be run: %s" % exc)
         return
 
+    if need["clarifier_sludge_bypasses_thickener"]:
+        info_box("Clarifier sludge is drawn off at %g%% solids, as thick as thickened sludge, so it goes straight to sludge "
+                 "handling (%s kL/d) and the thickeners take the wash water only." % (need["clarifier_sludge_pct"], f"{need['sludge_direct_kl_d']:,.0f}"))
+    elif need["clarifier_sludge_kl_d"] > 0:
+        st.caption("Clarifier sludge at %g%% solids goes to the thickeners: %s kL/d." % (need["clarifier_sludge_pct"], f"{need['clarifier_sludge_kl_d']:,.0f}"))
     st.markdown("#### Result")
     if sizing:
         if z["contained"]:
@@ -129,7 +149,7 @@ def render():
     m[0].metric("Return needed", f"{need['return_l_s']:,.1f} L/s",
                 help="Normal conditions, nothing held back. %.1f%% of raw water." % (100 * (need["return_share_of_flow"] or 0)))
     m[1].metric("Thickener area needed", f"{need['thickener_area_m2']:,.0f} m²", help="At %.1f m/h." % rise)
-    m[2].metric("Thickened sludge", f"{run['thickened_sludge_kl_d']:,.0f} kL/d",
+    m[2].metric("Sludge out", f"{run['sludge_out_kl_d']:,.0f} kL/d",
                 help="%s kg dry solids a day." % f"{run['sludge_dry_solids_kg_d']:,.0f}")
     m[3].metric("Wash water and sludge in", f"{run['inflow_kl_d']:,.0f} kL/d")
     m2 = st.columns(4)
@@ -146,5 +166,6 @@ def render():
     ok = abs(run["water_balance_kl"]) < 1e-3 and abs(run["solids_balance_kg"]) < 1e-3
     st.caption("Model checks: %s (water and dry solids balance over the run)." % ("pass" if ok else "FAIL, results not valid"))
     st.caption("Limits: one hour steps; washes spread evenly over the day; thickeners as a capture share and a "
-               "thickened concentration, not a settling model; storage for outages and events must be tested by "
+               "thickened concentration, not a settling model; the wash water lamella as a sludge share and a capture; clarifier "
+               "sludge concentrations are planning values to confirm with the supplier; storage for outages and events must be tested by "
                "entering them. Lagoon drying is not modelled.")

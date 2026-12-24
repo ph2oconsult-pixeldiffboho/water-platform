@@ -7,6 +7,7 @@ AquaPoint residuals balance: wash water and sludge, hour by hour, with zero disc
 4. Outages and events set the storage; a clarifier cuts the return needed.
 5. The page renders and the planning values are in the register.
 6. The train analysis carries the daily requirement, and the page fills from it.
+7. Clarifier sludge thick enough as drawn misses the thickeners; wash water can have its own lamella.
 """
 import logging
 import sys
@@ -167,6 +168,42 @@ def test_page_fills_from_the_last_train_analysis():
     at2.run()
     assert not at2.exception, [str(e.value)[:300] for e in at2.exception]
     assert any("**Residuals.**" in str(x.value) for x in list(at2.info) + list(at2.warning))
+
+
+def test_thick_clarifier_sludge_misses_the_thickener_and_thin_sludge_does_not():
+    base = replace(C, flow_ml_d=100.0, solids_kg_ml=30.0, washes_per_day=6, share_to_filters=0.08)
+    b = ResidualsBasis()
+    den, daf, act, sed = (steady_requirement(replace(base, clarifier=k), b) for k in ("densadeg", "daf", "actiflo", "sedimentation"))
+    wash = 6 * 250.0
+    assert den["clarifier_sludge_bypasses_thickener"] and abs(den["thickener_feed_kl_d"] - wash) < 1e-6
+    assert abs(den["sludge_direct_kl_d"] - 3000.0 * 0.92 / 30.0) < 1e-6 and den["clarifier_sludge_pct"] == 3.0
+    assert daf["clarifier_sludge_bypasses_thickener"] and daf["clarifier_sludge_pct"] == 2.0
+    assert not act["clarifier_sludge_bypasses_thickener"] and abs(act["clarifier_sludge_kl_d"] - 3000.0 * 0.92 / 1.0) < 1e-6
+    assert not sed["clarifier_sludge_bypasses_thickener"]
+    assert den["thickener_area_m2"] < sed["thickener_area_m2"] < act["thickener_area_m2"]
+    assert den["return_l_s"] < sed["return_l_s"] < act["return_l_s"]
+    # flooded DAF float is thin: entering it sends the float to the thickeners
+    flooded = steady_requirement(replace(base, clarifier="daf", clarifier_sludge_pct=0.5), b)
+    assert not flooded["clarifier_sludge_bypasses_thickener"] and abs(flooded["thickener_feed_kl_d"] - sed["thickener_feed_kl_d"]) < 1e-6
+    for k in ("densadeg", "actiflo"):
+        r = simulate_residuals(replace(base, clarifier=k, return_limit_l_s=80.0, outage_hours=6), b)
+        assert abs(r["water_balance_kl"]) < 1e-6 and abs(r["solids_balance_kg"]) < 1e-6
+        n = steady_requirement(replace(base, clarifier=k), b)
+        assert abs(r["sludge_out_kl_d"] - n["sludge_out_kl_d"]) < 0.03 * n["sludge_out_kl_d"] + 1
+
+
+def test_wash_water_lamella_takes_the_load_off_the_thickener():
+    b = ResidualsBasis(thickened_solids_pct=1.0)
+    plain, lam = steady_requirement(C, b), steady_requirement(replace(C, wash_water_lamella=True), b)
+    assert abs(lam["thickener_feed_kl_d"] - 0.05 * plain["wash_water_kl_d"]) < 1e-6
+    assert abs(lam["thickener_area_m2"] - 0.05 * plain["thickener_area_m2"]) < 1e-6
+    assert abs(lam["lamella_return_kl_d"] - 0.95 * plain["wash_water_kl_d"]) < 1e-6
+    assert abs(lam["return_kl_d"] + lam["sludge_out_kl_d"] - lam["inflow_kl_d"]) < 1e-6
+    r = simulate_residuals(replace(C, wash_water_lamella=True, return_limit_l_s=70.0, outage_hours=8, thickener_area_m2=20.0), b)
+    assert abs(r["water_balance_kl"]) < 1e-6 and abs(r["solids_balance_kg"]) < 1e-6
+    assert r["return_l_s_peak"] <= 70.0 + 1e-6 and r["contained"]
+    short = size_for_zero_discharge(replace(C, wash_water_lamella=True, return_limit_l_s=lam["return_l_s"] - 5.0), b)
+    assert not short["contained"]
 
 
 if __name__ == "__main__":

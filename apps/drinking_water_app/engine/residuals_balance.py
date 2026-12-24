@@ -17,7 +17,7 @@ The planning values are in ResidualsBasis and are listed in the values register.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 KL_PER_D_PER_L_S = 86.4          # 1 L/s for a day, in kL
@@ -28,7 +28,17 @@ KL_PER_H_PER_L_S = 3.6           # 1 L/s for an hour, in kL
 class ResidualsBasis:
     thickener_capture: float = 0.95            # share of feed solids leaving in the thickened sludge
     thickened_solids_pct: float = 2.0          # thickened sludge, % dry solids
-    clarifier_sludge_pct: float = 0.5          # clarifier or flotation sludge as drawn off, % dry solids
+    clarifier_sludge_pct: float = 0.5          # clarifier sludge as drawn off where the clarifier is not listed below, % dry solids
+    # sludge as drawn off, % dry solids, by clarifier. Sludge at or above the thickened concentration does not go to the thickeners.
+    clarifier_sludge_pct_by_type: Dict[str, float] = field(default_factory=lambda: {
+        "sedimentation": 0.5,      # hopper or scraper draw-off
+        "daf": 2.0,                # float removed by mechanical scraper; flooded (hydraulic) removal gives about 0.5
+        "daff": 0.5,               # float flooded off over the filter
+        "densadeg": 3.0,           # thickened in the unit
+        "actiflo": 0.1,            # hydrocyclone overflow
+        "actiflo_carb": 0.1})
+    lamella_sludge_share: float = 0.05         # share of the wash water leaving a wash water lamella as sludge
+    lamella_capture: float = 0.90              # share of the wash water solids leaving in that sludge
     thickener_rise_m_h: float = 1.0            # upflow rate the thickener area is checked and sized at
     contained_tolerance: float = 0.005         # stored volume may rise by this share of a day's inflow and still count as steady
     return_high_share: float = 0.10            # a return above this share of the raw water is flagged
@@ -53,6 +63,9 @@ class ResidualsCase:
     event_washes_per_day: Optional[int] = None
     outage_start_h: int = 240                  # hours in which nothing can be returned
     outage_hours: int = 0
+    clarifier: Optional[str] = None            # sets the clarifier sludge concentration from the register
+    clarifier_sludge_pct: Optional[float] = None   # overrides it
+    wash_water_lamella: bool = False           # wash water settled in its own lamella: overflow returned, sludge to the thickeners
     lagoon_volume_kl: float = 0.0
     lagoon_decant_share: float = 0.0           # share of the sludge volume leaving the lagoons as decant and evaporation
 
@@ -63,6 +76,13 @@ def _washes_in_hour(h: int, n: int) -> int:
     return a - b
 
 
+def clarifier_sludge(case: ResidualsCase, b: ResidualsBasis) -> Dict[str, Any]:
+    """Concentration of the clarifier sludge, and whether it is thick enough to miss the thickeners."""
+    pct = case.clarifier_sludge_pct if case.clarifier_sludge_pct else b.clarifier_sludge_pct_by_type.get(
+        case.clarifier or "", b.clarifier_sludge_pct)
+    return {"pct": pct, "bypasses_thickener": pct >= b.thickened_solids_pct - 1e-9}
+
+
 def steady_requirement(case: ResidualsCase, basis: Optional[ResidualsBasis] = None, event: bool = False) -> Dict[str, Any]:
     """Daily balance with nothing held back: what has to be returned and thickened for no discharge."""
     b = basis or ResidualsBasis()
@@ -71,18 +91,32 @@ def steady_requirement(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
     n = case.event_washes_per_day if event and case.event_washes_per_day is not None else case.washes_per_day
     ds = flow * kgml
     wash = n * case.wash_volume_kl
+    wash_ds = ds * case.share_to_filters
+    cs = clarifier_sludge(case, b)
     clar_ds = ds * (1.0 - case.share_to_filters)
-    clar_vol = clar_ds / (b.clarifier_sludge_pct * 10.0)
-    inflow = wash + clar_vol
-    feed_conc = ds / inflow if inflow > 0 else 0.0                       # kg/kL
+    clar_vol = clar_ds / (cs["pct"] * 10.0)
+    direct_vol, direct_ds = (clar_vol, clar_ds) if cs["bypasses_thickener"] else (0.0, 0.0)
+    if case.wash_water_lamella:
+        lam_ret, lam_ret_ds = wash * (1 - b.lamella_sludge_share), wash_ds * (1 - b.lamella_capture)
+        feed, feed_ds = wash * b.lamella_sludge_share, wash_ds * b.lamella_capture
+    else:
+        lam_ret = lam_ret_ds = 0.0
+        feed, feed_ds = wash, wash_ds
+    feed += clar_vol - direct_vol; feed_ds += clar_ds - direct_ds
+    feed_conc = feed_ds / feed if feed > 0 else 0.0                       # kg/kL
     thick_share = min(1.0, b.thickener_capture * feed_conc / (b.thickened_solids_pct * 10.0))
-    sludge = inflow * thick_share
-    ret = inflow - sludge
+    thickened = feed * thick_share
+    ret = lam_ret + feed - thickened
+    inflow = wash + clar_vol
     return {
         "dry_solids_kg_d": ds, "wash_water_kl_d": wash, "clarifier_sludge_kl_d": clar_vol, "inflow_kl_d": inflow,
-        "thickened_sludge_kl_d": sludge, "return_kl_d": ret, "return_l_s": ret / KL_PER_D_PER_L_S,
+        "clarifier_sludge_pct": cs["pct"], "clarifier_sludge_bypasses_thickener": cs["bypasses_thickener"] and clar_vol > 0,
+        "sludge_direct_kl_d": direct_vol, "lamella_feed_kl_d": wash if case.wash_water_lamella else 0.0,
+        "lamella_return_kl_d": lam_ret, "thickener_feed_kl_d": feed,
+        "thickened_sludge_kl_d": thickened, "sludge_out_kl_d": thickened + direct_vol,
+        "return_kl_d": ret, "return_l_s": ret / KL_PER_D_PER_L_S,
         "return_share_of_flow": ret / (flow * 1000.0) if flow > 0 else None,
-        "thickener_area_m2": inflow / 24.0 / b.thickener_rise_m_h,
+        "thickener_area_m2": feed / 24.0 / b.thickener_rise_m_h,
         "feed_solids_pct": feed_conc / 10.0,
     }
 
@@ -116,7 +150,7 @@ def case_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
         notes.append("No wash volume is given for the filters: enter it.")
     case = ResidualsCase(flow_ml_d=flow, solids_kg_ml=float(cap.get("solids_total_mg_l") or 0.0),      # mg/L is kg/ML
                          washes_per_day=washes, wash_volume_kl=wash_kl,
-                         share_to_filters=float(cap.get("share_to_filters") or 1.0))
+                         share_to_filters=float(cap.get("share_to_filters") or 1.0), clarifier=cap.get("clarifier"))
     src = (f"{flow:,.1f} ML/d required; {case.solids_kg_ml:.1f} mg/L of solids produced, "
            f"{case.share_to_filters:.0%} reaching the filters"
            + (f" after {str(cap['clarifier']).replace('_', ' ')}" if cap.get("clarifier") else " (direct filtration)")
@@ -139,9 +173,13 @@ def residuals_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
                f"{need['return_l_s']:,.0f} L/s has to be returned ({share:.1%} of raw water), on "
                f"{need['thickener_area_m2']:,.0f} m² of thickener at {b.thickener_rise_m_h:g} m/h, leaving "
                f"{need['thickened_sludge_kl_d']:,.0f} kL/d of sludge at {b.thickened_solids_pct:g}% solids.")
+    if need["clarifier_sludge_bypasses_thickener"]:
+        summary += (f" The {str(c.clarifier or 'clarifier').replace('_', ' ')} sludge is drawn off at {need['clarifier_sludge_pct']:g}% solids "
+                    f"and does not need thickening: {need['sludge_direct_kl_d']:,.0f} kL/d goes straight to sludge handling, "
+                    "so the thickener is for the wash water only.")
     if high:
         summary += f" The return is above {b.return_high_share:.0%} of raw water."
-    return {"case": {k: getattr(c, k) for k in ("flow_ml_d", "solids_kg_ml", "washes_per_day", "wash_volume_kl", "share_to_filters")},
+    return {"case": {k: getattr(c, k) for k in ("flow_ml_d", "solids_kg_ml", "washes_per_day", "wash_volume_kl", "share_to_filters", "clarifier")},
             "source": link["source"], "notes": link["notes"], "requirement": need, "return_high": high, "summary": summary}
 
 
@@ -152,9 +190,12 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
     if not (0.0 <= case.share_to_filters <= 1.0): raise ValueError("share of solids to the filters must be between 0 and 1")
     if case.wash_volume_kl < 0 or case.washes_per_day < 0: raise ValueError("washes and wash volume cannot be negative")
     N = 24 * case.days
-    S = SM = FM = 0.0
+    cs = clarifier_sludge(case, b)
+    lam = case.wash_water_lamella
+    uf, lc = b.lamella_sludge_share, b.lamella_capture
+    W = WM = S = SM = FM = 0.0                               # wash water store (lamella feed), sludge store (thickener feed), filters
     hist: List[float] = []; ret_h: List[float] = []; feed_h: List[float] = []; over_h: List[float] = []
-    tot = dict(inflow=0.0, ret=0.0, sludge=0.0, over=0.0, ds=0.0, sludge_ds=0.0, ret_ds=0.0, over_ds=0.0)
+    tot = dict(inflow=0.0, ret=0.0, sludge=0.0, direct=0.0, over=0.0, ds=0.0, sludge_ds=0.0, ret_ds=0.0, over_ds=0.0)
     thick_cap = (case.thickener_area_m2 * b.thickener_rise_m_h) if case.thickener_area_m2 else None
     for t in range(N):
         h = t % 24
@@ -170,26 +211,45 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
         wash_m = FM if nw > 0 else 0.0
         FM -= wash_m
         clar_m = ds * (1.0 - case.share_to_filters)
-        clar_v = clar_m / (b.clarifier_sludge_pct * 10.0)
-        S += wash + clar_v; SM += wash_m + clar_m
+        clar_v = clar_m / (cs["pct"] * 10.0)
+        direct_v = direct_m = 0.0
+        if cs["bypasses_thickener"]:                         # thick enough as drawn: straight to sludge handling
+            direct_v, direct_m = clar_v, clar_m
+        else:
+            S += clar_v; SM += clar_m
+        if lam: W += wash; WM += wash_m
+        else: S += wash; SM += wash_m
+        allow = 0.0 if out else (case.return_limit_l_s * KL_PER_H_PER_L_S if case.return_limit_l_s is not None else None)
+        # wash water lamella: overflow returned, sludge to the thickener feed
+        la = 0.0
+        if lam and W > 0:
+            la = W if allow is None else min(W, allow / (1.0 - uf))
+            cw = WM / W
+            W -= la; WM -= la * cw
+            S += uf * la; SM += lc * la * cw
+            lam_ret, lam_ret_m = (1 - uf) * la, (1 - lc) * la * cw
+        else:
+            lam_ret = lam_ret_m = 0.0
         conc = SM / S if S > 0 else 0.0
         fth = min(1.0, b.thickener_capture * conc / (b.thickened_solids_pct * 10.0))
         lims = [S]
         if thick_cap is not None: lims.append(thick_cap)
         if out: lims.append(0.0)
-        elif case.return_limit_l_s is not None and fth < 1.0:
-            lims.append(case.return_limit_l_s * KL_PER_H_PER_L_S / (1.0 - fth))
+        elif allow is not None and fth < 1.0:
+            lims.append(max(0.0, allow - lam_ret) / (1.0 - fth))
         feed = max(0.0, min(lims))
         cap = 1.0 if fth >= 1.0 else b.thickener_capture
         feed_m = feed * conc
         sludge = feed * fth; sup = feed - sludge
         S -= feed; SM -= feed_m
         over = over_m = 0.0
-        if case.storage_kl is not None and S > case.storage_kl:
-            over = S - case.storage_kl; over_m = over * (SM / S); S -= over; SM -= over_m
-        hist.append(S); ret_h.append(sup); feed_h.append(feed); over_h.append(over)
-        tot["inflow"] += wash + clar_v; tot["ret"] += sup; tot["sludge"] += sludge; tot["over"] += over
-        tot["ds"] += ds; tot["sludge_ds"] += cap * feed_m; tot["ret_ds"] += (1 - cap) * feed_m; tot["over_ds"] += over_m
+        if case.storage_kl is not None and W + S > case.storage_kl:
+            over = W + S - case.storage_kl; f = over / (W + S)
+            over_m = f * (WM + SM); W *= 1 - f; WM *= 1 - f; S *= 1 - f; SM *= 1 - f
+        hist.append(W + S); ret_h.append(sup + lam_ret); feed_h.append(feed); over_h.append(over)
+        tot["inflow"] += wash + clar_v; tot["ret"] += sup + lam_ret; tot["sludge"] += sludge; tot["direct"] += direct_v
+        tot["over"] += over; tot["ds"] += ds; tot["sludge_ds"] += cap * feed_m + direct_m
+        tot["ret_ds"] += (1 - cap) * feed_m + lam_ret_m; tot["over_ds"] += over_m
     d = float(case.days)
     growth = hist[-1] - hist[-25]
     daily_in = tot["inflow"] / d
@@ -198,16 +258,17 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
         "hours": N, "stored_kl": hist, "return_kl_h": ret_h, "thickener_feed_kl_h": feed_h, "overflow_kl_h": over_h,
         "inflow_kl_d": daily_in, "return_l_s_avg": tot["ret"] / d / KL_PER_D_PER_L_S,
         "return_l_s_peak": max(ret_h) / KL_PER_H_PER_L_S, "thickened_sludge_kl_d": tot["sludge"] / d,
+        "sludge_direct_kl_d": tot["direct"] / d, "sludge_out_kl_d": (tot["sludge"] + tot["direct"]) / d,
         "sludge_dry_solids_kg_d": tot["sludge_ds"] / d, "dry_solids_kg_d": tot["ds"] / d,
         "overflow_kl": tot["over"], "first_overflow_h": first_over, "peak_stored_kl": max(hist),
         "growth_kl_d": growth, "contained": growth <= b.contained_tolerance * daily_in + 0.5,
         "thickener_rise_m_h_peak": (max(feed_h) / case.thickener_area_m2) if case.thickener_area_m2 else None,
-        "water_balance_kl": tot["inflow"] - tot["ret"] - tot["sludge"] - tot["over"] - S,
-        "solids_balance_kg": tot["ds"] - tot["sludge_ds"] - tot["ret_ds"] - tot["over_ds"] - SM - FM,
+        "water_balance_kl": tot["inflow"] - tot["ret"] - tot["sludge"] - tot["direct"] - tot["over"] - W - S,
+        "solids_balance_kg": tot["ds"] - tot["sludge_ds"] - tot["ret_ds"] - tot["over_ds"] - WM - SM - FM,
     }
     if case.lagoon_volume_kl > 0:
-        kept = res["thickened_sludge_kl_d"] * (1.0 - case.lagoon_decant_share)
-        res["lagoon"] = {"in_kl_d": res["thickened_sludge_kl_d"], "kept_kl_d": kept,
+        kept = res["sludge_out_kl_d"] * (1.0 - case.lagoon_decant_share)
+        res["lagoon"] = {"in_kl_d": res["sludge_out_kl_d"], "kept_kl_d": kept,
                          "days_to_fill": case.lagoon_volume_kl / kept if kept > 1e-9 else None}
     return res
 
