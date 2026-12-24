@@ -333,6 +333,14 @@ the thickened sludge leaves. Water and dry solids are carried hour by hour.
     return needed (L/s)     = (inflow - thickened sludge) / 86.4
     thickener area (m2)     = inflow / 24 / rise rate
 
+The train analysis runs the daily balance for every train with filters (`residuals_from_analysis`):
+the flow is the flow required, solids produced are those of section 4.4, and the share reaching the
+filters, the washes a day and the volume of one wash are those of the filter capacity check
+(section 4.5). A filter is washed at least as often as the longest run in the register, however little it has
+collected. Where the filters need more washes than the wash system can do, the balance is at
+the wash system's capacity and says so. The result is shown with the filter capacity result, and
+the page can be filled from it.
+
 `steady_requirement` gives the daily balance. `simulate_residuals` runs the hours: solids collect
 in the filters and leave with each wash; thickener feed is the least of what is stored, the
 thickener area at the rise rate, and the feed whose supernatant meets the return limit. In an

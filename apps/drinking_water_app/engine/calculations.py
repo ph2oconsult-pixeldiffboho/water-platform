@@ -1236,6 +1236,14 @@ def run_full_analysis(inputs: dict) -> dict:
     if _cap and _cap.get("status") == "output limited":
         results["risk"].setdefault("water_quality_risk_flags", []).append(_cap["summary"])
 
+    # 10c. Residuals: what the washes and sludge of this train need for no discharge
+    try:
+        from .residuals_balance import residuals_from_analysis
+        results["residuals_balance"] = residuals_from_analysis(inputs, results)
+    except Exception as e:                                   # the check must never stop the analysis
+        results["residuals_balance"] = None
+        results["residuals_balance_error"] = str(e)
+
     # 11. MCA Score
     results["mca"] = calculate_mca_score(
         results["treatment_performance"],

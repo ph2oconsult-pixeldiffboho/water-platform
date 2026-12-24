@@ -6,6 +6,7 @@ AquaPoint residuals balance: wash water and sludge, hour by hour, with zero disc
 3. With no discharge allowed the result is a storage size, or a statement that no size holds it.
 4. Outages and events set the storage; a clarifier cuts the return needed.
 5. The page renders and the planning values are in the register.
+6. The train analysis carries the daily requirement, and the page fills from it.
 """
 import logging
 import sys
@@ -107,6 +108,65 @@ def test_page_renders_and_values_are_registered():
     shown = " ".join(m.value for m in at.markdown)
     assert "Residuals balance" in shown and ("Zero liquid discharge" in shown)
     assert any(m.label == "Return needed" for m in at.metric)
+
+
+def test_train_analysis_carries_the_residuals_requirement():
+    from apps.drinking_water_app.engine import run_full_analysis
+    from apps.drinking_water_app.engine.residuals_balance import case_from_analysis
+    base = {"plant_type": "conventional", "flow_ML_d": 50.0, "peak_factor": 1.0,
+            "source_water": {"turbidity_ntu": 8.0, "true_colour_hu": 20.0, "toc_mg_l": 4.0}}
+    direct = run_full_analysis(dict(base, selected_technologies=["coagulation_flocculation", "rapid_gravity_filtration", "chlorination"]))
+    clar = run_full_analysis(dict(base, selected_technologies=["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "chlorination"]))
+    nofilt = run_full_analysis(dict(base, selected_technologies=["chlorination"]))
+    assert nofilt["residuals_balance"] is None
+    for res in (direct, clar):
+        rb, cap = res["residuals_balance"], res["filter_capacity"]
+        assert rb and rb["summary"].startswith("Residuals: ")
+        c = rb["case"]
+        assert c["flow_ml_d"] == cap["demand_ML_d"] and abs(c["solids_kg_ml"] - cap["solids_total_mg_l"]) < 1e-9
+        assert c["share_to_filters"] == cap["share_to_filters"] and c["wash_volume_kl"] == cap["backwash_volume_m3"]
+        assert c["washes_per_day"] <= cap["backwash_capacity_per_day"]
+        n = rb["requirement"]
+        assert abs(n["wash_water_kl_d"] - c["washes_per_day"] * c["wash_volume_kl"]) < 1e-6
+        assert abs(n["return_kl_d"] + n["thickened_sludge_kl_d"] - n["inflow_kl_d"]) < 1e-6
+    assert direct["residuals_balance"]["case"]["share_to_filters"] == 1.0 and clar["residuals_balance"]["case"]["share_to_filters"] < 0.2
+    assert clar["residuals_balance"]["requirement"]["clarifier_sludge_kl_d"] > 0
+    # long runs are ended on time: every filter is washed at least each 72 hours
+    nf = clar["filter_capacity"]["filters"]["number"]
+    assert clar["residuals_balance"]["case"]["washes_per_day"] >= nf * 24 / 72 and any("72 hours" in n for n in clar["residuals_balance"]["notes"])
+    # the wash system's capacity caps the washes, and the balance says so
+    cap = dict(direct["filter_capacity"], backwashes_needed_per_day=500.0, backwash_capacity_per_day=96.0)
+    link = case_from_analysis({}, {"filter_capacity": cap})
+    assert link["case"].washes_per_day == 96 and any("wash system" in n for n in link["notes"])
+
+
+def test_page_fills_from_the_last_train_analysis():
+    try:
+        from streamlit.testing.v1 import AppTest
+    except Exception:
+        print("     (streamlit not installed: page rendering not checked)"); return
+    from apps.drinking_water_app.engine import run_full_analysis
+    res = run_full_analysis({"plant_type": "conventional", "flow_ML_d": 50.0, "peak_factor": 1.0,
+                             "source_water": {"turbidity_ntu": 8.0, "true_colour_hu": 20.0, "toc_mg_l": 4.0},
+                             "selected_technologies": ["coagulation_flocculation", "rapid_gravity_filtration", "chlorination"]})
+    at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=120)
+    at.session_state["ap_page"] = "residuals_balance"
+    at.session_state["last_results"] = res
+    at.run()
+    assert not at.exception, [str(e.value)[:300] for e in at.exception]
+    assert any("Last train analysis" in c.value for c in at.caption)
+    at.button(key="rb_fill").click().run()
+    assert not at.exception, [str(e.value)[:300] for e in at.exception]
+    c = res["residuals_balance"]["case"]
+    assert abs(at.number_input(key="rb_flow").value - c["flow_ml_d"]) < 1e-9
+    assert at.number_input(key="rb_washes").value == c["washes_per_day"]
+    assert abs(at.number_input(key="rb_washv").value - c["wash_volume_kl"]) < 1e-9
+    # the results page shows the requirement beside the filter capacity
+    at2 = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+    at2.session_state["ap_page"] = "results"
+    at2.run()
+    assert not at2.exception, [str(e.value)[:300] for e in at2.exception]
+    assert any("**Residuals.**" in str(x.value) for x in list(at2.info) + list(at2.warning))
 
 
 if __name__ == "__main__":
