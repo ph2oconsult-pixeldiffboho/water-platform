@@ -189,6 +189,11 @@ def render():
                  "turbidity; dissolved manganese needs oxidation. Leave 0 if not measured: all of it is then "
                  "taken as dissolved.")
         source_water["manganese_soluble_mg_l"] = mn_sol if mn_sol > 0 else -1.0
+        from ..engine.constants import MANGANESE_ASK_DISSOLVED_ABOVE_MG_L as _MN_ASK
+        if mn_sol <= 0 and float(source_water.get("manganese_mg_l", 0) or 0) >= _MN_ASK:
+            st.info(f"Manganese is {float(source_water['manganese_mg_l']) * 1000:g} µg/L and the dissolved share is not "
+                    "entered, so all of it is taken as dissolved. High totals are often mostly particulate: enter "
+                    "dissolved manganese from a filtered sample if it is measured.")
     st.session_state["source_water"] = source_water
 
     # ── Source Water Summary & Risk Flags ─────────────────────────────────────────

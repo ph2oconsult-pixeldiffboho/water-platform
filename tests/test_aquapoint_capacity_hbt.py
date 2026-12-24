@@ -345,6 +345,15 @@ def test_manganese_on_coated_media_holds_a_floor():
     assert "particulate manganese removed with the turbidity" in mostly_particulate["manganese_removal"]["note"]
     assert "taken as dissolved" in all_dissolved["manganese_removal"]["note"]
     assert mn(perf(dict(POOR, manganese_mg_l=0.67, manganese_soluble_mg_l=-1.0), plain)) == mn(all_dissolved)
+    # a high total with no dissolved share entered is not silently taken as all dissolved
+    asked = all_dissolved["manganese_removal"]
+    assert asked["dissolved_share_needed"] is True and "taken as all dissolved" in asked["data_request"]
+    assert asked["data_request"] in all_dissolved["advisories"][0]
+    assert mostly_particulate["manganese_removal"]["dissolved_share_needed"] is False
+    assert "data_request" not in mostly_particulate["manganese_removal"]
+    assert perf(dict(POOR, manganese_mg_l=0.05), plain)["manganese_removal"]["dissolved_share_needed"] is False   # not high
+    assert r["manganese_removal"]["dissolved_share_needed"] is False            # the coated media floor does not depend on it
+    assert "manganese_soluble_mg_l" in (ROOT / "apps/drinking_water_app/pages/page_02_source_water.py").read_text()
     # through the full analysis and the pages
     full = _res(coated + ["sludge_thickening"], dict(POOR, manganese_mg_l=0.67), manganese_operating={"filtered_free_chlorine_min_mg_l": 0.1})
     assert full["treatment_performance"]["manganese_removal"]["mode"] == "coated media, upset"

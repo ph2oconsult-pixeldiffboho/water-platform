@@ -103,6 +103,8 @@ def _render_manganese_ladder(results: dict) -> None:
         _rem = (results.get("treatment_performance") or {}).get("manganese_removal")
         if _rem:
             st.caption(f"**How it is removed ({_rem['mode']}).** {_rem['note']}")
+            if _rem.get("data_request"):
+                st.info(_rem["data_request"])
         st.caption(lad["note"])
 
 

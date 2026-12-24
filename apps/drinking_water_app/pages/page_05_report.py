@@ -108,6 +108,9 @@ def _build_report_text(inputs: dict, results: dict) -> str:
         if _rem:
             lines.append(f"**Manganese removal ({_rem['mode']}):** {_rem['note']}")
             lines.append("")
+            if _rem.get("data_request"):
+                lines.append(f"**Data needed:** {_rem['data_request']}")
+                lines.append("")
     _lrv = results.get("lrv")
     if _lrv:
         lines.append(f"**Health-based targets ({_lrv['category_label']}):** "
