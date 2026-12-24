@@ -111,7 +111,37 @@ def test_residuals():
     solids = mg_l * 10.0                                                               # kg/d
     assert abs(_q(boq, "Dry solids in sludge", "F") - solids * 0.365) < 0.15
     assert abs(_q(boq, "Dewatered cake to disposal", "F") - solids * 0.365 / 0.20) < 0.75
-    assert abs(_q(boq, "Gravity thickeners: surface area", "B") - solids * 1.5 / 20.0) < 0.1
+    # the residuals units are those of the system selected to match the main process, at design flow
+    need, system = res["residuals_balance"]["requirement"], res["residuals_balance"]["system"]
+    thick = boq.find("Gravity thickeners: surface area", "B")
+    assert abs(thick.quantity - max(need["thickener_area_m2"], need["thickener_feed_dry_solids_kg_d"] / 20.0)) < 0.1
+    assert abs(thick.quantity - solids * 1.5 / 20.0) < 0.1 * thick.quantity and "the larger governs" in thick.basis   # the solids, with the centrate recycle
+    wash = res["residuals_balance"]["case"]["wash_volume_kl"]
+    assert abs(_q(boq, "Wash water recovery tank", "B") - 2.0 * wash) < 0.1
+    assert abs(_q(boq, "Wash water lamella: plan area", "B") - need["lamella_feed_with_centrate_kl_d"] / 24.0 / 5.0) < 0.05
+    assert abs(_q(boq, "Sludge tank", "B") - need["sludge_tank_feed_kl_d"]) < 0.1                 # 24 hours of feed
+    assert abs(_q(boq, "Supernatant return to the head of the plant", "B") - need["return_kl_d"] / 24.0) < 0.05
+    assert "capped at 10% of raw water" in boq.find("Supernatant return to the head of the plant", "B").basis
+    assert boq.find("Centrifuges", "C").quantity == 2 and boq.find("Supernatant return tank", "B") is not None
+    assert system["description"] == boq.find("Residuals system", "A").basis
+
+
+def test_residuals_units_follow_the_clarifier():
+    from apps.drinking_water_app.engine import run_full_analysis
+    def build(clar):
+        inp = {"plant_type": "conventional", "flow_ML_d": 50.0, "peak_factor": 1.5,
+               "source_water": {"turbidity_ntu": 8.0, "true_colour_hu": 20.0, "toc_mg_l": 4.0},
+               "selected_technologies": ["coagulation_flocculation", clar, "rapid_gravity_filtration", "chlorination", "sludge_thickening"]}
+        return build_dw_boq(inp, run_full_analysis(inp))
+    sed, den, act = build("sedimentation"), build("densadeg"), build("actiflo")
+    direct = den.find("Clarifier sludge straight to the sludge tank", "B")
+    assert direct is not None and direct.quantity > 0 and "3% solids" in direct.basis
+    assert sed.find("Clarifier sludge straight to the sludge tank", "B") is None
+    assert act.find("Clarifier sludge straight to the sludge tank", "B") is None
+    area = lambda b: b.find("Gravity thickeners: surface area", "B").quantity
+    assert area(den) < 0.3 * area(sed) and area(act) > area(den)
+    assert "fed with lamella sludge:" in den.find("Gravity thickeners: surface area", "B").basis
+    assert "lamella sludge and clarifier sludge" in sed.find("Gravity thickeners: surface area", "B").basis
 
 
 def test_electrical_follows_the_motor_list():

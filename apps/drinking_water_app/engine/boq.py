@@ -126,6 +126,11 @@ class DWBasis:
     lime_sludge_factor: float = 2.7               # kg CaCO3 per kg Ca(OH)2
     soda_sludge_factor: float = 0.94              # kg CaCO3 per kg Na2CO3
     thickener_solids_loading_kg_m2_d: float = 20.0
+    washwater_tank_washes: float = 2.0            # wash water recovery tank holds this many washes
+    washwater_lamella_rate_m_h: float = 5.0       # wash water lamella, on plan area
+    sludge_tank_hours: float = 24.0               # sludge tank holds this long of its feed
+    return_tank_minutes: float = 30.0             # supernatant return tank
+    residuals_tank_depth_m: float = 4.0
     dewatering_hours_per_day: float = 12.0
     cake_ds_pct: float = 20.0
     softening_cake_ds_pct: float = 35.0
@@ -766,7 +771,92 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     solids_kg_d = (solids_mg_l + soft_mg_l) * q_feed_avg if produces_sludge else 0.0   # mg/L × ML/d = kg/d
     cake_ds = b.softening_cake_ds_pct if soft_mg_l > solids_mg_l else b.cake_ds_pct
 
-    if "sludge_thickening" in techs:
+    # The residuals system selected to match the main process (engine/residuals_balance.py), at design flow.
+    rb = None
+    if "sludge_thickening" in techs and soft_mg_l <= 0:
+        try:
+            from .residuals_balance import residuals_from_analysis, ResidualsBasis
+            rb = residuals_from_analysis(inputs, results, ResidualsBasis(cake_solids_pct=cake_ds))
+        except Exception:                                    # fall back to the solids loading rule below
+            rb = None
+    if rb:
+        L = label("sludge_thickening")
+        need, system, rcase = rb["requirement"], rb["system"], rb["case"]
+        d = b.residuals_tank_depth_m
+        add("A", "Residuals system", None, "", system["description"])
+        # wash water train
+        v_ww = b.washwater_tank_washes * rcase["wash_volume_kl"]
+        rect("Wash water recovery tank", 1, v_ww / d, d, L, unit_word="tank",
+             extra=f"{b.washwater_tank_washes:g} washes of {rcase['wash_volume_kl']:,.0f} m³; clarifier sludge does not enter it")
+        if need["lamella_feed_kl_d"] > 0:
+            q_lam = need["lamella_feed_with_centrate_kl_d"] / 24.0
+            a_lam = q_lam / b.washwater_lamella_rate_m_h
+            n_lam = _n_with_one_out(a_lam, 50.0, 2)
+            add("B", "Wash water lamella: plan area", a_lam, "m²",
+                f"{L}; {q_lam:,.0f} m³/h of wash water and centrate at {b.washwater_lamella_rate_m_h:g} m/h on plan area")
+            rect("Wash water lamella clarifiers", n_lam, a_lam / (n_lam - 1), d, L, extra="one out of service")
+            add("C", "Lamella plate packs", n_lam, "sets", f"{L}; one per lamella clarifier")
+            motor("Wash water lamella feed pumps", 1, 1, _pump_kw(q_lam, 8.0, b.pump_efficiency), L, detail=f"{q_lam:,.0f} m³/h at 8 m")
+            motor("Lamella sludge pumps", 1, 1, _pump_kw(max(q_lam * 0.05, 2.0), 10.0, b.pump_efficiency), L,
+                  detail="lamella sludge to the gravity thickener")
+        else:
+            motor("Wash water transfer pumps", 1, 1, _pump_kw(need["wash_water_kl_d"] / 24.0, 8.0, b.pump_efficiency), L,
+                  detail="wash water to the gravity thickener")
+        # gravity thickener: the larger of the rise rate and the solids loading
+        if system["thickener"] and need["thickener_feed_kl_d"] > 0:
+            a_hyd = need["thickener_area_m2"]
+            a_sol = need["thickener_feed_dry_solids_kg_d"] / b.thickener_solids_loading_kg_m2_d
+            area = max(a_hyd, a_sol)
+            geo = _clarifiers(area, cb)
+            shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
+            feeds = ("lamella sludge" if need["lamella_feed_kl_d"] > 0 else "wash water") + (
+                "" if system["clarifier_sludge_direct"] or need["clarifier_sludge_kl_d"] <= 0 else " and clarifier sludge")
+            add("B", "Gravity thickeners: surface area", area, "m²",
+                f"{L}; fed with {feeds}: {need['thickener_feed_kl_d']:,.0f} m³/d and {need['thickener_feed_dry_solids_kg_d']:,.0f} kg/d at design flow. "
+                f"Rise rate needs {a_hyd:,.1f} m², {b.thickener_solids_loading_kg_m2_d:g} kg/m²·d needs {a_sol:,.1f} m²; the larger governs. {shape}")
+            civil("Gravity thickeners", geo, L, slab_key="floor_conc", shape=shape)
+            add("C", "Thickener rake mechanisms", geo["n"], "No.", f"{L}; {geo['diameter']:.1f} m diameter each")
+            motor("Thickener rake drives", geo["n"], 0, 0.75 / b.motor_margin, L, vsd=False)
+            motor("Thickened sludge pumps", 1, 1, 4.0 / b.motor_margin, L, detail="thickened sludge to the sludge tank")
+            instruments += [("Thickener sludge blanket detectors", geo["n"], "one per thickener")]
+        if system["clarifier_sludge_direct"]:
+            add("B", "Clarifier sludge straight to the sludge tank", need["sludge_direct_kl_d"], "m³/d",
+                f"{L}; drawn off at {need['clarifier_sludge_pct']:g}% solids, not thickened")
+        # sludge tank and dewatering
+        v_st = need["sludge_tank_feed_kl_d"] * b.sludge_tank_hours / 24.0
+        rect("Sludge tank", 1, max(v_st, 1.0) / d, d, L, unit_word="tank",
+             extra=f"{b.sludge_tank_hours:g} h of {need['sludge_tank_feed_kl_d']:,.0f} m³/d at {need['sludge_tank_feed_pct'] or 0:.1f}% solids")
+        motor("Sludge tank mixers", 1, 0, 2.2 / b.motor_margin, L, vsd=False)
+        if need["cake_wet_t_d"] is not None:
+            cap = need["cake_dry_solids_kg_d"] / b.dewatering_hours_per_day
+            q_c = need["sludge_tank_feed_kl_d"] / b.dewatering_hours_per_day
+            add("C", "Centrifuges", 2, "No.",
+                f"{L}; 1 duty + 1 standby, {q_c:,.1f} m³/h and {cap:,.0f} kg dry solids/h each, running {b.dewatering_hours_per_day:g} h/d")
+            motor("Centrifuge drives", 1, 1, max(7.5, cap * 0.08), L,
+                  detail="about 80 kWh per tonne dry solids", absorbed_avg=need["cake_dry_solids_kg_d"] / pf * 0.08 / 24.0)
+            motor("Centrifuge feed pumps", 1, 1, 4.0 / b.motor_margin, L)
+            add("C", "Polymer make-up and dosing system", 1, "No.", L)
+            add("C", "Cake conveyor and storage bin or hardstand", 1, "No.",
+                f"{L}; {need['cake_wet_t_d']:,.1f} wet t/d at {cake_ds:g}% dry solids at design flow")
+            motor("Centrate return pumps", 1, 1, _pump_kw(max(need["centrate_kl_d"] / b.dewatering_hours_per_day, 2.0), 8.0, b.pump_efficiency), L,
+                  detail=f"centrate to the {system['centrate_to']}")
+            instruments += [("Sludge flow and density meters", 2, "centrifuge feed")]
+        # one supernatant return
+        q_ret = need["return_kl_d"] / 24.0
+        v_rt = q_ret * b.return_tank_minutes / 60.0
+        rect("Supernatant return tank", 1, max(v_rt, 1.0) / d, d, L, unit_word="tank",
+             extra=f"{b.return_tank_minutes:g} min of the one return stream ({' and '.join(system['return_streams'])})")
+        cap_txt = (f"capped at {system['return_cap_share']:.0%} of raw water ({need['return_cap_kl_d'] / 24.0:,.0f} m³/h)"
+                   if system["return_cap_share"] is not None else "not capped")
+        add("B", "Supernatant return to the head of the plant", q_ret, "m³/h",
+            f"{L}; {need['return_share_of_flow']:.1%} of raw water at design flow, {cap_txt}")
+        motor("Supernatant return pumps", 1, 1, _pump_kw(q_ret, 15.0, b.pump_efficiency), L, detail=f"{q_ret:,.0f} m³/h at 15 m")
+        instruments += [("Supernatant return flow meter and turbidity", 2, "return main"),
+                        ("Residuals tank levels", 3, "wash water, sludge and return tanks")]
+        if need["return_over_cap"]:
+            boq.warnings.append(f"{L}: the supernatant return is {need['return_share_of_flow']:.1%} of raw water, above the "
+                                f"{system['return_cap_share']:.0%} cap. The wash water has to come down, or not all of it can be returned.")
+    elif "sludge_thickening" in techs:
         L = label("sludge_thickening")
         if solids_kg_d > 0:
             area = solids_kg_d * pf / b.thickener_solids_loading_kg_m2_d

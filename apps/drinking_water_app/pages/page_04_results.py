@@ -75,7 +75,7 @@ def _render_capacity_and_lrv(results: dict) -> None:
     if rb:
         (st.warning if rb.get("return_high") else st.info)(
             "**Residuals.** " + rb["summary"][len("Residuals: "):] + " " + " ".join(rb.get("notes", []))
-            + " Size the storage on the Residuals Balance page.")
+            + " The flowsheet and storage sizing are on the Residuals Balance page.")
     lrv = results.get("lrv")
     if lrv:
         (st.success if lrv["meets"] else st.error)(
