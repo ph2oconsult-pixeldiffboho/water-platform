@@ -159,7 +159,7 @@ def _build_warnings(inputs, cls, lrv, quality_flags):
     if inputs.pfas > 200 and cls != "PRW":
         warnings.append("PFAS >200 ng/L — PFAS-selective resin or RO may be required")
     if inputs.nh3 > 30 and cls == "PRW":
-        warnings.append("NH₃-N >30 mg/L — nitrification or RO required for PRW")
+        warnings.append("NH₃-N >30 mg/L — nitrification required for PRW: RO removes only about three quarters of ammonia")
     if inputs.no3 > 11.3 and cls == "PRW":
         warnings.append("NO₃-N exceeds drinking water guideline — RO required for PRW")
     if inputs.cond > 1500 and cls == "PRW":

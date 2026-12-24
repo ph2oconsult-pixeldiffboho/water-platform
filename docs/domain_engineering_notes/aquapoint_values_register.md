@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-433 values in 9 groups. The basis of calculation document explains how they are used.
+434 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 199 |
 | score | 89 |
-| standard | 102 |
+| standard | 103 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -336,6 +336,7 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: nf_feed_bar | 8 |  | standard sizing rule, editable |
 | Sizing: ro_flux_lmh | 20 |  | standard sizing rule, editable |
 | Sizing: ro_recovery | 0.75 |  | standard sizing rule, editable |
+| Sizing: membrane_antiscalant_mg_l | 3 |  | standard sizing rule, editable |
 | Sizing: element_area_m2 | 37 |  | standard sizing rule, editable |
 | Sizing: elements_per_vessel | 7 |  | standard sizing rule, editable |
 | Sizing: max_vessels_per_train | 60 |  | standard sizing rule, editable |

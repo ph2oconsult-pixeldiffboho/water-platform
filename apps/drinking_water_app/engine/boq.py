@@ -99,6 +99,7 @@ class DWBasis:
     nf_feed_bar: float = 8.0
     ro_flux_lmh: float = 20.0
     ro_recovery: float = 0.75
+    membrane_antiscalant_mg_l: float = 3.0        # antiscalant on NF and RO feed
     element_area_m2: float = 37.0                 # 8-inch spiral-wound element
     elements_per_vessel: int = 7
     max_vessels_per_train: int = 60
@@ -393,6 +394,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                             + (f", held at the {b.ozone_dose_max_mg_l:g} mg/L maximum" if b.ozone_per_mg_toc * float(_toc) > b.ozone_dose_max_mg_l else ""))
 
     washwater_m3_d = 0.0
+    antiscalant_kg_d = 0.0
     brine_m3_d = 0.0
     q_des_product, qh_product, qh_avg_product, q_avg_product = q_des, qh, qh_avg, q_avg
 
@@ -746,6 +748,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                   detail=f"{feed / n:,.0f} m³/h each at {bar:.0f} bar; {rec:.0%} recovery",
                   absorbed_avg=_pump_kw(qh_avg / rec, bar * 10.2, b.pump_efficiency))
             add("C", f"{nm} cartridge filter housings, 5 micron", n + 1, "No.", f"{L}; one per train plus one standby")
+            add("C", f"{nm} antiscalant storage and dosing system", 1, "No.",
+                f"{L}; {b.membrane_antiscalant_mg_l:g} mg/L on the feed, {b.membrane_antiscalant_mg_l * q_avg / rec:,.1f} kg/d at average flow")
+            antiscalant_kg_d = antiscalant_kg_d + b.membrane_antiscalant_mg_l * q_avg / rec
             add("C", f"{nm} clean-in-place system (tank, pump, heater)", 1, "No.", L)
             motor(f"{nm} clean-in-place pump", 1, 0, 15.0 / b.motor_margin, L, vsd=False, absorbed_avg=0.0)
             add("C", f"{nm} permeate flush tank", 1, "No.", L)
@@ -1032,6 +1037,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             f"{washwater_m3_d / (q_avg * 1000.0):.1%} of production; recovered to the head of the plant where a recovery tank is listed")
     if brine_m3_d > 0:
         add("F", "NF/RO concentrate", brine_m3_d * 365.0 / 1000.0, "ML/yr", "at average flow")
+    if antiscalant_kg_d > 0:
+        add("F", "Membrane antiscalant", antiscalant_kg_d * 365.0 / 1000.0, "t/yr",
+            f"{b.membrane_antiscalant_mg_l:g} mg/L on the NF and RO feed at average flow")
 
     for text in (exclusions if exclusions is not None else EXCLUSIONS):
         add("G", text, None, "", f"not quantified by {product}")

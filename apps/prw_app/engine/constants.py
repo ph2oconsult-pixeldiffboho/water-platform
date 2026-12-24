@@ -64,6 +64,53 @@ BARRIER_CREDITS: Dict[str, Tuple[float, float, float]] = {
 }
 
 # ---------------------------------------------------------------------------
+# Reverse osmosis as a chemical barrier: credit by class of chemical
+# ---------------------------------------------------------------------------
+# A polyamide RO membrane rejects chemicals by size exclusion and charge repulsion; adsorption and diffusion work
+# against rejection. A chemical is classed by molar volume, charge and whether it is organic, and each class carries
+# a conservative log reduction. The credits hold while salt rejection is at least RO_CREDIT_MIN_SALT_REJECTION and
+# the membrane runs inside its validated flux and recovery. Permeate conductivity is the online surrogate, the same
+# one used for the pathogen credit. Basis: Northcott, Pang, Allinson, Schultz, Cooper and Scales, "A critical
+# control point approach to management of water quality chemical risks", IDA World Congress 2022, from sampling
+# across a full-scale recycled water plant. Small uncharged molecules pass RO: that is why UV-AOP follows it.
+RO_CREDIT_MIN_SALT_REJECTION = 0.965
+RO_CHEMICAL_CLASSES = [
+    {"class": 1, "chemical": "Organic, negatively charged, molar volume 400 cm³/mol or more", "mv_min": 400, "mv_max": None, "charged": True, "organic": True,
+     "mechanism": "Size exclusion and charge repulsion", "lrv": 2.0},
+    {"class": 2, "chemical": "Organic, negatively charged, molar volume 200 to 400 cm³/mol", "mv_min": 200, "mv_max": 400, "charged": True, "organic": True,
+     "mechanism": "Size exclusion and charge repulsion", "lrv": 1.5},
+    {"class": 3, "chemical": "Organic, negatively charged, molar volume 120 to 200 cm³/mol", "mv_min": 120, "mv_max": 200, "charged": True, "organic": True,
+     "mechanism": "Size exclusion and charge repulsion", "lrv": 1.0},
+    {"class": 4, "chemical": "Organic, negatively charged, molar volume below 120 cm³/mol", "mv_min": 0, "mv_max": 120, "charged": True, "organic": True,
+     "mechanism": "Charge repulsion; too small for size exclusion", "lrv": 0.5},
+    {"class": 5, "chemical": "Organic, uncharged, molar volume 400 cm³/mol or more", "mv_min": 400, "mv_max": None, "charged": False, "organic": True,
+     "mechanism": "Size exclusion", "lrv": 1.5},
+    {"class": 6, "chemical": "Organic, uncharged, molar volume 200 to 400 cm³/mol", "mv_min": 200, "mv_max": 400, "charged": False, "organic": True,
+     "mechanism": "Size exclusion, reduced by adsorption and diffusion", "lrv": 1.0},
+    {"class": 7, "chemical": "Organic, uncharged, molar volume 120 to 200 cm³/mol", "mv_min": 120, "mv_max": 200, "charged": False, "organic": True,
+     "mechanism": "Size exclusion, reduced by adsorption and diffusion", "lrv": 0.5},
+    {"class": 8, "chemical": "Organic, uncharged, molar volume below 120 cm³/mol", "mv_min": 0, "mv_max": 120, "charged": False, "organic": True,
+     "mechanism": "Passes the membrane", "lrv": 0.0},
+    {"class": 9, "chemical": "Inorganic ions (sodium, chloride, nitrate, sulfate)", "mv_min": None, "mv_max": None, "charged": True, "organic": False,
+     "mechanism": "Size exclusion and charge repulsion", "lrv": 1.4},
+    {"class": 10, "chemical": "Inorganic, uncharged or weakly charged (ammonia)", "mv_min": None, "mv_max": None, "charged": False, "organic": False,
+     "mechanism": "Size exclusion", "lrv": 0.6},
+]
+
+
+def ro_chemical_class(molar_volume_cm3_mol: float = 0.0, charged: bool = False, organic: bool = True) -> dict:
+    """The RO class a chemical falls in, and with it the log reduction that can be credited."""
+    for c in RO_CHEMICAL_CLASSES:
+        if c["organic"] != organic or c["charged"] != charged:
+            continue
+        if not organic:
+            return c
+        if molar_volume_cm3_mol >= c["mv_min"] and (c["mv_max"] is None or molar_volume_cm3_mol < c["mv_max"]):
+            return c
+    raise ValueError("no RO chemical class for these properties")
+
+
+# ---------------------------------------------------------------------------
 # Treatment trains by class
 # steps: ordered list of process steps
 # key_barriers: steps that carry primary LRV credit
@@ -148,8 +195,10 @@ TREATMENT_TRAINS: Dict[str, dict] = {
         ],
         "note": (
             "Full potable reuse train. "
-            "RO provides absolute chemical and ionic barrier — PFAS, nitrate, CECs. "
-            "UV-AOP provides final pathogen kill and residual organic oxidation. "
+            "RO is the main chemical and ionic barrier — PFAS, nitrate, most CECs — but not an absolute one: "
+            "small uncharged molecules (molar volume below 120 cm³/mol, such as NDMA and 1,4-dioxane) pass it, "
+            "and it removes only about three quarters of ammonia. "
+            "UV-AOP provides final pathogen kill and destroys the small molecules RO passes. "
             "Re-mineralisation required post-RO for corrosion control and aesthetics. "
             "Environmental buffer (aquifer, reservoir) provides additional attenuation "
             "and residence time before extraction."
@@ -197,8 +246,8 @@ CHEMICAL_MATRIX: Dict[str, Dict[str, Dict[str, str]]] = {
         },
         "PRW": {
             "risk": "High",
-            "mechanism": "RO — >99% removal all chain lengths",
-            "credit": "Definitive",
+            "mechanism": "RO — charged, molar volume above 120 cm³/mol: class credit 1.0 to 2.0 log; below detection in permeate",
+            "credit": "Strong",
             "surrogate": "Conductivity + periodic PFAS spot check",
             "residual_risk": "Very Low",
         },
@@ -227,10 +276,10 @@ CHEMICAL_MATRIX: Dict[str, Dict[str, Dict[str, str]]] = {
         },
         "PRW": {
             "risk": "High",
-            "mechanism": "UV-AOP destruction + RO rejection",
-            "credit": "Definitive",
-            "surrogate": "UV dose + conductivity",
-            "residual_risk": "Very Low",
+            "mechanism": "UV-AOP destruction; RO gives no credit (small uncharged molecules pass it)",
+            "credit": "Strong (UV-AOP only)",
+            "surrogate": "UV dose + UV transmittance",
+            "residual_risk": "Low",
         },
     },
     "PPCPs": {
@@ -347,8 +396,8 @@ CHEMICAL_MATRIX: Dict[str, Dict[str, Dict[str, str]]] = {
         },
         "PRW": {
             "risk": "High",
-            "mechanism": "RO — definitive removal",
-            "credit": "Definitive",
+            "mechanism": "RO by class (0 to 2.0 log) + UV-AOP for the small uncharged molecules RO passes",
+            "credit": "Strong",
             "surrogate": "Conductivity + TOC",
             "residual_risk": "Very Low",
         },
@@ -399,9 +448,10 @@ CCP_FRAMEWORK = [
     },
     {
         "barrier": "RO",
-        "mechanism": "Ionic separation — dissolved salts, PFAS, organics, nitrate",
-        "ccp": "Permeate conductivity; normalised salt rejection; SDI",
-        "envelope": "Salt rejection ≥98%; permeate conductivity <50 µS/cm; SDI <3",
+        "mechanism": "Size exclusion and charge repulsion — dissolved salts, PFAS, charged and larger organics, nitrate; small uncharged molecules pass",
+        "ccp": "Permeate conductivity (surrogate for both pathogen and chemical credit); normalised salt rejection; SDI",
+        "envelope": "Salt rejection ≥98% design, never below 96.5% for the chemical class credits; permeate conductivity <50 µS/cm; "
+                    "flux and recovery inside the validated range; SDI <3",
         "failure": "Conductivity rise >10% above baseline → O-ring/membrane investigation",
     },
     {
