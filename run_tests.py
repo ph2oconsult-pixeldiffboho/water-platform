@@ -73,7 +73,7 @@ def main():
         (ROOT / "tests/test_primary_clarifier_decision.py",
          "WaterPoint decides on primary clarifiers: five conditions, user overrule, no credit without digestion (8 tests)", False),
         (ROOT / "tests/test_aquapoint_capacity_hbt.py",
-         "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits, credit and manganese conditions, manganese target ladder and coated media (14 tests)", False),
+         "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits, credit and manganese conditions, manganese target ladder and coated media (15 tests)", False),
         (ROOT / "tests/test_aquapoint_basis.py",
          "AquaPoint basis of calculation: values register and worked example generated from the engine (6 tests)", False),
         (ROOT / "tests/test_aquapoint_clarifier_options.py",

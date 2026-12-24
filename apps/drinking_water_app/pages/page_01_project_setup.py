@@ -126,7 +126,7 @@ def render():
         _cur_mon = st.session_state.get("filter_turbidity_monitoring", "individual_online")
         st.session_state["filter_turbidity_monitoring"] = st.selectbox(
             "Filtered water turbidity monitoring", _mon, index=_mon.index(_cur_mon if _cur_mon in _mon else _mon[0]),
-            format_func=lambda k: {"individual_online": "Each filter, online, ≤0.2 NTU for 95% of the time",
+            format_func=lambda k: {"individual_online": "Each filter, online, ≤0.2 NTU for 95% of the time over any rolling 30 days",
                                    "combined_or_grab": "Combined filtrate or grab samples"}[k],
             help="Filtration earns a higher protozoa credit where every filter is monitored continuously.")
         from ..engine.constants import MANGANESE_TARGET_LADDER_UG_L, MANGANESE_DEFAULT_TARGET_UG_L

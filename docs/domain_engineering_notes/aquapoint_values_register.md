@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-395 values in 9 groups. The basis of calculation document explains how they are used.
+396 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -12,7 +12,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 
 | Source | Values |
 |---|---|
-| guideline | 26 |
+| guideline | 27 |
 | planning value | 172 |
 | score | 89 |
 | standard | 92 |
@@ -38,6 +38,7 @@ Code: `engine/reasoning/lrv.py`
 | Credit, uv disinfection | protozoa 4, virus 0.5, bacteria 4 | log | guideline: process credits for ADWG health-based targets (NSW Health, assessing treatment performance); virus credit on the adenovirus basis of US EPA 40 CFR 141.720 |
 | Filtered water turbidity target the filtration credit depends on | 0.2 | NTU | guideline: process credits for ADWG health-based targets (NSW Health, assessing treatment performance) |
 | Filtered water turbidity critical limit | 0.5 | NTU | guideline: process credits for ADWG health-based targets (NSW Health, assessing treatment performance) |
+| Most log reduction given to one process unit | 4 | log | guideline: process credits for ADWG health-based targets (NSW Health, assessing treatment performance) |
 
 ## Barrier credit ranges (no source category set)
 
@@ -52,7 +53,7 @@ Code: `engine/reasoning/lrv.py`
 | Barrier credit range, densadeg | protozoa 1 to 2; virus 0 to 0.5; bacteria 0.5 to 1 | log | planning value (used where no ADWG source category is set) |
 | Barrier credit range, actiflo | protozoa 1 to 2; virus 0 to 0.5; bacteria 0.5 to 1 | log | planning value (used where no ADWG source category is set) |
 | Barrier credit range, daf | protozoa 1.5 to 2; virus 0.5 to 1; bacteria 1 to 1.5 | log | planning value (used where no ADWG source category is set) |
-| Barrier credit range, daff | protozoa 3 to 4.5; virus 1 to 2; bacteria 1.5 to 3 | log | planning value (used where no ADWG source category is set) |
+| Barrier credit range, daff | protozoa 3 to 4; virus 1 to 2; bacteria 1.5 to 3 | log | planning value (used where no ADWG source category is set) |
 | Barrier credit range, lamella clarification | protozoa 0.5 to 1.5; virus 0 to 0.5; bacteria 0.5 to 1 | log | planning value (used where no ADWG source category is set) |
 | Barrier credit range, ballasted clarification | protozoa 1 to 2; virus 0 to 0.5; bacteria 0.5 to 1 | log | planning value (used where no ADWG source category is set) |
 | Barrier credit range, rapid gravity filtration | protozoa 1.5 to 2.5; virus 0.5 to 1; bacteria 0.5 to 1.5 | log | planning value (used where no ADWG source category is set) |

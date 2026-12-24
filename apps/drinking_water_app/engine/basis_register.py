@@ -77,6 +77,7 @@ def sections() -> List[Tuple[str, str, List[Row]]]:
     rows.append(("Filtered water turbidity target the filtration credit depends on", _fmt(L.ADWG_FILTERED_TURBIDITY_NTU),
                  "NTU", GUIDELINE_HBT))
     rows.append(("Filtered water turbidity critical limit", _fmt(L.ADWG_FILTERED_TURBIDITY_CRITICAL_NTU), "NTU", GUIDELINE_HBT))
+    rows.append(("Most log reduction given to one process unit", _fmt(L.MAX_LRV_PER_PROCESS), "log", GUIDELINE_HBT))
     out.append(("Health-based targets", "engine/reasoning/lrv.py", rows))
 
     # 2. barrier credit ranges outside the ADWG basis

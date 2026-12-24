@@ -260,6 +260,24 @@ def test_filtration_credit_is_conditional_on_filtered_turbidity():
     assert grab and grab["full_credit_protozoa"] == 2.0
 
 
+def test_no_process_unit_is_given_more_than_four_log():
+    assert L.MAX_LRV_PER_PROCESS == 4.0
+    for barrier, cred in L.LRV_BARRIER_CREDITS.items():
+        for pathogen in ("protozoa", "virus", "bacteria"):
+            if pathogen in cred:
+                assert cred[pathogen][1] <= L.MAX_LRV_PER_PROCESS, (barrier, pathogen, cred[pathogen][:2])
+    for proc, val in L.ADWG_PROCESS_CREDITS.items():
+        for credit in (val.values() if isinstance(val, dict) else [val]):
+            assert max(credit) <= L.MAX_LRV_PER_PROCESS, proc
+    assert L.LRV_BARRIER_CREDITS["daff"]["protozoa"][:2] == (3.0, 4.0)
+    # the direct filtration credits, as published
+    assert L.ADWG_PROCESS_CREDITS["direct_filtration"] == {"individual_online": (3.5, 1.0, 1.0), "combined_or_grab": (2.0, 1.0, 1.0)}
+    assert L.ADWG_PROCESS_CREDITS["conventional_filtration"] == {"individual_online": (4.0, 2.0, 2.0), "combined_or_grab": (2.5, 2.0, 2.0)}
+    direct = _res(DIRECT, GOOD, adwg_source_category=3)["lrv"]
+    assert "rolling 30 days" in next(x["basis"] for x in direct["barriers"] if x["barrier"] == "Rapid Gravity Filtration")
+    assert "rolling 30 days" in (ROOT / "apps/drinking_water_app/pages/page_01_project_setup.py").read_text()
+
+
 def test_manganese_health_and_aesthetic_guidelines():
     from apps.drinking_water_app.engine.constants import ADWG_GUIDELINES
     assert ADWG_GUIDELINES["manganese_mg_l"]["limit"] == 0.1 and ADWG_GUIDELINES["manganese_mg_l"]["type"] == "health"

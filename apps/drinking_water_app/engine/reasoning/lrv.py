@@ -69,8 +69,9 @@ LRV_BARRIER_CREDITS = {
         "virus":     (0.5, 1.0, "Limited. Viruses not effectively floated.", "indicative"),
     },
     "daff": {
-        "protozoa":  (3.0, 4.5, "Flotation and filtration in one cell: the DAF and rapid gravity filtration "
-                                 "credits together. Conditional on filtered water turbidity and coagulation.", "validated"),
+        "protozoa":  (3.0, 4.0, "Flotation and filtration in one cell: the DAF and rapid gravity filtration "
+                                 "credits together, held to the 4.0 log most that one process unit is given. "
+                                 "Conditional on filtered water turbidity and coagulation.", "validated"),
         "bacteria":  (1.5, 3.0, "DAF and filtration credits together. Indicative.", "indicative"),
         "virus":     (1.0, 2.0, "DAF and filtration credits together. Limited.", "indicative"),
     },
@@ -252,7 +253,8 @@ ADWG_SOURCE_CATEGORY_LABEL = {
 # Credits by process under the health-based targets framework. Filtration is
 # credited as one process with the coagulation and clarification ahead of it,
 # and the credit depends on how filtered water turbidity is monitored:
-#   individual_online   each filter, online and continuous, at or below 0.2 NTU for 95% of the time
+#   individual_online   each filter, online and continuous, at or below 0.2 NTU for 95% of the time,
+#                       assessed over any rolling 30 days
 #   combined_or_grab    combined filtrate or grab samples
 # Values: (protozoa, virus, bacteria). Chlorine at a Ct of 15 mg.min/L. UV at 40 mJ/cm2,
 # where the virus credit is set by adenovirus.
@@ -477,7 +479,8 @@ def get_lrv_for_archetype(archetype_key: str, required_lrv: dict,
 def _adwg_barrier_credits(selected_barriers: list, filter_monitoring: str) -> dict:
     """Barrier key -> credits in the LRV_BARRIER_CREDITS shape, for the processes the framework lists."""
     mon = filter_monitoring if filter_monitoring in ADWG_FILTER_MONITORING else "individual_online"
-    how = ("each filter monitored online, at or below 0.2 NTU for 95% of the time" if mon == "individual_online"
+    how = ("each filter monitored online, at or below 0.2 NTU for 95% of the time over any rolling 30 days"
+           if mon == "individual_online"
            else "combined filtrate or grab sample monitoring")
     out = {}
 
@@ -530,6 +533,7 @@ def _adwg_barrier_credits(selected_barriers: list, filter_monitoring: str) -> di
     return out
 
 
+MAX_LRV_PER_PROCESS = 4.0              # no single process unit is given more than this
 ADWG_FILTERED_TURBIDITY_NTU = 0.2      # target: the filtration credit depends on filtered water at or below this
 ADWG_FILTERED_TURBIDITY_CRITICAL_NTU = 0.5   # critical limit: above this the filtration barrier has failed
 
