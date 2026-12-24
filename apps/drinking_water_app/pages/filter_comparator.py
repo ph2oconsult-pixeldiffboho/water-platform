@@ -557,7 +557,8 @@ def render():
                     help="At the coagulation operating point: feeds the solids applied alongside into the "
                          "feed TSS of both designs, and replaces the deposit settings above with the direct "
                          "filtration planning set (deposit density %.0f kg/m³, exponent %.0f, surface share "
-                         "%.1f, surface resistance %.0f ×10⁹ m/kg)."
+                         "%.1f, surface resistance %.0f ×10⁹ m/kg, pore fill 0.20 for anthracite and "
+                         "0.15 for sand)."
                          % (DIRECT_FILTRATION_PARAMS["rho_d_kg_m3"], DIRECT_FILTRATION_PARAMS["m_exponent"],
                             DIRECT_FILTRATION_PARAMS["surface_share"],
                             DIRECT_FILTRATION_PARAMS["alpha_surface_m_per_kg"] / 1e9))

@@ -219,7 +219,10 @@ applied are counted on the loading basis:
 with k = 2.9 for aluminium (alum and polyaluminium chloride) and 1.9 for iron, the hydroxide
 mass per unit of metal. On that basis the deposit dry density for alum direct filtration is
 taken as 12 kg/m3, with three settings that go with it: an exponent m of 1, half the applied
-solids held as a surface deposit, and a surface resistance of 9 x 10^9 m/kg. The set was fitted
+solids held as a surface deposit, a surface resistance of 9 x 10^9 m/kg, and a pore fill fraction
+of 0.20 for anthracite and 0.15 for sand (above the general 0.15 and 0.10, because a
+polymer-aided deposit is stronger). The pore fill was set so that breakthrough time and the
+solids held at breakthrough match the same pilot run; that rests on one site. The set was fitted
 to a measured direct filtration headloss curve that rose close to linearly with time. A surface
 deposit gives that shape, because its headloss is linear in the mass held; the default exponent
 of 3 with no surface deposit does not. Against run lengths at three other sites the set was

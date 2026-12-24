@@ -187,7 +187,8 @@ def test_coagulant_changes_the_deposit_density_and_the_run():
 def test_direct_filtration_set_gives_a_near_linear_headloss_rise():
     p = S.direct_filtration_params("alum")
     assert p == {"rho_d_kg_m3": 12.0, "m_exponent": 1.0, "surface_share": 0.5,
-                 "alpha_surface_m_per_kg": 9.0e9, "compactness": 1.0}
+                 "alpha_surface_m_per_kg": 9.0e9, "compactness": 1.0,
+                 "pore_fill_fraction": {"anthracite": 0.20, "gac": 0.20, "sand": 0.15}}
     assert S.direct_filtration_params("pacl")["compactness"] == 0.6
     lay = [{"media": "anthracite", "depth": 0.40, "d_mm": 1.5, "uc": 1.4, "porosity": 0.53},
            {"media": "sand", "depth": 0.80, "d_mm": 0.70, "uc": 1.4, "porosity": 0.42}]
@@ -204,6 +205,19 @@ def test_direct_filtration_set_gives_a_near_linear_headloss_rise():
     assert 0.8 < second / first < 1.25, (first, second)          # close to a straight line
     assert 1.0 < at(a, 20) - at(a, 0) < 3.0                       # a rise of the order of 2 m in 20 h
     assert at(series("pacl"), 20) > at(a, 20) > at(series("ferric"), 20)
+
+
+def test_direct_filtration_pore_fill_delays_breakthrough():
+    filt = dict(DESIGNER_DEFAULTS["D2"]["filter"])                      # anthracite over sand
+    base = {k: v for k, v in S.direct_filtration_params("alum").items() if k != "pore_fill_fraction"}
+    low = S.assess_solids_forward(filt, 120.0, 6.0, available_head=99.0, params=base)["modes"]["N"]
+    df = S.assess_solids_forward(filt, 120.0, 6.0, available_head=99.0, params=S.direct_filtration_params("alum"))["modes"]["N"]
+    assert low["limit"] == df["limit"] == "breakthrough"
+    assert df["run_h"] > 1.2 * low["run_h"] and df["ceiling_kg_m2"] > 1.3 * low["ceiling_kg_m2"]
+    assert S.DEFAULTS["pore_fill_fraction"] is None and S.PORE_FILL_FRACTION["anthracite"] == 0.15   # general defaults unchanged
+    own = dict(filt, mediaLayers=[dict(l, pore_fill_fraction=0.05) for l in filt["mediaLayers"]])     # a layer's own value wins
+    kept = S.assess_solids_forward(own, 120.0, 6.0, available_head=99.0, params=S.direct_filtration_params("alum"))["modes"]["N"]
+    assert kept["ceiling_kg_m2"] < low["ceiling_kg_m2"]
 
 
 def test_no_plant_calibration_is_held_here():

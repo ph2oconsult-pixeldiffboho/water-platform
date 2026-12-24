@@ -86,6 +86,7 @@ DEFAULTS = {
     "alpha_surface_m_per_kg": 0.0,  # specific resistance of the surface deposit
     "effluent_limit_mgL": 0.1,    # breakthrough criterion on filtered solids
     "run_cap_h": 200.0,           # stop the simulation here if nothing else ends the run
+    "pore_fill_fraction": None,   # {media: fraction} to replace the media defaults; a layer's own value wins
     "dz_m": 0.005,                # slice thickness
     "dt_h": 0.25,                 # largest time step; shortened so no slice fills by more than 5% in a step
 }
@@ -123,6 +124,11 @@ DIRECT_FILTRATION_PARAMS = {
     "m_exponent": 1.0,
     "surface_share": 0.5,
     "alpha_surface_m_per_kg": 9.0e9,
+    # Pore fill fraction by media, above the general defaults: a polymer-aided deposit is
+    # stronger and fills more of the pore space before capture stops. Fitted so breakthrough
+    # and the solids held at breakthrough match the same pilot run as the headloss curve
+    # (one site; the other sites ended on headloss). Media not listed keep the default.
+    "pore_fill_fraction": {"anthracite": 0.20, "gac": 0.20, "sand": 0.15},
 }
 
 COAGULANT_LABELS = {"alum": "Alum", "ferric": "Ferric", "pacl": "PACl"}
@@ -161,6 +167,7 @@ def direct_filtration_params(coagulant="alum"):
     surface resistance, so a lighter deposit builds headloss faster in the bed and at the surface.
     """
     p = dict(DIRECT_FILTRATION_PARAMS)
+    p["pore_fill_fraction"] = dict(p["pore_fill_fraction"])
     p["compactness"] = DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
     return p
 
@@ -310,9 +317,14 @@ def assess_solids_forward(filt, flow_MLD, feed_tss_mgL, available_head=None, dri
                      every mode; {mode: E} -> per mode
     params           overrides for DEFAULTS (rho_d_kg_m3, m_exponent, surface_share,
                      alpha_surface_m_per_kg, effluent_limit_mgL, run_cap_h, compactness,
-                     lambda_multiplier, clean_bed_scale)
+                     lambda_multiplier, clean_bed_scale, pore_fill_fraction)
     """
     p = dict(DEFAULTS); p.update(params or {})
+    layers = filt["mediaLayers"]
+    if p.get("pore_fill_fraction"):
+        layers = [dict(l, pore_fill_fraction=p["pore_fill_fraction"][l["media"]])
+                  if l.get("pore_fill_fraction") is None and l["media"] in p["pore_fill_fraction"] else l
+                  for l in layers]
     temp_C = filt.get("temp_C", 10)
     if appurt_m is None:
         appurt_m = filt.get("appurtenanceLoss_m") or 0.0
@@ -328,7 +340,7 @@ def assess_solids_forward(filt, flow_MLD, feed_tss_mgL, available_head=None, dri
             continue
         v = filtration_velocity(flow_MLD, total_filter_area(n_serv, filt["areaPerFilter_m2"]))
         u = v * 3600.0
-        cells = build_cells(filt["mediaLayers"], v, equation=filt.get("cleanBedEquation", "kozeny-carman"),
+        cells = build_cells(layers, v, equation=filt.get("cleanBedEquation", "kozeny-carman"),
                             apply_uc_correction=filt.get("applyUCCorrection") is not False,
                             temp_C=temp_C, rho_d=p["rho_d_kg_m3"], clean_bed_scale=p["clean_bed_scale"])
         clean = sum(c["i0"] * c["depth_m"] for c in cells)
