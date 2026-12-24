@@ -321,49 +321,52 @@ design basis, process tankage, mechanical equipment, electrical, instrumentation
 breakdown, annual operating quantities, and what is not quantified. It is unpriced. Sizing rules
 are editable.
 
-### 4.9 Residuals balance
+### 4.9 Residuals system and balance
 
-`engine/residuals_balance.py`, page `pages/residuals_balance.py`. Filter wash water and clarifier
-sludge go to a balancing volume, are fed to gravity thickeners, the supernatant is returned and
-the thickened sludge leaves. Water and dry solids are carried hour by hour.
+`engine/residuals_balance.py`, page `pages/residuals_balance.py`. The residuals system is selected
+to match the main process (`select_residuals_system`), on four rules:
+
+1. **Wash water and clarifier sludge are kept apart.** Filter wash water goes to a recovery tank
+   and its own lamella. The lamella overflow is returned; the lamella sludge goes to a gravity
+   thickener.
+2. **Clarifier or flotation sludge above 2% solids as drawn goes straight to the sludge tank.**
+   Thinner sludge goes to the gravity thickener first. The concentration as drawn is set by the
+   clarifier (register): on those values a Densadeg, which thickens in the unit, and scraped DAF
+   float go straight to the sludge tank; sedimentation, flooded float and Actiflo are thickened.
+3. **The sludge tank feeds the dewatering plant, centrifuges by default.** Centrate goes back to
+   the wash water recovery tank and through the lamella again.
+4. **One return stream.** Lamella overflow and thickener supernatant meet in one supernatant
+   return tank and are returned together, capped at 10% of the raw water flow.
+
+The balance carries water and dry solids:
 
     wash water (kL/d)       = washes a day x volume of one wash
     clarifier sludge (kL/d) = dry solids x (1 - share to filters) / (sludge % x 10)
+    lamella sludge          = sludge share of the flow, carrying the capture share of the solids
     thickened share of feed = capture x feed solids (kg/kL) / (thickened % x 10)
-    return needed (L/s)     = (inflow - thickened sludge) / 86.4
-    thickener area (m2)     = inflow / 24 / rise rate
+    cake (kL/d)             = capture x sludge tank solids / (cake % x 10)
+    return                  = lamella overflow + thickener supernatant
+    thickener area (m2)     = thickener feed / 24 / rise rate
 
-Clarifier sludge is taken at the concentration it is drawn off at, by clarifier (register). Sludge
-drawn off at or above the thickened concentration does not go to the thickeners: it goes straight
-to sludge handling, and the thickeners take the wash water only. On the values in the register
-that is the case for a Densadeg, which thickens in the unit, and for scraped DAF float; it is not
-for sedimentation, flooded DAF or DAFF float, or Actiflo, whose hydrocyclone overflow is thin.
-These concentrations are planning values to confirm with the supplier and against the float
-removal method.
-
-Wash water can be given its own lamella. The lamella overflow is returned, and counts against the
-return limit; the lamella sludge, a share of the flow carrying a share of the solids (register),
-goes to the thickeners. The thickeners are then much smaller.
-
-The train analysis runs the daily balance for every train with filters (`residuals_from_analysis`):
-the flow is the flow required, solids produced are those of section 4.4, and the share reaching the
+`steady_requirement` gives the daily balance, solving the centrate recycle by iteration. The train
+analysis runs it for every train with filters (`residuals_from_analysis`): the flow is the flow
+required, solids produced are those of section 4.4, and the clarifier, the share reaching the
 filters, the washes a day and the volume of one wash are those of the filter capacity check
-(section 4.5). A filter is washed at least as often as the longest run in the register, however little it has
-collected. Where the filters need more washes than the wash system can do, the balance is at
-the wash system's capacity and says so. The result is shown with the filter capacity result, and
-the page can be filled from it.
+(section 4.5). A filter is washed at least as often as the longest run in the register, however
+little it has collected. Where the filters need more washes than the wash system can do, the
+balance is at the wash system's capacity and says so. A return above the cap is flagged: the wash
+water has to come down, or not all of it can be returned.
 
-`steady_requirement` gives the daily balance. `simulate_residuals` runs the hours: solids collect
-in the filters and leave with each wash; thickener feed is the least of what is stored, the
-thickener area at the rise rate, and the feed whose supernatant meets the return limit. In an
-outage nothing is returned and nothing is fed.
+`simulate_residuals` runs the hours, with three tanks: wash water, thickener feed and sludge. The
+return allowed in an hour is taken first by the lamella and then by the thickeners. In an outage
+nothing is returned. `size_for_zero_discharge` is for a plant with no discharge. Overflow is not an
+outcome there, so the storage is left unlimited and the largest volume held in each tank is the
+storage needed. If the stored volume is still rising at the end of the run by more than the
+tolerance in the register, the case is reported as not contained: no tank size holds it. Storage is
+governed by return outages and dirty water events, which have to be entered to be tested.
 
-`size_for_zero_discharge` is for a plant with no discharge. Overflow is not an outcome there, so
-the storage is left unlimited and the largest volume held is the storage needed. If the stored
-volume is still rising at the end of the run by more than the tolerance in the register, the
-case is reported as not contained: no tank size holds it, and the return flow or the thickeners
-have to be larger or the wash water less. Storage is governed by return outages and dirty water
-events, which have to be entered to be tested.
+The sludge concentrations, the lamella and centrifuge performance and the thickener rise rate are
+planning values to confirm with suppliers.
 
 ## 5. What can and cannot be relied on
 
@@ -376,7 +379,7 @@ events, which have to be entered to be tested.
 | Filter run length and capacity | **Uncalibrated.** The deposit parameters are illustrative. Use it to rank raw water conditions and to see when output becomes limited; calibrate against plant run lengths before relying on the numbers. |
 | Clarifier carryover to the filters | Planning values, the same for most clarifiers. |
 | Option scores and weights | Judgement. They rank options consistently; they do not measure anything. Options within a few tenths of each other are level. |
-| Residuals balance | A water and solids balance, which closes. The thickener is a capture share and a thickened concentration, not a settling model, and the rise rate is a planning value. Washes are spread evenly through the day. |
+| Residuals system and balance | The selection follows four stated rules. The balance closes on water and solids. Lamella, thickener and centrifuge are capture shares and concentrations, not settling or machine models; sludge concentrations by clarifier are planning values to confirm with suppliers. Washes are spread evenly through the day. |
 | Bill of quantities | Standard sizing rules, to concept accuracy. Proprietary clarifiers should be re-sized on supplier rates. |
 | Chemical doses | Typical values with stepped adjustments. Not a substitute for jar testing. |
 

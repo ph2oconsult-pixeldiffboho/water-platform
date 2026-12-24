@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-406 values in 9 groups. The basis of calculation document explains how they are used.
+409 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -13,7 +13,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | Source | Values |
 |---|---|
 | guideline | 27 |
-| planning value | 182 |
+| planning value | 185 |
 | score | 89 |
 | standard | 92 |
 | stoichiometry | 3 |
@@ -257,15 +257,18 @@ Code: `engine/solids.py, engine/filter_capacity.py, engine/residuals_balance.py`
 | Filter capacity: sand_mm | 0.55 |  | planning value |
 | Filter capacity: temp_c | 15 |  | planning value |
 | Filter capacity: washwater_high_pct | 10 |  | planning value |
-| Residuals balance: thickener_capture | 0.95 |  | planning value |
-| Residuals balance: thickened_solids_pct | 2 |  | planning value |
+| Residuals balance: return_cap_share | 0.1 |  | planning value |
+| Residuals balance: direct_dewatering_min_pct | 2 |  | planning value |
+| Residuals balance: clarifier_sludge_pct_by_type | sedimentation 0.5; daf 3; daff 0.5; densadeg 3; actiflo 0.1; actiflo_carb 0.1 |  | planning value |
 | Residuals balance: clarifier_sludge_pct | 0.5 |  | planning value |
-| Residuals balance: clarifier_sludge_pct_by_type | sedimentation 0.5; daf 2; daff 0.5; densadeg 3; actiflo 0.1; actiflo_carb 0.1 |  | planning value |
 | Residuals balance: lamella_sludge_share | 0.05 |  | planning value |
 | Residuals balance: lamella_capture | 0.9 |  | planning value |
+| Residuals balance: thickener_capture | 0.95 |  | planning value |
+| Residuals balance: thickened_solids_pct | 2 |  | planning value |
 | Residuals balance: thickener_rise_m_h | 1 |  | planning value |
+| Residuals balance: centrifuge_capture | 0.95 |  | planning value |
+| Residuals balance: cake_solids_pct | 20 |  | planning value |
 | Residuals balance: contained_tolerance | 0.005 |  | planning value |
-| Residuals balance: return_high_share | 0.1 |  | planning value |
 | Residuals balance: longest_filter_run_h | 72 |  | planning value |
 
 ## Sizing rules for the bill of quantities
