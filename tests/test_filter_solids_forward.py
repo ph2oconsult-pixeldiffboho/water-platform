@@ -227,10 +227,10 @@ def test_surface_headloss_follows_the_hydroxide_share():
 def test_low_colour_water_lowers_the_surface_resistance():
     cf = S.direct_filtration_colour_factor
     assert cf() == cf(15) == cf(40) == 1.0
-    assert abs(cf(7.5) - 0.25) < 1e-12 and cf(7) > 0.2 and cf(3) == cf(0) == 0.2
+    assert abs(cf(7.5) - 0.5 ** 1.75) < 1e-12 and 0.25 < cf(7) < 0.28 and cf(3) == cf(0) == 0.25
     base = S.direct_filtration_params("alum", 0.4, 1.5)
     low = S.direct_filtration_params("alum", 0.4, 1.5, 7.5)
-    assert abs(low["alpha_surface_m_per_kg"] - 0.25 * base["alpha_surface_m_per_kg"]) < 1
+    assert abs(low["alpha_surface_m_per_kg"] - 0.5 ** 1.75 * base["alpha_surface_m_per_kg"]) < 1
     assert {k: v for k, v in low.items() if k != "alpha_surface_m_per_kg"} == {k: v for k, v in base.items() if k != "alpha_surface_m_per_kg"}
     filt = dict(DESIGNER_DEFAULTS["D2"]["filter"])
     run = lambda col: S.assess_solids_forward(filt, 120.0, 4.0, available_head=2.5, params=dict(
@@ -246,7 +246,10 @@ def test_surface_share_falls_with_top_layer_grain_size():
     sh = S.direct_filtration_surface_share
     assert sh() == sh(1.5) == 0.5                                   # the fitted media
     assert sh(0.7) == 0.8                                            # capped for fine media
-    assert abs(sh(2.0) - 0.5 * (1.5 / 2.0) ** 1.5) < 1e-12 and 0.2 < sh(2.6) < 0.25
+    assert abs(sh(2.0) - 0.5 * (1.5 / 2.0) ** 1.25) < 1e-12 and 0.24 < sh(2.6) < 0.27
+    ff = S.direct_filtration_fine_media_factor
+    assert ff() == ff(1.5) == ff(2.6) == 1.0 and abs(ff(0.5) * sh(0.5) - 0.5 * 3.0 ** 1.25) < 1e-12   # share x resistance keeps the trend
+    assert abs(S.direct_filtration_params("alum", 0.5, 0.5)["alpha_surface_m_per_kg"] - 1.5e10 * ff(0.5)) < 1
     assert sh(1.0) > sh(1.5) > sh(2.0) > sh(2.6)
     assert S.direct_filtration_params("alum", 0.5, 2.6)["surface_share"] == sh(2.6)
     lay = lambda d: [{"media": "sand", "depth": 1.5, "d_mm": d, "uc": 1.3, "porosity": 0.42}]
@@ -307,13 +310,31 @@ def test_default_capture_coefficients():
     assert cells[0]["pore_fill_fraction"] == 0.15 and cells[1]["pore_fill_fraction"] == 0.10
 
 
+def test_default_clean_bed_formula_matches_the_supplier_curves():
+    from apps.drinking_water_app.filter_comparator.engine import physics as P
+    v = 10 / 3600
+    for med, d, uc, eps, grade in (("anthracite", 1.00, 1.30, 0.49, "aqua-cite-0.8-1.6"),
+                                   ("anthracite", 1.50, 1.50, 0.48, "aqua-cite-1.2-2.0"),
+                                   ("garnet", 0.45, 1.40, 0.45, "aqua-garco-0.3-0.6")):
+        lay = [{"media": med, "depth": 1.0, "d_mm": d, "uc": uc, "porosity": eps}]
+        formula = P.clean_bed_headloss(lay, v, temp_C=10)
+        supplier = P.supplier_headloss_per_m(grade, v, 10)
+        assert formula["ucCorrectionApplied"] is False and formula["shapeFactorApplied"] is False
+        assert abs(formula["total_m"] / supplier - 1.0) < 0.15, (grade, formula["total_m"], supplier)
+        both = P.clean_bed_headloss(lay, v, temp_C=10, apply_uc_correction=True, apply_shape_factor=True)["total_m"]
+        assert both / supplier > 2.5                                  # the two multipliers together double count
+    sand = [{"media": "sand", "depth": 1.0, "d_mm": 0.50, "uc": 1.40, "porosity": 0.40}]
+    ratio = P.clean_bed_headloss(sand, v, temp_C=10)["total_m"] / P.supplier_headloss_per_m("aqua-sand-0.4-0.8", v, 10)
+    assert 1.3 < ratio < 2.6                                          # still high for sand: known, conservative
+    assert DESIGNER_DEFAULTS["D1"]["filter"]["applyUCCorrection"] is False
+
+
 def test_clean_bed_agrees_with_the_existing_engine():
     f = DESIGNER_DEFAULTS["D2"]["filter"]
     a = S.assess_solids_forward(f, 120.0, 10.0)
     n = a["modes"]["N"]
     v = n["u_m_h"] / 3600.0
-    cb = clean_bed_headloss(f["mediaLayers"], v, equation=f["cleanBedEquation"], apply_uc_correction=True,
-                            temp_C=f["temp_C"])["total_m"]
+    cb = clean_bed_headloss(f["mediaLayers"], v, equation=f["cleanBedEquation"], temp_C=f["temp_C"])["total_m"]
     assert abs(n["clean_bed_m"] - cb) < 1e-3
     b = n["head_budget"]
     assert abs(n["E_m"] - (f["drivingHead_m"] - b["cleanbed_m"] - b["underdrain_m"] - b["appurt_m"])) < 1e-9

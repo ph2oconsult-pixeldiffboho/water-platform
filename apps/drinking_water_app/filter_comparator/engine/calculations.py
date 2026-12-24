@@ -321,7 +321,8 @@ def head_budget_curve(filt, flow_MLD, k_multiplier=1.0, k_max_kgm2=8.0):
         v = filtration_velocity(flow_MLD, area)
         cb = clean_bed_headloss(
             filt["mediaLayers"], v, equation=filt["cleanBedEquation"],
-            apply_uc_correction=filt.get("applyUCCorrection") is not False,
+            apply_uc_correction=filt.get("applyUCCorrection") is True,
+                            apply_shape_factor=filt.get("applyShapeFactor") is True,
             temp_C=filt.get("temp_C", 10))
         ud_h = underdrain_headloss(filt["underdrain"], v)
         fixed = cb["total_m"] + ud_h + (filt.get("appurtenanceLoss_m") or 0)

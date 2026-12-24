@@ -151,7 +151,8 @@ def redundancy_matrix(filt, design_flow_MLD, peak_flow_MLD,
 
             clean_bed = clean_bed_headloss(
                 filt["mediaLayers"], v_m_s, equation=filt["cleanBedEquation"],
-                apply_uc_correction=filt.get("applyUCCorrection") is not False,
+                apply_uc_correction=filt.get("applyUCCorrection") is True,
+                            apply_shape_factor=filt.get("applyShapeFactor") is True,
                 temp_C=filt.get("temp_C", 10))
             d_h_under = underdrain_headloss(filt["underdrain"], v_m_s)
             d_h_load = mints_tien_load(sigma_eff)

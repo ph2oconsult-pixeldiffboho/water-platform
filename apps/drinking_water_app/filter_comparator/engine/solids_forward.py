@@ -127,32 +127,38 @@ DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
 # cent of one value.
 #
 # The resistance also falls on low-colour water. A limed, low-colour upland water (about
-# 7 Hazen) gave deposits about five times less resistant per unit of hydroxide than the
+# 7 Hazen) gave deposits about four times less resistant per unit of hydroxide than the
 # coloured waters, in two separate trials (ferric and alum, 6 and 15 m/h, with and without
-# polymer). The resistance is therefore multiplied by (colour / 15 Hazen)^2, held between 0.2
-# and 1. One unlimed, low-colour river water did not follow this and behaved like the coloured
-# waters; it was left out of the fit, so on raw, flashy river water of low colour the factor
-# may make runs look up to five times longer than they will be. Treat run lengths from the set
-# as planning estimates.
+# polymer). The resistance is therefore multiplied by (colour / 15 Hazen)^1.75, held between
+# 0.25 and 1. One unlimed, low-colour river water did not follow this and behaved like the
+# coloured waters; it was left out of the fit, so on raw, flashy river water of low colour the
+# factor may make runs look up to four times longer than they will be. Treat run lengths from
+# the set as planning estimates.
 #
 # The surface share depends on the grain size of the top media layer. In a side-by-side trial of
 # seven media on one coagulated water, fine sand took the deposit at its surface while coarse
 # media let it penetrate, and the share needed to reproduce the time to terminal headloss fell
-# roughly as grain size to the power -1.5 (0.5 at 0.7 mm, about 0.2 at 1.5 mm, under 0.1 at
-# 2 mm and above). The 0.5 fitted above belongs to a 1.5 mm anthracite cap with polymer, so the
-# share is anchored there and follows that trend, capped at 0.8 for finer media. The trend came
-# from ferric without polymer and the anchor from alum with polymer: the trend is assumed to
-# carry across. Filtration rate probably acts the same way (deeper penetration at higher
+# with grain size. The 0.5 fitted above belongs to a 1.5 mm anthracite cap with polymer, so the
+# share is anchored there and follows grain size to the power -1.25. It is capped at 0.8; for
+# finer media the part of the trend the cap removes is carried by the surface resistance
+# instead (a surface deposit on fine media is also more resistant), so the product of share and
+# resistance keeps following the trend. The trend came from ferric without polymer and the
+# anchor from alum with polymer: the trend is assumed to carry across. With these values twelve
+# cases at two sites (three coloured waters; alum at 15 m/h and ferric on seven media on the
+# low-colour water) were within about 40 per cent on run length; the colour factor and the
+# grain size exponent were fitted to those cases, with the measured runs weighted above the
+# extrapolated ones. The fits use this module's default clean-bed headloss (spheres of the
+# effective size, no shape or uniformity multipliers); they would need refitting on another. Filtration rate probably acts the same way (deeper penetration at higher
 # rates); above about 8 m/h the set is outside its evidence and is likely to run short.
 DIRECT_FILTRATION_RHO_D_KG_M3 = 12.0
 DIRECT_FILTRATION_SURFACE_SHARE_REF_GRAIN_MM = 1.5
-DIRECT_FILTRATION_SURFACE_SHARE_GRAIN_EXPONENT = 1.5
+DIRECT_FILTRATION_SURFACE_SHARE_GRAIN_EXPONENT = 1.25
 DIRECT_FILTRATION_SURFACE_SHARE_MAX = 0.8
 DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG = 3.0e10
 DIRECT_FILTRATION_TYPICAL_HYDROXIDE_FRACTION = 0.5
 DIRECT_FILTRATION_COLOUR_REF_HAZEN = 15.0
-DIRECT_FILTRATION_COLOUR_EXPONENT = 2.0
-DIRECT_FILTRATION_COLOUR_FACTOR_MIN = 0.2
+DIRECT_FILTRATION_COLOUR_EXPONENT = 1.75
+DIRECT_FILTRATION_COLOUR_FACTOR_MIN = 0.25
 DIRECT_FILTRATION_PARAMS = {
     "rho_d_kg_m3": DIRECT_FILTRATION_RHO_D_KG_M3,
     "m_exponent": 1.0,
@@ -217,8 +223,19 @@ def direct_filtration_surface_share(top_grain_mm=None):
         return base
     if top_grain_mm <= 0:
         raise ValueError("grain size must be above zero")
-    s = base * (DIRECT_FILTRATION_SURFACE_SHARE_REF_GRAIN_MM / float(top_grain_mm)) ** DIRECT_FILTRATION_SURFACE_SHARE_GRAIN_EXPONENT
-    return min(DIRECT_FILTRATION_SURFACE_SHARE_MAX, s)
+    return min(DIRECT_FILTRATION_SURFACE_SHARE_MAX, _uncapped_surface_share(top_grain_mm))
+
+
+def _uncapped_surface_share(top_grain_mm):
+    return (DIRECT_FILTRATION_PARAMS["surface_share"]
+            * (DIRECT_FILTRATION_SURFACE_SHARE_REF_GRAIN_MM / float(top_grain_mm)) ** DIRECT_FILTRATION_SURFACE_SHARE_GRAIN_EXPONENT)
+
+
+def direct_filtration_fine_media_factor(top_grain_mm=None):
+    """Multiplier on the surface resistance for media fine enough that the surface share is capped."""
+    if top_grain_mm is None:
+        return 1.0
+    return _uncapped_surface_share(top_grain_mm) / direct_filtration_surface_share(top_grain_mm)
 
 
 def direct_filtration_params(coagulant="alum", hydroxide_share=None, top_grain_mm=None, colour_hazen=None):
@@ -241,7 +258,8 @@ def direct_filtration_params(coagulant="alum", hydroxide_share=None, top_grain_m
         raise ValueError("hydroxide share must be between 0 and 1")
     p = dict(DIRECT_FILTRATION_PARAMS)
     p["alpha_surface_m_per_kg"] = (DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG * share
-                                   * direct_filtration_colour_factor(colour_hazen))
+                                   * direct_filtration_colour_factor(colour_hazen)
+                                   * direct_filtration_fine_media_factor(top_grain_mm))
     p["surface_share"] = direct_filtration_surface_share(top_grain_mm)
     p["pore_fill_fraction"] = dict(p["pore_fill_fraction"])
     p["compactness"] = DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
@@ -252,12 +270,13 @@ def default_lambda0(d_mm):
     return LAMBDA0_TIMES_D_MM / d_mm if d_mm and d_mm > 0 else 0.0
 
 
-def build_cells(media_layers, v_m_s, equation="kozeny-carman", apply_uc_correction=True,
-                temp_C=10, rho_d=DEFAULTS["rho_d_kg_m3"], clean_bed_scale=1.0):
+def build_cells(media_layers, v_m_s, equation="kozeny-carman", apply_uc_correction=False,
+                temp_C=10, rho_d=DEFAULTS["rho_d_kg_m3"], clean_bed_scale=1.0, apply_shape_factor=False):
     """Layer properties for the solver. Each mediaLayers entry may override the capture
     defaults with 'lambda0_per_m' and 'pore_fill_fraction'."""
     cb = clean_bed_headloss(media_layers, v_m_s, equation=equation,
-                            apply_uc_correction=apply_uc_correction, temp_C=temp_C)
+                            apply_uc_correction=apply_uc_correction, temp_C=temp_C,
+                            apply_shape_factor=apply_shape_factor)
     out = []
     for layer, res in zip(media_layers, cb["layers"]):
         eps = layer["porosity"]
@@ -417,7 +436,8 @@ def assess_solids_forward(filt, flow_MLD, feed_tss_mgL, available_head=None, dri
         v = filtration_velocity(flow_MLD, total_filter_area(n_serv, filt["areaPerFilter_m2"]))
         u = v * 3600.0
         cells = build_cells(layers, v, equation=filt.get("cleanBedEquation", "kozeny-carman"),
-                            apply_uc_correction=filt.get("applyUCCorrection") is not False,
+                            apply_uc_correction=filt.get("applyUCCorrection") is True,
+                            apply_shape_factor=filt.get("applyShapeFactor") is True,
                             temp_C=temp_C, rho_d=p["rho_d_kg_m3"], clean_bed_scale=p["clean_bed_scale"])
         clean = sum(c["i0"] * c["depth_m"] for c in cells)
         ud = underdrain_headloss(filt["underdrain"], v)
@@ -454,7 +474,8 @@ def mints_tien_forward(filt, flow_MLD, feed_tss_mgL, removal_pct=98.0, k_multipl
     n_serv = n_in_service or filt["numFilters"]
     v = filtration_velocity(flow_MLD, total_filter_area(n_serv, filt["areaPerFilter_m2"]))
     cb = clean_bed_headloss(filt["mediaLayers"], v, equation=filt.get("cleanBedEquation", "kozeny-carman"),
-                            apply_uc_correction=filt.get("applyUCCorrection") is not False,
+                            apply_uc_correction=filt.get("applyUCCorrection") is True,
+                            apply_shape_factor=filt.get("applyShapeFactor") is True,
                             temp_C=filt.get("temp_C", 10))["total_m"]
     ud = underdrain_headloss(filt["underdrain"], v)
     e = available_head if available_head is not None else (

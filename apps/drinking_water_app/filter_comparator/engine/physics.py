@@ -171,20 +171,31 @@ UNDERDRAIN_LIBRARY = {
 # =========================================================================
 
 
-def headloss_kozeny_carman(layer, v_m_s, temp_C=DEFAULT_TEMP_C):
+# BASIS OF THE DEFAULT. d_mm is the effective size (d10). Checked against the supplier curves
+# held below (three anthracite and garnet grades), spheres of the effective size reproduce the
+# measured clean-bed headloss within about 10 per cent; for two sand grades and one pilot sand
+# bed they are 1.4 to 2.4 times high. Multiplying by the shape factor (1 / sphericity^2) and
+# the uniformity correction as well double counts, because the effective size is already the
+# fine end of the grading: together they made the formula 2.7 to 5.7 times the supplier
+# curves. Both are therefore off by default and kept as options.
+def _shape(layer, apply_shape_factor):
+    return MEDIA_LIBRARY[layer["media"]]["sphericity"] if apply_shape_factor else 1.0
+
+
+def headloss_kozeny_carman(layer, v_m_s, temp_C=DEFAULT_TEMP_C, apply_shape_factor=False):
     """Kozeny-Carman (Crittenden 2012 Eq 11-39)."""
     eps = layer["porosity"]
-    phi = MEDIA_LIBRARY[layer["media"]]["sphericity"]
+    phi = _shape(layer, apply_shape_factor)
     d = layer["d_mm"] / 1000
     mu = water_dynamic_viscosity(temp_C)
     rho = water_density(temp_C)
     return (180 * mu * (1 - eps) ** 2 * v_m_s) / (rho * G * eps ** 3 * phi ** 2 * d ** 2)
 
 
-def headloss_ergun(layer, v_m_s, temp_C=DEFAULT_TEMP_C):
+def headloss_ergun(layer, v_m_s, temp_C=DEFAULT_TEMP_C, apply_shape_factor=False):
     """Ergun (Crittenden 2012 Eq 11-40)."""
     eps = layer["porosity"]
-    phi = MEDIA_LIBRARY[layer["media"]]["sphericity"]
+    phi = _shape(layer, apply_shape_factor)
     d = layer["d_mm"] / 1000
     mu = water_dynamic_viscosity(temp_C)
     rho = water_density(temp_C)
@@ -193,10 +204,10 @@ def headloss_ergun(layer, v_m_s, temp_C=DEFAULT_TEMP_C):
     return viscous + inertial
 
 
-def headloss_rose(layer, v_m_s, temp_C=DEFAULT_TEMP_C):
+def headloss_rose(layer, v_m_s, temp_C=DEFAULT_TEMP_C, apply_shape_factor=False):
     """Rose (Cleasby & Logsdon 1999)."""
     eps = layer["porosity"]
-    phi = MEDIA_LIBRARY[layer["media"]]["sphericity"]
+    phi = _shape(layer, apply_shape_factor)
     d = layer["d_mm"] / 1000
     nu = water_kinematic_viscosity(temp_C)
     Re = (v_m_s * d) / (eps * nu)
@@ -321,7 +332,7 @@ def uc_correction_factor(uc):
 
 
 def clean_bed_headloss(layers, velocity_m_s, equation="kozeny-carman",
-                       apply_uc_correction=True, temp_C=DEFAULT_TEMP_C):
+                       apply_uc_correction=False, temp_C=DEFAULT_TEMP_C, apply_shape_factor=False):
     fn = CLEAN_BED_EQS.get(equation)
     if fn is None:
         raise ValueError("Unknown equation: %s" % equation)
@@ -334,7 +345,7 @@ def clean_bed_headloss(layers, velocity_m_s, equation="kozeny-carman",
             correction = 1.0
             source = "supplier:" + grade
         else:
-            d_h_per_l_uniform = fn(layer, velocity_m_s, temp_C)
+            d_h_per_l_uniform = fn(layer, velocity_m_s, temp_C, apply_shape_factor=apply_shape_factor)
             uc = layer.get("uc")
             if uc is None:
                 uc = 1.0
@@ -356,6 +367,7 @@ def clean_bed_headloss(layers, velocity_m_s, equation="kozeny-carman",
         "total_m_uniform": sum(l["dH_m_uniform"] for l in layer_results),
         "layers": layer_results,
         "ucCorrectionApplied": apply_uc_correction,
+        "shapeFactorApplied": apply_shape_factor,
         "temp_C": temp_C,
         "mu_Pa_s": water_dynamic_viscosity(temp_C),
         "rho_kg_m3": water_density(temp_C),

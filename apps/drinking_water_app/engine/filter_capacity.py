@@ -81,7 +81,7 @@ def _comparator_filter(f: Dict[str, Any], cb: CapacityBasis) -> Dict[str, Any]:
         "mediaLayers": [{"media": m["media"], "depth": float(m["depth_m"]), "d_mm": float(m["d_mm"]),
                          "uc": float(m.get("uc", 1.4)), "porosity": float(m.get("porosity", porosity.get(m["media"], 0.42)))}
                         for m in f["media"]],
-        "underdrain": "block", "cleanBedEquation": "kozeny-carman", "applyUCCorrection": True,
+        "underdrain": "block", "cleanBedEquation": "kozeny-carman", "applyUCCorrection": False,
         "temp_C": cb.temp_c, "drivingHead_m": float(f.get("available_head_m") or cb.available_head_m) + 0.5,
         "appurtenanceLoss_m": 0.15,
     }
