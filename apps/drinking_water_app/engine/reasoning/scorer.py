@@ -175,6 +175,13 @@ DAF_FIT = {
 }
 
 
+# How the criteria combine. Tier 1 is a gate: an option that fails it scores zero.
+TIER2_WEIGHTS = {"variability_robustness": 0.35, "event_response": 0.25, "barrier_redundancy": 0.25, "operability": 0.15}
+TIER3_WEIGHTS = {"energy_demand": 0.25, "chemical_demand": 0.25, "residuals_burden": 0.30, "footprint": 0.20}
+TIER4_WEIGHTS = {"capex": 0.35, "opex": 0.30, "expandability": 0.15, "delivery_risk": 0.20}
+OVERALL_WEIGHTS = {"tier2": 0.50, "tier3": 0.30, "tier4": 0.20}
+STRENGTH_THRESHOLDS = {"strong": 7.5, "moderate": 6.0, "conditional": 4.5}
+
 # DAF is housed in a building over the cells; Densadeg and Actiflo are not.
 DAF_BUILDING_FOOTPRINT_PENALTY = 1
 # DAFF is housed too, but one structure replaces the DAF cells and the filter block,
@@ -318,8 +325,7 @@ def score_archetypes(
             s.operability = max(1, s.operability - 2)
 
         s.tier2_score = round(
-            (s.variability_robustness * 0.35 + s.event_response * 0.25 +
-             s.barrier_redundancy * 0.25 + s.operability * 0.15), 1
+            sum(getattr(s, k) * w for k, w in TIER2_WEIGHTS.items()), 1
         )
 
         # Tier 3
@@ -342,8 +348,7 @@ def score_archetypes(
             s.residuals_burden = max(1, s.residuals_burden - SOFTENING_RESIDUALS_PENALTY)
 
         s.tier3_score = round(
-            (s.energy_demand * 0.25 + s.chemical_demand * 0.25 +
-             s.residuals_burden * 0.30 + s.footprint * 0.20), 1
+            sum(getattr(s, k) * w for k, w in TIER3_WEIGHTS.items()), 1
         )
 
         # Tier 4
@@ -355,14 +360,14 @@ def score_archetypes(
         from core.costing.cost_mode import costs_enabled
         if costs_enabled():
             s.tier4_score = round(
-                (s.capex * 0.35 + s.opex * 0.30 +
-                 s.expandability * 0.15 + s.delivery_risk * 0.20), 1
+                sum(getattr(s, k) * w for k, w in TIER4_WEIGHTS.items()), 1
             )
         else:
             # Costs off: tier 4 is expandability and delivery risk only, in their
             # original 15:20 proportion.
             s.tier4_score = round(
-                (s.expandability * 0.15 + s.delivery_risk * 0.20) / 0.35, 1
+                (s.expandability * TIER4_WEIGHTS["expandability"] + s.delivery_risk * TIER4_WEIGHTS["delivery_risk"])
+                / (TIER4_WEIGHTS["expandability"] + TIER4_WEIGHTS["delivery_risk"]), 1
             )
 
         # Overall (Tier 1 gates, then weighted Tier 2–4)
@@ -371,14 +376,15 @@ def score_archetypes(
             s.recommendation_strength = "not_recommended"
         else:
             s.overall_score = round(
-                s.tier2_score * 0.50 + s.tier3_score * 0.30 + s.tier4_score * 0.20,
+                s.tier2_score * OVERALL_WEIGHTS["tier2"] + s.tier3_score * OVERALL_WEIGHTS["tier3"]
+                + s.tier4_score * OVERALL_WEIGHTS["tier4"],
                 1
             )
-            if s.overall_score >= 7.5:
+            if s.overall_score >= STRENGTH_THRESHOLDS["strong"]:
                 s.recommendation_strength = "strong"
-            elif s.overall_score >= 6.0:
+            elif s.overall_score >= STRENGTH_THRESHOLDS["moderate"]:
                 s.recommendation_strength = "moderate"
-            elif s.overall_score >= 4.5:
+            elif s.overall_score >= STRENGTH_THRESHOLDS["conditional"]:
                 s.recommendation_strength = "conditional"
             else:
                 s.recommendation_strength = "not_recommended"

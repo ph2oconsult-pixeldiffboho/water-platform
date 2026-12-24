@@ -242,17 +242,22 @@ def test_filtration_credit_is_conditional_on_filtered_turbidity():
     assert poor["treatment_performance"]["filtered_turbidity_ntu"] > 0.2 and cond
     # the credit stands, with the condition and what follows if it is not met
     assert poor["lrv"]["credited_high"]["protozoa"] == 3.5
-    assert (cond["full_credit_protozoa"], cond["reduced_credit_protozoa"]) == (3.5, 2.0)
-    assert cond["credited_if_not_met"]["protozoa"] == 2.0 and cond["meets_if_not_met"] is False
-    assert "0.2 NTU" in cond["message"] and "falls short" in cond["message"]
+    assert (cond["full_credit_protozoa"], cond["reduced_credit_protozoa"]) == (3.5, 0.0)
+    assert cond["credited_if_not_met"]["protozoa"] == 0.0 and cond["meets_if_not_met"] is False
+    assert "0.2 NTU target" in cond["message"] and "not supported" in cond["message"] and "falls short" in cond["message"]
+    assert (L.ADWG_FILTERED_TURBIDITY_CRITICAL_NTU, cond["critical_limit_ntu"], cond["above_critical_limit"]) == (0.5, 0.5, False)
+    worse = _res(DIRECT, dict(POOR, turbidity_ntu=20.0), adwg_source_category=3)["lrv"]["condition"]
+    assert worse["above_critical_limit"] is True and "0.5 NTU critical limit" in worse["message"]
     assert cond["message"] in poor["regulatory"]["issues"] and cond["message"] in poor["risk"]["water_quality_risk_flags"]
-    # with UV the train still meets its targets on the reduced credit, and says so
-    uv = _res(DIRECT[:2] + ["uv_disinfection", "chlorination"], POOR, adwg_source_category=3)
-    assert uv["lrv"]["condition"]["meets_if_not_met"] is True and "still meets the targets" in uv["lrv"]["condition"]["message"]
+    # with UV the train still meets its protozoa target without the filtration credit, and says so
+    uv = _res(DIRECT[:2] + ["uv_disinfection", "chlorination"], POOR, adwg_source_category=2)
+    assert uv["lrv"]["condition"]["meets_if_not_met"] is True and "still meets its targets without it" in uv["lrv"]["condition"]["message"]
+    assert uv["lrv"]["condition"]["credited_if_not_met"] == {"protozoa": 4.0, "bacteria": 8.0, "virus": 4.5}
     # clarification ahead of the filters brings the filtered water inside 0.2 NTU
     assert _res(WITH_DAF, POOR, adwg_source_category=3)["lrv"]["condition"] is None
-    # combined or grab monitoring already takes the lower credit: nothing further to condition
-    assert _res(DIRECT, POOR, adwg_source_category=3, filter_turbidity_monitoring="combined_or_grab")["lrv"]["condition"] is None
+    # the 0.2 NTU target applies under combined or grab monitoring as well
+    grab = _res(DIRECT, POOR, adwg_source_category=3, filter_turbidity_monitoring="combined_or_grab")["lrv"]["condition"]
+    assert grab and grab["full_credit_protozoa"] == 2.0
 
 
 def test_manganese_health_and_aesthetic_guidelines():

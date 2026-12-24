@@ -28,6 +28,115 @@ from .constants import (
 HIGH_RATE_CLARIFIER_ALGAE_LIMIT = 200_000    # cells/mL
 
 
+# Fraction of each parameter removed by each step, applied in series. Screening estimates.
+REMOVAL_EFFICACY = {
+    # Each entry: {param: fractional removal achievable}
+    "screening": {"turbidity_ntu": 0.05, "algal_cells_ml": 0.10},
+    "coagulation_flocculation": {"turbidity_ntu": 0.60, "toc_mg_l": 0.25, "colour_hu": 0.50, "algal_cells_ml": 0.50},
+    "daf": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+    "sedimentation": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.50, "toc_mg_l": 0.15},
+    # Algae removal level with DAF inside the 200,000 cells/mL range; better on turbidity
+    "densadeg": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+    "actiflo": {"turbidity_ntu": 0.93, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+    # DAF followed by its own filter bed, in one cell: the two removals in series
+    "daff": {"turbidity_ntu": 0.97, "algal_cells_ml": 0.985, "toc_mg_l": 0.28, "manganese_mg_l": 0.55},
+    "rapid_gravity_filtration": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.90, "toc_mg_l": 0.10, "manganese_mg_l": 0.55, "iron_mg_l": 0.80},
+    "slow_sand_filtration": {"turbidity_ntu": 0.85, "algal_cells_ml": 0.95, "toc_mg_l": 0.30},
+    "mf_uf": {"turbidity_ntu": 0.9995, "algal_cells_ml": 0.9995, "toc_mg_l": 0.05},
+    "nf": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.70, "hardness_mg_l": 0.80, "toc_mg_l": 0.90, "colour_hu": 0.95},
+    "ro": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.97, "hardness_mg_l": 0.97, "toc_mg_l": 0.97, "colour_hu": 0.99},
+    "ozonation": {"toc_mg_l": 0.10, "colour_hu": 0.40, "algal_cells_ml": 0.30},
+    "bac": {"toc_mg_l": 0.40, "colour_hu": 0.30},
+    "gac": {"toc_mg_l": 0.50, "colour_hu": 0.50},
+    "aop": {"toc_mg_l": 0.60, "colour_hu": 0.60},
+    "pre_filter_chlorination": {
+        # Free Cl₂ dosed ahead of filters oxidises residual Mn²⁺ → MnO₂(s)
+        # MnO₂ is then captured in the filter bed
+        # Effective for residual Mn after KMnO₄ pre-ox or where pH is already elevated
+        # Engineering basis: ~60-75% of residual Mn removed per filter pass with Cl₂ pre-dosing
+        # Risk: chlorine ahead of filters can limit BAC performance — not used with biofiltration
+        "manganese_mg_l": 0.65,
+        "iron_mg_l": 0.60,
+    },
+    "chlorination": {},  # disinfection, not removal
+    "chloramination": {},
+    "uv_disinfection": {},
+    "sludge_thickening": {},
+    "actiflo_carb": {
+        "turbidity_ntu": 0.93, "algal_cells_ml": 0.95, "toc_mg_l": 0.50,
+        "colour_hu": 0.70, "iron_mg_l": 0.90, "manganese_mg_l": 0.70,
+    },  # Paper: 85-99% algae; PAC removes 98-99% geosmin, 86-89% MIB, 92-99% cyanotoxins
+    "kmno4_pre_oxidation": {
+        # KMnO₄ oxidises dissolved Mn²⁺→MnO₂(s), removed by subsequent coag+clarification+filtration
+        # Combined removal across full train (KMnO₄ + coag + RGF): ~95%
+        # Note: KMnO₄ efficacy alone is ~80%; the remaining MnO₂(s) is captured in filtration
+        # Prospect: 0.83 mg/L raw → 0.03 mg/L spec requires ~96% — achievable with optimised dose
+        "manganese_mg_l": 0.88,  # 88% assigned here; RGF adds further capture
+        "iron_mg_l": 0.75,
+        "algal_cells_ml": 0.20,
+    },
+    "polydadmac": {
+        # Coagulant aid — synergistic with FeCl₃, not standalone
+        # Incremental removal over primary coagulant already counted
+        "turbidity_ntu": 0.10,
+        "algal_cells_ml": 0.10,
+        "colour_hu": 0.10,
+    },
+    "greensand_filtration": {
+        # MnO₂-coated greensand media — catalytic oxidation of Mn²⁺ → MnO₂
+        # Requires either: (a) continuous KMnO₄ feed to regenerate media,
+        #                  (b) chlorination ahead of filter (Cl₂ regenerates MnO₂)
+        # Typical Mn removal: 90-95% in a dedicated greensand filter
+        # Also effective for Fe²⁺ oxidation and removal
+        # Prospect: not selected (Densadeg + pre-filter Cl₂ preferred at 750 MLD)
+        "manganese_mg_l": 0.92,
+        "iron_mg_l": 0.90,
+        "turbidity_ntu": 0.20,  # some turbidity capture but not primary purpose
+    },
+    "chemical_softening": {"hardness_mg_l": 0.75, "alkalinity_mg_l": 0.83, "tds_mg_l": 0.20, "iron_mg_l": 0.85, "manganese_mg_l": 0.85, "toc_mg_l": 0.15},
+    "brine_management": {},
+}
+
+# Fraction of iron removed by each step, applied in series.
+IRON_REMOVAL = {
+    "coagulation_flocculation": 0.70,
+    "sedimentation": 0.50,
+    "densadeg": 0.50,
+    "actiflo": 0.50,
+    "daff": 0.90,
+    "rapid_gravity_filtration": 0.90,
+    "mf_uf": 0.95,
+    "ro": 0.99,
+}
+
+# Specific energy of each step, kWh per ML treated: low, typical and high.
+TECH_ENERGY_KWH_ML = {
+    "screening": {"low": 2, "typical": 5, "high": 15},
+    "coagulation_flocculation": {"low": 5, "typical": 10, "high": 25},
+    "daf": {"low": 30, "typical": 55, "high": 90},
+    "sedimentation": {"low": 5, "typical": 10, "high": 25},
+    "densadeg": {"low": 15, "typical": 30, "high": 50},     # reactor turbine, sludge recirculation, scraper
+    "actiflo": {"low": 25, "typical": 45, "high": 80},      # mixers and microsand recirculation
+    "daff": {"low": 40, "typical": 75, "high": 130},        # DAF recycle and saturation plus filter washing
+    "rapid_gravity_filtration": {"low": 10, "typical": 20, "high": 40},
+    "slow_sand_filtration": {"low": 2, "typical": 5, "high": 12},
+    "mf_uf": {"low": 40, "typical": 70, "high": 120},
+    "nf": {"low": 150, "typical": 300, "high": 500},
+    "ro": {"low": 800, "typical": 1500, "high": 3000},
+    "ozonation": {"low": 20, "typical": 40, "high": 80},
+    "bac": {"low": 5, "typical": 10, "high": 25},
+    "gac": {"low": 5, "typical": 10, "high": 20},
+    "aop": {"low": 30, "typical": 70, "high": 150},
+    "chlorination": {"low": 2, "typical": 5, "high": 10},
+    "chloramination": {"low": 2, "typical": 5, "high": 10},
+    "uv_disinfection": {"low": 10, "typical": 25, "high": 60},
+    "sludge_thickening": {"low": 5, "typical": 15, "high": 40},
+    "actiflo_carb": {"low": 45, "typical": 75, "high": 120},   # microsand pump + PAC mixing
+    "chemical_softening": {"low": 20, "typical": 40, "high": 70},
+    "brine_management": {"low": 30, "typical": 80, "high": 200},
+}
+
+
 def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_water: dict, selected_technologies: list) -> dict:
     """
     Screen technologies for feasibility given plant type and source water quality.
@@ -224,84 +333,9 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
     for the selected treatment train.
     """
     # Working estimate of removal efficiencies per parameter
-    removal_efficacy = {
-        # Each entry: {param: fractional removal achievable}
-        "screening": {"turbidity_ntu": 0.05, "algal_cells_ml": 0.10},
-        "coagulation_flocculation": {"turbidity_ntu": 0.60, "toc_mg_l": 0.25, "colour_hu": 0.50, "algal_cells_ml": 0.50},
-        "daf": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
-        "sedimentation": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.50, "toc_mg_l": 0.15},
-        # Algae removal level with DAF inside the 200,000 cells/mL range; better on turbidity
-        "densadeg": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
-        "actiflo": {"turbidity_ntu": 0.93, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
-        # DAF followed by its own filter bed, in one cell: the two removals in series
-        "daff": {"turbidity_ntu": 0.97, "algal_cells_ml": 0.985, "toc_mg_l": 0.28, "manganese_mg_l": 0.55},
-        "rapid_gravity_filtration": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.90, "toc_mg_l": 0.10, "manganese_mg_l": 0.55, "iron_mg_l": 0.80},
-        "slow_sand_filtration": {"turbidity_ntu": 0.85, "algal_cells_ml": 0.95, "toc_mg_l": 0.30},
-        "mf_uf": {"turbidity_ntu": 0.9995, "algal_cells_ml": 0.9995, "toc_mg_l": 0.05},
-        "nf": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.70, "hardness_mg_l": 0.80, "toc_mg_l": 0.90, "colour_hu": 0.95},
-        "ro": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.97, "hardness_mg_l": 0.97, "toc_mg_l": 0.97, "colour_hu": 0.99},
-        "ozonation": {"toc_mg_l": 0.10, "colour_hu": 0.40, "algal_cells_ml": 0.30},
-        "bac": {"toc_mg_l": 0.40, "colour_hu": 0.30},
-        "gac": {"toc_mg_l": 0.50, "colour_hu": 0.50},
-        "aop": {"toc_mg_l": 0.60, "colour_hu": 0.60},
-        "pre_filter_chlorination": {
-            # Free Cl₂ dosed ahead of filters oxidises residual Mn²⁺ → MnO₂(s)
-            # MnO₂ is then captured in the filter bed
-            # Effective for residual Mn after KMnO₄ pre-ox or where pH is already elevated
-            # Engineering basis: ~60-75% of residual Mn removed per filter pass with Cl₂ pre-dosing
-            # Risk: chlorine ahead of filters can limit BAC performance — not used with biofiltration
-            "manganese_mg_l": 0.65,
-            "iron_mg_l": 0.60,
-        },
-        "chlorination": {},  # disinfection, not removal
-        "chloramination": {},
-        "uv_disinfection": {},
-        "sludge_thickening": {},
-        "actiflo_carb": {
-            "turbidity_ntu": 0.93, "algal_cells_ml": 0.95, "toc_mg_l": 0.50,
-            "colour_hu": 0.70, "iron_mg_l": 0.90, "manganese_mg_l": 0.70,
-        },  # Paper: 85-99% algae; PAC removes 98-99% geosmin, 86-89% MIB, 92-99% cyanotoxins
-        "kmno4_pre_oxidation": {
-            # KMnO₄ oxidises dissolved Mn²⁺→MnO₂(s), removed by subsequent coag+clarification+filtration
-            # Combined removal across full train (KMnO₄ + coag + RGF): ~95%
-            # Note: KMnO₄ efficacy alone is ~80%; the remaining MnO₂(s) is captured in filtration
-            # Prospect: 0.83 mg/L raw → 0.03 mg/L spec requires ~96% — achievable with optimised dose
-            "manganese_mg_l": 0.88,  # 88% assigned here; RGF adds further capture
-            "iron_mg_l": 0.75,
-            "algal_cells_ml": 0.20,
-        },
-        "polydadmac": {
-            # Coagulant aid — synergistic with FeCl₃, not standalone
-            # Incremental removal over primary coagulant already counted
-            "turbidity_ntu": 0.10,
-            "algal_cells_ml": 0.10,
-            "colour_hu": 0.10,
-        },
-        "greensand_filtration": {
-            # MnO₂-coated greensand media — catalytic oxidation of Mn²⁺ → MnO₂
-            # Requires either: (a) continuous KMnO₄ feed to regenerate media,
-            #                  (b) chlorination ahead of filter (Cl₂ regenerates MnO₂)
-            # Typical Mn removal: 90-95% in a dedicated greensand filter
-            # Also effective for Fe²⁺ oxidation and removal
-            # Prospect: not selected (Densadeg + pre-filter Cl₂ preferred at 750 MLD)
-            "manganese_mg_l": 0.92,
-            "iron_mg_l": 0.90,
-            "turbidity_ntu": 0.20,  # some turbidity capture but not primary purpose
-        },
-        "chemical_softening": {"hardness_mg_l": 0.75, "alkalinity_mg_l": 0.83, "tds_mg_l": 0.20, "iron_mg_l": 0.85, "manganese_mg_l": 0.85, "toc_mg_l": 0.15},
-        "brine_management": {},
-    }
+    removal_efficacy = REMOVAL_EFFICACY
 
-    iron_removal = {
-        "coagulation_flocculation": 0.70,
-        "sedimentation": 0.50,
-        "densadeg": 0.50,
-        "actiflo": 0.50,
-        "daff": 0.90,
-        "rapid_gravity_filtration": 0.90,
-        "mf_uf": 0.95,
-        "ro": 0.99,
-    }
+    iron_removal = IRON_REMOVAL
 
     # Combine removals (series)
     predicted = dict(source_water)
@@ -527,31 +561,7 @@ def calculate_energy(plant_type: str, flow_ML_d: float, selected_technologies: l
     Returns annual energy and cost at low/typical/high.
     """
     # Per-technology specific energy (kWh/ML)
-    tech_energy_kWh_ML = {
-        "screening": {"low": 2, "typical": 5, "high": 15},
-        "coagulation_flocculation": {"low": 5, "typical": 10, "high": 25},
-        "daf": {"low": 30, "typical": 55, "high": 90},
-        "sedimentation": {"low": 5, "typical": 10, "high": 25},
-        "densadeg": {"low": 15, "typical": 30, "high": 50},     # reactor turbine, sludge recirculation, scraper
-        "actiflo": {"low": 25, "typical": 45, "high": 80},      # mixers and microsand recirculation
-        "daff": {"low": 40, "typical": 75, "high": 130},        # DAF recycle and saturation plus filter washing
-        "rapid_gravity_filtration": {"low": 10, "typical": 20, "high": 40},
-        "slow_sand_filtration": {"low": 2, "typical": 5, "high": 12},
-        "mf_uf": {"low": 40, "typical": 70, "high": 120},
-        "nf": {"low": 150, "typical": 300, "high": 500},
-        "ro": {"low": 800, "typical": 1500, "high": 3000},
-        "ozonation": {"low": 20, "typical": 40, "high": 80},
-        "bac": {"low": 5, "typical": 10, "high": 25},
-        "gac": {"low": 5, "typical": 10, "high": 20},
-        "aop": {"low": 30, "typical": 70, "high": 150},
-        "chlorination": {"low": 2, "typical": 5, "high": 10},
-        "chloramination": {"low": 2, "typical": 5, "high": 10},
-        "uv_disinfection": {"low": 10, "typical": 25, "high": 60},
-        "sludge_thickening": {"low": 5, "typical": 15, "high": 40},
-        "actiflo_carb": {"low": 45, "typical": 75, "high": 120},   # microsand pump + PAC mixing
-        "chemical_softening": {"low": 20, "typical": 40, "high": 70},
-        "brine_management": {"low": 30, "typical": 80, "high": 200},
-    }
+    tech_energy_kWh_ML = TECH_ENERGY_KWH_ML
 
     totals = {"low": 0.0, "typical": 0.0, "high": 0.0}
     breakdown = {}
