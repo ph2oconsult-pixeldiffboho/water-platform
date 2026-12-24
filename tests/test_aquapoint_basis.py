@@ -97,7 +97,9 @@ def test_manual_shows_the_documents_and_the_current_options():
     src = (APP / "pages" / "page_08_manual.py").read_text()
     assert "BASIS_PATH.read_text()" in src and "REGISTER_PATH.read_text()" in src        # shown from the files, not copied
     assert "11 archetypes (A–K)" in src and "9 archetypes (A–I)" not in src
-    for word in ("DAFF (flotation over filtration)", "Densadeg", "Actiflo", "ADWG health-based targets basis"):
+    for word in ("DAFF (flotation over filtration)", "Densadeg", "Actiflo", "ADWG health-based targets basis",
+                 "### Residuals system", "capped at 10% of the raw water flow", "Only DAF and Densadeg sludge goes straight to the sludge tank",
+                 "Piling, ground improvement and anti-flotation measures are not included", "not a structural design"):
         assert word in src, word
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
