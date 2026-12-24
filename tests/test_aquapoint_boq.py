@@ -183,6 +183,29 @@ def test_carbon_contact_time_is_fifteen_minutes_with_all_contactors_in_service()
     assert _q(held, "BAC contactors: granular activated carbon, first fill", "C") > vol
 
 
+def test_ozone_ahead_of_biological_carbon_is_dosed_on_organic_carbon():
+    train = ["coagulation_flocculation", "sedimentation", "ozonation", "rapid_gravity_filtration", "bac", "chlorination"]
+    def kg_h(toc, techs=train):
+        _, _, boq = _case(techs=techs, flow=60.0, pf=1.0, toc_mg_l=toc)
+        gen = boq.find("Ozone generators", "C")
+        return float(re.search(r"([\d.]+) kg O₃/h", gen.basis).group(1)), gen.basis, boq
+    qh = 60.0 * 1000.0 / 24.0
+    low, basis, boq = kg_h(3.0)
+    assert abs(low - 3.0 * qh / 1000.0) < 0.06 and "1 mg per mg of raw water organic carbon (3 mg/L)" in basis
+    high, basis, _ = kg_h(9.0)
+    assert abs(high - 4.0 * qh / 1000.0) < 0.06 and "held at the 4 mg/L maximum" in basis               # capped
+    alone, basis, _ = kg_h(9.0, [t for t in train if t != "bac"])
+    assert abs(alone - 2.5 * qh / 1000.0) < 0.06 and "2.5 mg/L applied dose" in basis                   # no biological carbon after it
+    assert abs(_q(boq, "Ozone", "F") - 3.0 * 60.0 * 365.0 / 1000.0) < 0.1
+    # a sand layer under the carbon, 0.3 m, for biological carbon only
+    sand = boq.find("BAC contactors: sand support layer, first fill", "C")
+    area = _q(boq, "BAC contactors: bed area installed", "B")
+    assert abs(sand.quantity - 0.3 * area) < 0.01 and "over 0.3 m of sand" in boq.find("BAC contactors", "B").basis + " ".join(
+        i.basis for i in boq.items if i.description == "BAC contactors")
+    _, _, gac = _case(techs=["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "gac", "chlorination"], flow=60.0, pf=1.0)
+    assert gac.find("sand support layer", "C") is None
+
+
 def test_residuals_units_follow_the_clarifier():
     from apps.drinking_water_app.engine import run_full_analysis
     def build(clar):

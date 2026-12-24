@@ -103,7 +103,10 @@ class DWBasis:
     elements_per_vessel: int = 7
     max_vessels_per_train: int = 60
     # oxidation and disinfection
-    ozone_dose_mg_l: float = 2.5
+    ozone_dose_mg_l: float = 2.5                  # applied dose where ozone is not followed by biological carbon, or the organic carbon is not given
+    ozone_per_mg_toc: float = 1.0                 # ozone ahead of biological carbon: mg of ozone per mg of raw water organic carbon
+    ozone_dose_max_mg_l: float = 4.0              # and no more than this
+    bac_support_sand_m: float = 0.3               # sand layer under the carbon in a biological carbon contactor
     ozone_contact_min: float = 10.0
     ozone_swd_m: float = 6.0
     ozone_kwh_per_kg: float = 10.0
@@ -174,7 +177,8 @@ class DWBasis:
             f"RO: {self.ro_flux_lmh:g} L/m²·h, {self.ro_recovery:.0%} recovery, feed pressure = concentrate osmotic pressure "
             f"(0.7 bar per 1,000 mg/L) + 7 bar, at least 10 bar. "
             f"Spiral-wound elements of {self.element_area_m2:g} m², {self.elements_per_vessel} per vessel.",
-            f"Ozone: {self.ozone_dose_mg_l:g} mg/L applied dose, {self.ozone_contact_min:g} min contact, "
+            f"Ozone: {self.ozone_dose_mg_l:g} mg/L applied dose, or ahead of biological carbon {self.ozone_per_mg_toc:g} mg per mg of raw water "
+            f"organic carbon up to {self.ozone_dose_max_mg_l:g} mg/L; {self.ozone_contact_min:g} min contact, "
             f"{self.ozone_kwh_per_kg:g} kWh per kg ozone, oxygen feed at {self.ozone_in_oxygen_wt:.0%} ozone by weight.",
             f"Chlorine contact tank: {self.chlorine_contact_min:g} min effective contact at a baffle factor of "
             f"{self.chlorine_baffle_factor:g}. UV: installed power from {self.uv_kwh_per_ml:g} kWh/ML "
@@ -378,6 +382,15 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     if factors["__raw__"] > 1.0 + 1e-9:
         add("A", "Feed water required at design flow", q_des * factors["__raw__"], "ML/d",
             f"{factors['__raw__']:.3f} × product flow, after membrane recoveries; units upstream of a membrane are sized for its feed")
+
+    # Ozone ahead of biological carbon is dosed on the organic carbon in the raw water; otherwise at the fixed dose.
+    ozone_dose, ozone_dose_basis = b.ozone_dose_mg_l, f"{b.ozone_dose_mg_l:g} mg/L applied dose"
+    _toc = sw.get("toc_mg_l")
+    if (b.ozone_per_mg_toc > 0 and "ozonation" in techs and "bac" in techs
+            and techs.index("bac") > techs.index("ozonation") and _toc):
+        ozone_dose = min(b.ozone_dose_max_mg_l, b.ozone_per_mg_toc * float(_toc))
+        ozone_dose_basis = (f"{ozone_dose:.2g} mg/L: {b.ozone_per_mg_toc:g} mg per mg of raw water organic carbon ({float(_toc):g} mg/L)"
+                            + (f", held at the {b.ozone_dose_max_mg_l:g} mg/L maximum" if b.ozone_per_mg_toc * float(_toc) > b.ozone_dose_max_mg_l else ""))
 
     washwater_m3_d = 0.0
     brine_m3_d = 0.0
@@ -669,7 +682,11 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                 depth = b.carbon_loading_m_h * ebct / 60.0
                 how = f"{ebct:g} min contact at {b.carbon_loading_m_h:g} m/h with one out of service"
             add("B", f"{name}: bed area installed", n * cell, "m²", f"{L}; {n} contactors of {cell:.0f} m²; {how}")
-            rect(f"{name}", n, cell, depth + b.carbon_box_freeboard_m, L, "contactors", lw=2.0, extra=f"{depth:.2f} m bed")
+            sand = b.bac_support_sand_m if t == "bac" else 0.0
+            rect(f"{name}", n, cell, depth + sand + b.carbon_box_freeboard_m, L, "contactors", lw=2.0,
+                 extra=f"{depth:.2f} m bed" + (f" over {sand:g} m of sand" if sand else ""))
+            if sand:
+                add("C", f"{name}: sand support layer, first fill", n * cell * sand, "m³", f"{L}; {sand:g} m under the carbon")
             vol = n * cell * depth
             add("C", f"{name}: granular activated carbon, first fill", vol, "m³",
                 f"{L}; {vol * b.carbon_bulk_density_kg_m3 / 1000.0:,.0f} t at {b.carbon_bulk_density_kg_m3:g} kg/m³")
@@ -746,11 +763,11 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                 boq.warnings.append(f"{L}: source TDS is {tds:g} mg/L; feed pressure taken as the {bar:.0f} bar minimum.")
 
         elif t == "ozonation":
-            kg_h = b.ozone_dose_mg_l * qh / 1000.0
+            kg_h = ozone_dose * qh / 1000.0
             add("C", "Ozone generators", 2, "No.",
-                f"{L}; 1 duty + 1 standby, {kg_h:.1f} kg O₃/h each at {b.ozone_dose_mg_l:g} mg/L and design flow")
+                f"{L}; 1 duty + 1 standby, {kg_h:.1f} kg O₃/h each at design flow; {ozone_dose_basis}")
             motors.append(MotorGroup("Ozone generator power supply units", 1, 1, std_motor(kg_h * b.ozone_kwh_per_kg),
-                                     b.ozone_dose_mg_l * qh_avg / 1000.0 * b.ozone_kwh_per_kg, True, "power supply unit, not a motor"))
+                                     ozone_dose * qh_avg / 1000.0 * b.ozone_kwh_per_kg, True, "power supply unit, not a motor"))
             add("C", f"Ozone generator power supply units: {std_motor(kg_h * b.ozone_kwh_per_kg):g} kW each", 2, "No.",
                 f"{L}; 1 duty + 1 standby; {b.ozone_kwh_per_kg:g} kWh per kg ozone")
             add("C", "Liquid oxygen storage and vaporiser", 1, "No.",
@@ -1001,8 +1018,8 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             f"as 100% active; {float(c.get('annual_kg_commercial', 0) or 0) / 1000.0:,.1f} t/yr as {c.get('concentration_pct', 100):g}% "
             f"product; {float(c.get('annual_m3_commercial', 0) or 0):,.1f} m³/yr")
     if "ozonation" in techs:
-        add("F", "Ozone", b.ozone_dose_mg_l * q_avg * 365.0 / 1000.0, "t/yr", f"{b.ozone_dose_mg_l:g} mg/L at average flow")
-        add("F", "Liquid oxygen", b.ozone_dose_mg_l * q_avg * 365.0 / 1000.0 / b.ozone_in_oxygen_wt, "t/yr",
+        add("F", "Ozone", ozone_dose * q_avg * 365.0 / 1000.0, "t/yr", f"{ozone_dose:.2g} mg/L at average flow")
+        add("F", "Liquid oxygen", ozone_dose * q_avg * 365.0 / 1000.0 / b.ozone_in_oxygen_wt, "t/yr",
             f"ozone at {b.ozone_in_oxygen_wt:.0%} by weight in oxygen")
     if solids_kg_d > 0:
         add("F", "Dry solids in sludge", solids_kg_d * 365.0 / 1000.0, "t/yr",

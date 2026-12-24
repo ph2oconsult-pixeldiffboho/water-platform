@@ -333,6 +333,12 @@ Filters carry one control panel for each pair, a wash sequence panel, and the co
 on the inlet channel, air main, backwash tank and combined outlet. The electrical section lists
 power factor correction and a small uninterruptible supply for the control system.
 
+Carbon contactors hold 15 minutes of empty bed contact time with every contactor in service, and
+the bill states the contact time with one out. Ozone ahead of biological carbon is dosed on the
+organic carbon in the raw water, at 1 mg of ozone per mg up to 4 mg/L; ozone on its own, or where
+the organic carbon is not given, is at the fixed dose in the register. A biological carbon
+contactor carries 0.3 m of sand under the carbon.
+
 Wall and slab thicknesses are set from the structure, because a deeper structure needs a thicker
 section: average wall thickness and base slab thickness are each a length per metre of wall height,
 with a minimum, and a circular tank floor thickens with diameter (register). These are concept

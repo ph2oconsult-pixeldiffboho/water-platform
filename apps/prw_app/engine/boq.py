@@ -81,7 +81,7 @@ class ReuseBasis:
             uf_flux_lmh=self.uf_flux_lmh, uf_recovery=self.uf_recovery,
             ro_flux_lmh=self.ro_flux_lmh, ro_recovery=self.ro_recovery,
             rgf_rate_m_h=self.filtration_rate_m_h,
-            ozone_dose_mg_l=max(self.ozone_min_dose_mg_l, self.ozone_per_doc * doc_med),
+            ozone_dose_mg_l=max(self.ozone_min_dose_mg_l, self.ozone_per_doc * doc_med), ozone_per_mg_toc=0.0,   # PurePoint's own dose rule
             gac_ebct_min=self.carbon_ebct_min, bac_ebct_min=self.carbon_ebct_min, carbon_ebct_all_in_service=False,
         )
 

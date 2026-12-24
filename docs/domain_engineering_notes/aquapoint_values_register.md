@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-430 values in 9 groups. The basis of calculation document explains how they are used.
+433 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 199 |
 | score | 89 |
-| standard | 99 |
+| standard | 102 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -340,6 +340,9 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: elements_per_vessel | 7 |  | standard sizing rule, editable |
 | Sizing: max_vessels_per_train | 60 |  | standard sizing rule, editable |
 | Sizing: ozone_dose_mg_l | 2.5 |  | standard sizing rule, editable |
+| Sizing: ozone_per_mg_toc | 1 |  | standard sizing rule, editable |
+| Sizing: ozone_dose_max_mg_l | 4 |  | standard sizing rule, editable |
+| Sizing: bac_support_sand_m | 0.3 |  | standard sizing rule, editable |
 | Sizing: ozone_contact_min | 10 |  | standard sizing rule, editable |
 | Sizing: ozone_swd_m | 6 |  | standard sizing rule, editable |
 | Sizing: ozone_kwh_per_kg | 10 |  | standard sizing rule, editable |
