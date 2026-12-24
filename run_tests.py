@@ -74,6 +74,8 @@ def main():
          "WaterPoint decides on primary clarifiers: five conditions, user overrule, no credit without digestion (8 tests)", False),
         (ROOT / "tests/test_aquapoint_capacity_hbt.py",
          "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits, credit and manganese conditions, manganese target ladder and coated media (15 tests)", False),
+        (ROOT / "tests/test_aquapoint_residuals_balance.py",
+         "AquaPoint residuals balance: hourly wash water and sludge balance, zero discharge sizing, page (9 tests)", False),
         (ROOT / "tests/test_aquapoint_basis.py",
          "AquaPoint basis of calculation: values register and worked example generated from the engine; no plant names (7 tests)", False),
         (ROOT / "tests/test_aquapoint_clarifier_options.py",

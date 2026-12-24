@@ -33,3 +33,4 @@ __all__ = [
 
 from .filter_comparator import render as render_filter_comparator
 from .pointmix import render as render_pointmix
+from .residuals_balance import render as render_residuals_balance

@@ -321,6 +321,30 @@ design basis, process tankage, mechanical equipment, electrical, instrumentation
 breakdown, annual operating quantities, and what is not quantified. It is unpriced. Sizing rules
 are editable.
 
+### 4.9 Residuals balance
+
+`engine/residuals_balance.py`, page `pages/residuals_balance.py`. Filter wash water and clarifier
+sludge go to a balancing volume, are fed to gravity thickeners, the supernatant is returned and
+the thickened sludge leaves. Water and dry solids are carried hour by hour.
+
+    wash water (kL/d)       = washes a day x volume of one wash
+    clarifier sludge (kL/d) = dry solids x (1 - share to filters) / (sludge % x 10)
+    thickened share of feed = capture x feed solids (kg/kL) / (thickened % x 10)
+    return needed (L/s)     = (inflow - thickened sludge) / 86.4
+    thickener area (m2)     = inflow / 24 / rise rate
+
+`steady_requirement` gives the daily balance. `simulate_residuals` runs the hours: solids collect
+in the filters and leave with each wash; thickener feed is the least of what is stored, the
+thickener area at the rise rate, and the feed whose supernatant meets the return limit. In an
+outage nothing is returned and nothing is fed.
+
+`size_for_zero_discharge` is for a plant with no discharge. Overflow is not an outcome there, so
+the storage is left unlimited and the largest volume held is the storage needed. If the stored
+volume is still rising at the end of the run by more than the tolerance in the register, the
+case is reported as not contained: no tank size holds it, and the return flow or the thickeners
+have to be larger or the wash water less. Storage is governed by return outages and dirty water
+events, which have to be entered to be tested.
+
 ## 5. What can and cannot be relied on
 
 | Result | Standing |
@@ -332,6 +356,7 @@ are editable.
 | Filter run length and capacity | **Uncalibrated.** The deposit parameters are illustrative. Use it to rank raw water conditions and to see when output becomes limited; calibrate against plant run lengths before relying on the numbers. |
 | Clarifier carryover to the filters | Planning values, the same for most clarifiers. |
 | Option scores and weights | Judgement. They rank options consistently; they do not measure anything. Options within a few tenths of each other are level. |
+| Residuals balance | A water and solids balance, which closes. The thickener is a capture share and a thickened concentration, not a settling model, and the rise rate is a planning value. Washes are spread evenly through the day. |
 | Bill of quantities | Standard sizing rules, to concept accuracy. Proprietary clarifiers should be re-sized on supplier rates. |
 | Chemical doses | Typical values with stepped adjustments. Not a substitute for jar testing. |
 

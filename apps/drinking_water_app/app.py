@@ -44,6 +44,14 @@ except Exception:
         st.error('PointMix page could not be loaded.')
 
 
+try:
+    from .pages import render_residuals_balance
+except Exception:
+    def render_residuals_balance():
+        import streamlit as st
+        st.error('Residuals balance page could not be loaded.')
+
+
 PAGES = {
     "project_setup": {
         "label": "Project Setup",
@@ -116,6 +124,12 @@ PAGES = {
         "icon": "🌀",
         "render": render_pointmix,
         "number": 12,
+    },
+    "residuals_balance": {
+        "label": "Residuals Balance",
+        "icon": "💧",
+        "render": render_residuals_balance,
+        "number": 13,
     },
 }
 
