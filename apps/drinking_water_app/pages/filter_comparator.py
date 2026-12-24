@@ -485,8 +485,9 @@ def render():
         "the bed and reports when the run ends and why (terminal headloss or "
         "breakthrough). The capture and deposit settings are illustrative "
         "defaults. Uncalibrated, the headloss rise is indicative only: fit the "
-        "surface resistance to headloss-versus-time data before using these run "
-        "lengths for design. Shown on screen only; it is not in the PDF report.")
+        "deposit density, the surface share and the surface resistance to the "
+        "whole headloss-versus-time curve before using these run lengths for "
+        "design. Shown on screen only; it is not in the PDF report.")
     if st.checkbox("Show forward run length", value=False, key="fc_fwd_on"):
         from ..filter_comparator.engine.solids_forward import (
             assess_solids_forward, mints_tien_forward, DEFAULTS as _FWD)
@@ -494,10 +495,17 @@ def render():
         with st.expander("Model settings (defaults are placeholders)"):
             fc1, fc2, fc3 = st.columns(3)
             with fc1:
-                f_rho = st.number_input("Deposit dry density (kg/m³)", min_value=1.0, max_value=500.0,
-                                        value=float(_FWD["rho_d_kg_m3"]), step=5.0, key="fc_fwd_rho")
-                f_m = st.number_input("Headloss exponent m", min_value=1.0, max_value=6.0,
-                                      value=float(_FWD["m_exponent"]), step=0.25, key="fc_fwd_m")
+                f_rho = st.number_input("Deposit dry density (kg/m³)", min_value=0.5, max_value=500.0,
+                                        value=float(_FWD["rho_d_kg_m3"]), step=1.0, key="fc_fwd_rho",
+                                        help="Low for hydroxide floc. The most uncertain input: fit it to the shape "
+                                             "of the headloss curve.")
+                f_m = st.number_input("Headloss calibration exponent m", min_value=0.25, max_value=6.0,
+                                      value=float(_FWD["m_exponent"]), step=0.25, key="fc_fwd_m",
+                                      help="Exponent on the Kozeny porosity ratio. 1 is plain Kozeny, which "
+                                           "under-predicts headloss; 3 is a starting value.")
+                f_scale = st.number_input("Clean-bed headloss scale factor", min_value=0.1, max_value=3.0,
+                                          value=float(_FWD["clean_bed_scale"]), step=0.05, key="fc_fwd_scale",
+                                          help="1 unless fitted to the measured clean-bed headloss.")
             with fc2:
                 f_ce = st.number_input("Filtered solids limit (mg/L)", min_value=0.01, max_value=5.0,
                                        value=float(_FWD["effluent_limit_mgL"]), step=0.05, key="fc_fwd_ce")
@@ -510,9 +518,18 @@ def render():
                                           value=0.0, step=1.0, key="fc_fwd_alpha",
                                           help="Calibration term. Zero switches the surface deposit off. "
                                                "Fit to measured headloss against time.")
+                f_k = st.number_input("Floc compactness K", min_value=0.1, max_value=5.0,
+                                      value=float(_FWD["compactness"]), step=0.05, key="fc_fwd_k",
+                                      help="Multiplies the deposit density and divides the surface resistance. "
+                                           "Above 1, headloss builds more slowly. 1 unless a plant calibration "
+                                           "gives it from coagulation pH, dose and season.")
+                f_lam = st.number_input("Capture multiplier", min_value=0.1, max_value=5.0,
+                                        value=float(_FWD["lambda_multiplier"]), step=0.05, key="fc_fwd_lam",
+                                        help="Multiplies every layer's initial filter coefficient. 1 unless calibrated.")
         fwd_params = {"rho_d_kg_m3": f_rho, "m_exponent": f_m, "effluent_limit_mgL": f_ce,
                       "run_cap_h": f_cap, "surface_share": f_share,
-                      "alpha_surface_m_per_kg": f_alpha * 1e9}
+                      "alpha_surface_m_per_kg": f_alpha * 1e9, "clean_bed_scale": f_scale,
+                      "compactness": f_k, "lambda_multiplier": f_lam}
         rows = []
         try:
             for mk, mlabel in (("coag", "Coagulation"), ("soft", "Lime softening")):

@@ -59,6 +59,108 @@ def test_headloss_limit_when_head_is_short():
     assert cap["limit"] == "time cap" and abs(cap["run_h"] - 48.0) < 0.2
 
 
+# Reference values from the standalone solids holding capacity model, version 3.1, for its
+# generic dual media preset (0.60 m of 1.0 mm anthracite over 0.30 m of 0.5 mm sand, 20 C,
+# rho_d 40 kg/m3, 2 m available). The clean-bed gradients are that model's own (Ergun), passed
+# in so that only the deposit model is compared.
+REF_I0 = {10.0: (0.18184, 1.23652), 8.0: (0.14421, 0.9849), 6.0: (0.10721, 0.73545)}
+REF_CLEAN = {10.0: 0.4801, 8.0: 0.382, 6.0: 0.285}
+REFERENCE_V31 = [   # solids mg/L, rate m/h, m, hours to breakthrough, hours to terminal headloss
+    (5.0, 10.0, 1.0, 33.18, None), (5.0, 10.0, 3.0, 33.18, 41.58),
+    (2.0, 8.0, 1.0, 114.0, None), (2.0, 8.0, 3.0, 114.0, 179.0),
+    (10.0, 8.0, 1.0, 18.97, None), (10.0, 8.0, 3.0, 18.97, 35.77),
+    (1.0, 6.0, 3.0, 323.5, None),
+]
+
+
+def _ref_cells(u):
+    a, s_ = REF_I0[u]
+    return [{"media": "anthracite", "depth_m": 0.60, "d_mm": 1.0, "porosity": 0.50, "i0": a, "lambda0_per_m": 8.0,
+             "pore_fill_fraction": 0.15, "sigma_u_kg_m3": 0.15 * 0.50 * 40.0},
+            {"media": "sand", "depth_m": 0.30, "d_mm": 0.5, "porosity": 0.42, "i0": s_, "lambda0_per_m": 16.0,
+             "pore_fill_fraction": 0.10, "sigma_u_kg_m3": 0.10 * 0.42 * 40.0}]
+
+
+def test_agrees_with_the_version_3_1_model():
+    for c0, u, m, t_break, t_head in REFERENCE_V31:
+        cells = _ref_cells(u)
+        assert abs(sum(c["i0"] * c["depth_m"] for c in cells) - REF_CLEAN[u]) < 0.002
+        b = S.simulate_run(cells, u, c0, 99.0, temp_C=20, rho_d=40.0, m=m, effluent_limit_mgL=0.1, run_cap_h=400.0, keep_series=False)
+        assert b["limit"] == "breakthrough" and abs(b["run_h"] - t_break) / t_break < 0.01, (c0, u, m, b["run_h"])
+        h = S.simulate_run(cells, u, c0, 2.0 - REF_CLEAN[u], temp_C=20, rho_d=40.0, m=m, effluent_limit_mgL=1e9,
+                           run_cap_h=400.0, keep_series=False)
+        if t_head is None:
+            assert h["limit"] == "time cap", (c0, u, m, h["limit"], h["run_h"])
+        else:
+            assert h["limit"] == "headloss" and abs(h["run_h"] - t_head) / t_head < 0.01, (c0, u, m, h["run_h"])
+
+
+def test_exponent_acts_on_the_whole_kozeny_ratio():
+    # m = 1 is plain Kozeny; the default of 3 builds headloss faster for the same deposit and the same capture
+    cells = _ref_cells(10.0)
+    run = lambda m: S.simulate_run(cells, 10.0, 5.0, 99.0, temp_C=20, rho_d=40.0, m=m, effluent_limit_mgL=0.1, run_cap_h=400.0)
+    plain, cal = run(1.0), run(3.0)
+    assert plain["run_h"] == cal["run_h"] and abs(plain["held_kg_m2"] - cal["held_kg_m2"]) < 1e-9
+    assert abs(plain["rise_m"] - 0.17) < 0.01 and abs(cal["rise_m"] - 0.93) < 0.02
+    assert S.DEFAULTS["m_exponent"] == 3.0
+    # one slice by hand
+    eps, sv, i0 = 0.5, 0.05, 0.4
+    kozeny = (eps / (eps - sv)) ** 3 * ((1 - eps + sv) / (1 - eps)) ** 2
+    one = [{"media": "sand", "depth_m": 0.005, "d_mm": 0.5, "porosity": eps, "i0": i0, "lambda0_per_m": 1e-9,
+            "pore_fill_fraction": 0.5, "sigma_u_kg_m3": 10.0}]
+    r = S.simulate_run(one, 5.0, 0.0, 99.0, rho_d=40.0, m=2.0, run_cap_h=1.0, dz=0.005)
+    assert abs(r["clean_bed_m"] - i0 * 0.005) < 1e-12 and kozeny ** 2 > kozeny > 1.0
+
+
+def test_compactness_and_capture_multiplier():
+    cells = _ref_cells(8.0)
+    kw = dict(temp_C=20, rho_d=40.0, m=3.0, run_cap_h=400.0, keep_series=False)
+    base = S.simulate_run(cells, 8.0, 2.0, 99.0, effluent_limit_mgL=0.1, **kw)
+    # compactness K is the same as changing the deposit density itself
+    dense = S.simulate_run(cells, 8.0, 2.0, 99.0, effluent_limit_mgL=0.1, compactness=1.5, **kw)
+    cells15 = [dict(c, sigma_u_kg_m3=c["sigma_u_kg_m3"] * 1.5) for c in cells]
+    same = S.simulate_run(cells15, 8.0, 2.0, 99.0, effluent_limit_mgL=0.1, **dict(kw, rho_d=60.0))
+    assert abs(dense["run_h"] - same["run_h"]) < 1e-9 and abs(dense["rise_m"] - same["rise_m"]) < 1e-9
+    assert dense["rho_d_effective_kg_m3"] == 60.0 and dense["ceiling_kg_m2"] > base["ceiling_kg_m2"] * 1.49
+    # a more compact deposit holds more and builds headloss more slowly; a less compact one the reverse
+    head = lambda k: S.simulate_run(cells, 8.0, 2.0, 1.0, effluent_limit_mgL=1e9, compactness=k, **kw)["run_h"]
+    assert head(0.6) < head(1.0) < head(1.5)
+    # and it divides the surface resistance
+    surf = lambda k: S.simulate_run(cells, 8.0, 2.0, 99.0, effluent_limit_mgL=1e9, surface_share=0.3, alpha_surface=5e9,
+                                    compactness=k, **dict(kw, run_cap_h=10.0))["surface_headloss_m_per_kg_m2"]
+    assert abs(surf(2.0) - surf(1.0) / 2.0) < 1e-12
+    # the capture multiplier scales the initial filter coefficient
+    lo = S.simulate_run(cells, 8.0, 2.0, 99.0, effluent_limit_mgL=0.1, lambda_multiplier=0.7, **kw)
+    lam = [dict(c, lambda0_per_m=c["lambda0_per_m"] * 0.7) for c in cells]
+    assert abs(lo["run_h"] - S.simulate_run(lam, 8.0, 2.0, 99.0, effluent_limit_mgL=0.1, **kw)["run_h"]) < 1e-9
+    assert lo["run_h"] < base["run_h"]
+    for bad in (dict(compactness=0.0), dict(lambda_multiplier=-1.0)):
+        try:
+            S.simulate_run(cells, 8.0, 2.0, 1.0, **bad); raise AssertionError("accepted " + str(bad))
+        except ValueError:
+            pass
+
+
+def test_time_step_and_slices_follow_the_loading():
+    assert S.DEFAULTS["dz_m"] == 0.005 and S.DEFAULTS["dt_h"] == 0.25
+    cells = _ref_cells(8.0)
+    light = S.simulate_run(cells, 8.0, 0.5, 99.0, rho_d=40.0, run_cap_h=5.0, keep_series=False)
+    heavy = S.simulate_run(cells, 8.0, 25.0, 99.0, rho_d=40.0, run_cap_h=5.0, keep_series=False)
+    assert light["time_step_h"] == 0.25 and heavy["time_step_h"] < 0.03        # no slice fills by more than 5% a step
+    assert abs(heavy["mass_balance_error_kg_m2"]) < 1e-9
+    a = S.assess_solids_forward(DESIGNER_DEFAULTS["D1"]["filter"], 120.0, 10.0,
+                                params={"clean_bed_scale": 0.5})["modes"]["N"]
+    b = S.assess_solids_forward(DESIGNER_DEFAULTS["D1"]["filter"], 120.0, 10.0)["modes"]["N"]
+    assert abs(a["head_budget"]["cleanbed_m"] - 0.5 * b["head_budget"]["cleanbed_m"]) < 1e-9
+
+
+def test_no_plant_calibration_is_held_here():
+    src = (Path(__file__).resolve().parents[1] / "apps/drinking_water_app/filter_comparator/engine/solids_forward.py").read_text().lower()
+    assert "kilcoy" not in src
+    assert S.DEFAULTS["compactness"] == 1.0 and S.DEFAULTS["lambda_multiplier"] == 1.0 and S.DEFAULTS["clean_bed_scale"] == 1.0
+    assert S.DEFAULTS["rho_d_kg_m3"] == 40.0 and S.DEFAULTS["surface_share"] == 0.0
+
+
 def test_surface_term_is_linear_in_mass_and_scales_with_viscosity():
     lay = [dict(l) for l in DUAL]
     out = {}

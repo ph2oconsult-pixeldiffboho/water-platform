@@ -15,22 +15,38 @@ why: terminal headloss or breakthrough.
   Declining coefficient (Ives): lambda = lambda0 * (1 - sigma / sigma_u)
   Ultimate deposit:             sigma_u = f * eps0 * rho_d        [kg per m3 of bed]
   Solids balance:               d(sigma)/dt = -u * dC/dz
-  Clogged-bed gradient:         i / i0 = (eps0 / (eps0 - sv))^m * ((1 - eps0 + sv) / (1 - eps0))^2
+  Clogged-bed gradient:         i / i0 = [ (eps0 / (eps0 - sv))^3 * ((1 - eps0 + sv) / (1 - eps0))^2 ]^m
                                 with sv = sigma / rho_d
   Optional surface deposit:     dH_surface = mu * alpha_s * w_s * u / (rho * g)
                                 with w_s the mass held at the surface [kg/m2]
+  Optional floc modifiers:      lambda0 -> lambda0 * lambda_multiplier
+                                rho_d   -> rho_d * K,  alpha_s -> alpha_s / K   (K = floc compactness)
+
+The bracket in the clogged-bed gradient is the Kozeny porosity ratio. m = 1 is plain Kozeny,
+which under-predicts headloss because floc deposits add surface area and deposit unevenly.
+m is an empirical calibration exponent on the whole ratio; the default of 3 is a starting
+value only. (Before the version 3.1 alignment the exponent sat on the porosity term alone, so
+the old default of 3 was plain Kozeny: headloss now builds faster for the same deposit.)
+
+A compactness K above 1 is a denser deposit in the bed and a less resistant surface deposit,
+so headloss builds more slowly; below 1 the reverse. It is how coagulation conditions (pH,
+dose, season) act on a calibrated plant. The relationships themselves are plant-specific and
+are not held here: pass K and the capture multiplier in from a calibration.
 
 The clean-bed gradient i0 of each layer is taken from the engine's own clean-bed
 calculation (same equation, uniformity correction and supplier curves), so the fixed
 losses agree with the rest of the Filter Comparator.
 
 STATUS OF THE DEFAULTS. lambda0, f, rho_d and m are illustrative starting values, not
-measurements. Against one plant's SCADA record the uncalibrated deep-bed terms gave a
-headloss rise about 100 times too low at low solids loading, where the measured rise
-was close to linear in the mass captured. The surface term exists for that calibration:
-fit alpha_s (and the surface share) to headloss-versus-time data before using run
-lengths for design. Uncalibrated, treat headloss-limited results as indicative only;
-the solids ceiling and the breakthrough behaviour are the more robust outputs.
+measurements. A run-by-run calibration against one plant's headloss curves (clarified,
+alum-coagulated water at low solids loading) moved every one of them a long way from these
+defaults: a much lighter deposit, a much larger pore fill fraction, capture coefficients
+several times lower, and a surface deposit carrying part of the rise. Headloss data alone
+cannot fix the solids mass: deposit density, solids per unit turbidity and surface
+resistance trade off exactly. Fit rho_d, the surface share and alpha_s to the whole
+headloss-versus-time curve, not only the end-of-run value, before using run lengths for
+design. Uncalibrated, treat headloss-limited results as indicative only; the solids
+ceiling and the breakthrough behaviour are the more robust outputs.
 
 Pure calculation: no UI, no I/O. Uses numpy.
 """
@@ -55,13 +71,16 @@ PORE_FILL_DEFAULT = 0.10
 
 DEFAULTS = {
     "rho_d_kg_m3": 40.0,          # dry solids density of the deposit (hydroxide floc: tens of kg/m3)
-    "m_exponent": 3.0,            # clogged-bed headloss exponent (Kozeny form = 3)
+    "m_exponent": 3.0,            # calibration exponent on the Kozeny porosity ratio (1 = plain Kozeny)
+    "compactness": 1.0,           # floc compactness K: multiplies rho_d, divides the surface resistance
+    "lambda_multiplier": 1.0,     # multiplies every layer's initial filter coefficient
+    "clean_bed_scale": 1.0,       # scale on the clean-bed gradient (1 unless calibrated)
     "surface_share": 0.0,         # fraction of applied solids held as a surface deposit
     "alpha_surface_m_per_kg": 0.0,  # specific resistance of the surface deposit
     "effluent_limit_mgL": 0.1,    # breakthrough criterion on filtered solids
     "run_cap_h": 200.0,           # stop the simulation here if nothing else ends the run
-    "dz_m": 0.01,
-    "dt_h": 0.1,
+    "dz_m": 0.005,                # slice thickness
+    "dt_h": 0.25,                 # largest time step; shortened so no slice fills by more than 5% in a step
 }
 
 
@@ -99,23 +118,31 @@ def simulate_run(cells, u_m_h, c0_mgL, available_clogging_head_m, temp_C=10,
                  alpha_surface=DEFAULTS["alpha_surface_m_per_kg"],
                  effluent_limit_mgL=DEFAULTS["effluent_limit_mgL"],
                  run_cap_h=DEFAULTS["run_cap_h"], dz=DEFAULTS["dz_m"], dt_h=DEFAULTS["dt_h"],
-                 keep_series=True):
+                 keep_series=True, compactness=DEFAULTS["compactness"],
+                 lambda_multiplier=DEFAULTS["lambda_multiplier"]):
     """
     One filter run at constant rate and constant applied solids.
 
     cells                       output of build_cells (or the same keys by hand)
     available_clogging_head_m   head available for the rise above the clean bed
+    compactness                 floc compactness K: the deposit density is rho_d x K and the
+                                surface resistance alpha / K. The cells' sigma_u is scaled to match.
+    lambda_multiplier           multiplies every layer's initial filter coefficient
     Returns run length, what ended the run, solids held and the headloss and effluent curves.
     """
     if u_m_h <= 0 or c0_mgL < 0:
         raise ValueError("filtration rate must be positive and solids non-negative")
+    if compactness <= 0 or lambda_multiplier <= 0:
+        raise ValueError("compactness and the capture multiplier must be positive")
+    rho_d = rho_d * compactness
+    alpha_surface = alpha_surface / compactness
     eps_l, i0_l, lam_l, su_l, idx_l = [], [], [], [], []
     for k, c in enumerate(cells):
         n = max(1, int(round(c["depth_m"] / dz)))
         eps_l += [c["porosity"]] * n
         i0_l += [c["i0"]] * n
-        lam_l += [c["lambda0_per_m"]] * n
-        su_l += [c["sigma_u_kg_m3"]] * n
+        lam_l += [c["lambda0_per_m"] * lambda_multiplier] * n
+        su_l += [c["sigma_u_kg_m3"] * compactness] * n
         idx_l += [k] * n
     eps = np.array(eps_l); i0 = np.array(i0_l); lam0 = np.array(lam_l)
     su = np.array(su_l); idx = np.array(idx_l)
@@ -125,8 +152,14 @@ def simulate_run(cells, u_m_h, c0_mgL, available_clogging_head_m, temp_C=10,
     c_depth = c0_mgL * (1.0 - share)                      # solids entering the bed
     mu, rho = water_dynamic_viscosity(temp_C), water_density(temp_C)
     k_surface = mu * alpha_surface * (u_m_h / 3600.0) / (rho * G)   # m of head per kg/m2 at the surface
-    h_clean = float(i0.sum() * dz)
-    ceiling = float((su * dz).sum())
+    # each layer is cut into whole slices, so its slice thickness can differ a little from dz
+    dzs = np.array([cells[k]["depth_m"] / max(1, int(round(cells[k]["depth_m"] / dz))) for k in idx_l])
+    h_clean = float((i0 * dzs).sum())
+    ceiling = float((su * dzs).sum())
+    # no slice may fill by more than 5% of its capacity in one step
+    fill_rate = float(np.max(lam0 * u_m_h * (c_depth / 1000.0) / np.where(su > 0, su, np.inf))) if len(su) else 0.0
+    if fill_rate > 0:
+        dt_h = min(dt_h, 0.05 / fill_rate)
 
     t, w_surface, applied, passed = 0.0, 0.0, 0.0, 0.0
     ts, hs, cs = [], [], []
@@ -134,10 +167,11 @@ def simulate_run(cells, u_m_h, c0_mgL, available_clogging_head_m, temp_C=10,
     n_steps = int(round(run_cap_h / dt_h))
     for step in range(n_steps + 1):
         sv = np.minimum(sig / rho_d, 0.95 * eps)
-        h_bed = float((i0 * (eps / (eps - sv)) ** m * ((1 - eps + sv) / (1 - eps)) ** 2).sum() * dz)
+        kozeny = (eps / (eps - sv)) ** 3 * ((1 - eps + sv) / (1 - eps)) ** 2
+        h_bed = float((i0 * kozeny ** m * dzs).sum())
         h_total = h_bed + k_surface * w_surface
         lam = lam0 * np.clip(1.0 - sig / np.where(su > 0, su, 1.0), 0.0, 1.0)
-        cz = c_depth * np.exp(-np.concatenate([[0.0], np.cumsum(lam * dz)]))
+        cz = c_depth * np.exp(-np.concatenate([[0.0], np.cumsum(lam * dzs)]))
         ce = float(cz[-1])
         if keep_series:
             ts.append(t); hs.append(h_total); cs.append(ce)
@@ -148,7 +182,7 @@ def simulate_run(cells, u_m_h, c0_mgL, available_clogging_head_m, temp_C=10,
             limit = "breakthrough"; break
         if step == n_steps:
             break
-        sig = sig + u_m_h * dt_h * (cz[:-1] - cz[1:]) / dz / 1000.0
+        sig = sig + u_m_h * dt_h * (cz[:-1] - cz[1:]) / dzs / 1000.0
         w_surface += u_m_h * dt_h * c0_mgL * share / 1000.0
         applied += u_m_h * dt_h * c0_mgL / 1000.0
         passed += u_m_h * dt_h * ce / 1000.0
@@ -156,14 +190,14 @@ def simulate_run(cells, u_m_h, c0_mgL, available_clogging_head_m, temp_C=10,
 
     by_layer = []
     for k, c in enumerate(cells):
-        held = float(sig[idx == k].sum() * dz)
+        held = float((sig[idx == k] * dzs[idx == k]).sum())
         by_layer.append({"media": c["media"], "depth_m": c["depth_m"], "held_kg_m2": held,
                          "ceiling_kg_m2": c["sigma_u_kg_m3"] * c["depth_m"],
                          "fill_pct": (100.0 * held / (c["sigma_u_kg_m3"] * c["depth_m"])
                                       if c["sigma_u_kg_m3"] > 0 else 0.0)})
-    held_depth = float(sig.sum() * dz)
+    held_depth = float((sig * dzs).sum())
     held = held_depth + w_surface
-    n20 = int(round(0.20 / dz))
+    n20 = int(np.searchsorted(np.cumsum(dzs), 0.20 - 1e-9)) + 1
     out = {
         "run_h": t, "limit": limit,
         "initial_breakthrough": limit == "breakthrough" and t == 0.0,
@@ -175,9 +209,10 @@ def simulate_run(cells, u_m_h, c0_mgL, available_clogging_head_m, temp_C=10,
         "clean_bed_m": h_clean, "headloss_end_m": end_h, "rise_m": end_h - h_clean,
         "available_clogging_head_m": available_clogging_head_m,
         "effluent_end_mgL": end_c,
-        "top_200mm_share_pct": 100.0 * float(sig[:n20].sum()) / float(sig.sum()) if sig.sum() > 0 else 0.0,
+        "top_200mm_share_pct": (100.0 * float((sig[:n20] * dzs[:n20]).sum()) / held_depth) if held_depth > 0 else 0.0,
         "by_layer": by_layer,
         "surface_headloss_m_per_kg_m2": k_surface,
+        "time_step_h": dt_h, "rho_d_effective_kg_m3": rho_d,
     }
     if keep_series:
         out["series"] = {"t_h": ts, "headloss_m": hs, "effluent_mgL": cs}
@@ -193,7 +228,8 @@ def assess_solids_forward(filt, flow_MLD, feed_tss_mgL, available_head=None, dri
                      underdrain and appurtenances); a number -> that clogging head for
                      every mode; {mode: E} -> per mode
     params           overrides for DEFAULTS (rho_d_kg_m3, m_exponent, surface_share,
-                     alpha_surface_m_per_kg, effluent_limit_mgL, run_cap_h)
+                     alpha_surface_m_per_kg, effluent_limit_mgL, run_cap_h, compactness,
+                     lambda_multiplier, clean_bed_scale)
     """
     p = dict(DEFAULTS); p.update(params or {})
     temp_C = filt.get("temp_C", 10)
@@ -213,7 +249,7 @@ def assess_solids_forward(filt, flow_MLD, feed_tss_mgL, available_head=None, dri
         u = v * 3600.0
         cells = build_cells(filt["mediaLayers"], v, equation=filt.get("cleanBedEquation", "kozeny-carman"),
                             apply_uc_correction=filt.get("applyUCCorrection") is not False,
-                            temp_C=temp_C, rho_d=p["rho_d_kg_m3"])
+                            temp_C=temp_C, rho_d=p["rho_d_kg_m3"], clean_bed_scale=p["clean_bed_scale"])
         clean = sum(c["i0"] * c["depth_m"] for c in cells)
         ud = underdrain_headloss(filt["underdrain"], v)
         dh = driving_head_m if driving_head_m is not None else filt["drivingHead_m"]
@@ -234,7 +270,8 @@ def assess_solids_forward(filt, flow_MLD, feed_tss_mgL, available_head=None, dri
                          m=p["m_exponent"], surface_share=p["surface_share"],
                          alpha_surface=p["alpha_surface_m_per_kg"],
                          effluent_limit_mgL=p["effluent_limit_mgL"], run_cap_h=p["run_cap_h"],
-                         dz=p["dz_m"], dt_h=p["dt_h"], keep_series=keep_series)
+                         dz=p["dz_m"], dt_h=p["dt_h"], keep_series=keep_series,
+                         compactness=p["compactness"], lambda_multiplier=p["lambda_multiplier"])
         r.update({"infeasible": False, "u_m_h": u, "E_m": e, "head_budget": budget,
                   "filters_in_service": n_serv})
         out["modes"][key] = r

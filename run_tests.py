@@ -55,7 +55,7 @@ def main():
         (ROOT / "tests/test_costs_off.py",
          "Costs switched off: non-cost ranking, BoQ in report and pages, no currency (9 tests)", False),
         (ROOT / "tests/test_filter_solids_forward.py",
-         "AquaPoint Filter Comparator: forward run length from the solids capture model (11 tests)", False),
+         "AquaPoint Filter Comparator: forward run length from the solids capture model, aligned with version 3.1 (16 tests)", False),
         (ROOT / "tests/test_pointmix.py",
          "AquaPoint PointMix: hydraulic and mixing toolkit page (9 tests)", False),
         (ROOT / "tests/test_ui_navigation.py",

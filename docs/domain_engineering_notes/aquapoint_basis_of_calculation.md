@@ -202,8 +202,20 @@ DAFF cell is assessed as its own filter, with the recycle passing through the be
 
 The run length comes from the Filter Comparator's forward model
 (`filter_comparator/engine/solids_forward.py`): Iwasaki removal with depth, a filter coefficient
-that declines as deposit builds (Ives), and a clogged-bed headloss gradient. Its equations are at
-the head of that file.
+that declines as deposit builds (Ives), and a clogged-bed headloss gradient:
+
+    i / i0 = [ (e / (e - sv))^3 x ((1 - e + sv) / (1 - e))^2 ]^m      sv = deposit / deposit density
+
+The bracket is the Kozeny porosity ratio and m a calibration exponent on the whole of it (1 is
+plain Kozeny, which under-predicts; the default is 3). An optional surface deposit adds headloss
+in proportion to its mass. The equations match the standalone solids holding capacity model,
+version 3.1, and a test compares the two on that model's generic dual media case.
+
+A plant calibration acts through three further inputs, all neutral by default: a floc compactness
+that multiplies the deposit density and divides the surface resistance, a multiplier on the
+capture coefficients, and a scale on the clean-bed headloss. The relationships that give these
+from coagulation pH, dose and season are specific to the plant they were fitted at, and are not
+held in AquaPoint.
 
 Where the filters cannot keep up, the train score is scaled by the share of the required flow
 delivered, so a train that cannot deliver is not scored as if it could.
@@ -294,7 +306,7 @@ Inputs: 50 ML/d, peak factor 1, alum, ADWG source category 3. Raw water: turbidi
 
 **Filters.** 2,083 m3/h at 8 m/h needs 260 m2 with one filter out; cells up to 80 m2, at least 4. Engine: 5 filters of 65.1 m2, running at 6.4 m/h with all in service.
 
-**Filter capacity.** Forward solids model run length 86.8 h (ended by breakthrough). Washes needed: 5 x 24 / (86.8 + 0.5) = 1.4 a day against a capacity of 48. Engine: adequate, 49 ML/d delivered (98% of demand), washwater 1.4% of output.
+**Filter capacity.** Forward solids model run length 87 h (ended by breakthrough). Washes needed: 5 x 24 / (87 + 0.5) = 1.4 a day against a capacity of 48. Engine: adequate, 49 ML/d delivered (98% of demand), washwater 1.3% of output.
 
 **Manganese (fixed fractions).** Dissolved 30 ug/L x 0.45 left by the train's removal fractions = 13.50; particulate 120 ug/L x 0.012 (the turbidity fraction left) = 1.44. Engine: 14.94 ug/L. Lowest target met: 20 ug/L (operational target at the plant).
 

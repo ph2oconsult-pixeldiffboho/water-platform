@@ -148,7 +148,7 @@ still nitrifies to about 1 mg/L at 12C; at 10C it holds about 1.4 mg/L, so a 1 m
 | `test_bnr_mbr.py` | 16 | BNR + MBR technology |
 | `test_integrated_mbr.py` | 10 | Integrated MBR option on the MBR Designer municipal basis |
 | `test_costs_off.py` | 9 | Costs switched off (default): non-cost ranking, BoQ in report and pages, no currency in outputs |
-| `test_filter_solids_forward.py` | 11 | AquaPoint Filter Comparator: forward run length from the solids capture model |
+| `test_filter_solids_forward.py` | 16 | AquaPoint Filter Comparator: forward run length from the solids capture model; agrees with the standalone model version 3.1 on its generic dual media case; headloss exponent on the whole Kozeny ratio; floc compactness and capture multiplier; no plant calibration held |
 | `test_pointmix.py` | 9 | AquaPoint PointMix: hydraulic and mixing toolkit page, 19 modules |
 | `test_ui_navigation.py` | 6 | Suite launcher: every WaterPoint page routed, sidebar not forced closed, page modules compile |
 | `test_aquapoint_costs_off.py` | 9 | AquaPoint with costs off: non-cost MCA and archetype scoring, unpriced quantities, no currency on pages or report |
