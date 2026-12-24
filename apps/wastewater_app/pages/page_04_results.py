@@ -194,12 +194,24 @@ def _render_boq_tab(scenario) -> None:
         st.info("Complete the plant inputs and treatment selection to see the bill of quantities.")
         return
 
+    # Where this option fails the peak flow check, the quantities that matter are
+    # those of the modified plant: show it and put it first in the workbook.
+    from core.boq import boqs_for_export
+    boqs, _rem = boqs_for_export(scenario)
+    boqs = boqs or [boq]
+    if _rem is not None:
+        st.warning(
+            f"As configured, this option fails the peak flow check: {_rem.failure_description}. "
+            f"{_rem.fix_description} The workbook gives the modified plant "
+            f"({_rem.modified_scenario.scenario_name}) on its first sheet and the plant as "
+            "configured on its second. The tables below are for the plant as configured.")
+
     safe = "".join(c if (c.isalnum() or c in " ._-") else " " for c in (scenario.scenario_name or "scenario")).strip()
     c1, c2 = st.columns(2)
     with c1:
         import tempfile, os
         with tempfile.TemporaryDirectory() as d:
-            path = boqs_to_xlsx([boq], os.path.join(d, "boq.xlsx"))
+            path = boqs_to_xlsx(boqs, os.path.join(d, "boq.xlsx"))
             with open(path, "rb") as fh:
                 data = fh.read()
         st.download_button("⬇ Download BoQ (Excel)", data, file_name=f"BoQ {safe}.xlsx",
@@ -586,7 +598,29 @@ def _render_assumptions_panel(scenario) -> None:
         )
 
 
+def _render_primary_clarifier_decision(scenario) -> None:
+    """The engine's call on primary clarifiers for this option, with the condition behind it."""
+    import pandas as pd
+    tp = ((scenario.domain_specific_outputs or {}).get("technology_performance", {}) or {})
+    for _code, _perf in tp.items():
+        d = (_perf or {}).get("primary_clarifier_decision")
+        if not d:
+            continue
+        (st.success if d.get("include") else st.info)("**Primary clarifiers.** " + d.get("summary", ""))
+        if d.get("checks"):
+            with st.expander("How the engine decided on primary clarifiers"):
+                st.dataframe(pd.DataFrame([{"Condition": c["name"], "Met": "Yes" if c["passed"] else "No",
+                                            "Basis": c["detail"]} for c in d["checks"]]),
+                             use_container_width=True, hide_index=True)
+                st.caption("Primary clarifiers are included only where every condition is met. "
+                           "Overrule the engine on the Treatment Selection page.")
+
+
 def _render_engineering_tab(scenario, ps_highlight) -> None:
+    try:
+        _render_primary_clarifier_decision(scenario)
+    except Exception:
+        pass
     _render_calculation_basis(scenario, ps_highlight)
 
 

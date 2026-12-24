@@ -42,6 +42,8 @@ def _build_inputs():
             disposal_route_security=st.session_state.get("bp_disposal_security", "tightening"),
             transport_cost_per_tonne_km=st.session_state.get("bp_transport", 0.25),
             average_transport_distance_km=st.session_state.get("bp_avg_km", 50.0),
+            practical_minimum_scale_tds_d=dict(st.session_state.get("bp_scale_minimums", {}) or {}),
+            imported_feed_for_scale_tds_d=st.session_state.get("bp_imported_feed", 0.0),
         ),
         strategic=StrategicInputs(
             optimisation_priority=st.session_state.get("bp_priority", "balanced"),

@@ -102,6 +102,7 @@ class MABRBNRInputs:
     # Bio-P often achievable via anaerobic zone; chemical polish optional
 
     # ── Primary clarifier option ───────────────────────────────────────────
+    primary_clarifier_mode: str = "auto"     # auto | include | exclude, as for BNR
     include_primary_clarifier: bool = False
     # Same as BNR: routes ~35% BOD to AD for CHP credit, reduces reactor size.
     # COD/TKN check applies — supplemental carbon may be needed post-PC.
@@ -211,6 +212,19 @@ class MABRBNRTechnology(BaseTechnology):
             pc_area_m2     = self._get_eng("peak_flow_factor", 2.5) * flow / 24.0 / 1.5
             pc_chp_kwh_day = pc_sludge_kgds_day * 0.80 * 0.60 * 0.35 * 10.0 * 0.35
             pc_ch4_m3_day  = pc_sludge_kgds_day * 0.80 * 0.60 * 0.35
+            if not bool(self._get_eng("anaerobic_digestion_available", False)):
+                pc_ch4_m3_day, pc_chp_kwh_day = 0.0, 0.0
+                r.notes.warn(
+                    "Primary clarifiers without anaerobic digestion: no energy credit is taken for "
+                    f"the primary sludge ({pc_sludge_kgds_day:,.0f} kg DS/d), which needs another "
+                    "stabilisation and disposal route."
+                )
+            else:
+                r.notes.add_limitation(
+                    f"Primary sludge ({pc_sludge_kgds_day:,.0f} kg DS/d) is assumed to go to the site's "
+                    "anaerobic digestion and CHP. Digester and CHP capacity for it are not sized or "
+                    "included in the quantities: confirm the capacity of the existing or planned plant."
+                )
             r.notes.add_assumption(
                 f"Primary clarifier: {pc_r*100:.0f}% BOD removal | "
                 f"COD/TKN = {cod_tkn_ratio:.1f} | CHP = {pc_chp_kwh_day:.0f} kWh/day"
@@ -332,10 +346,16 @@ class MABRBNRTechnology(BaseTechnology):
         ancillary_kwh = 70.0 * design_flow_mld
 
         # Clarifier sizing
-        peak_flow = flow * 2.5
-        sor       = self._get_eng("secondary_clarifier_sor_m_hr", 1.0)
+        # Same basis as the BNR module: the scenario peak flow factor and
+        # 1.5 m/h at peak, with the same rule for the number of units.
+        peak_factor = self._get_eng("peak_flow_factor", 2.5)
+        peak_flow = flow * peak_factor
+        sor       = self._get_eng("secondary_clarifier_sor_m_hr", 1.5)
         clar_area = peak_flow / 24.0 / sor
-        n_clar    = max(2, int(clar_area / 500) + 1)
+        n_clar    = max(2, int(clar_area / 900) + 1)
+        r.notes.add_assumption(
+            f"Clarifier sized at peak flow factor {peak_factor:.1f}x (SOR={sor} m/hr at peak)"
+        )
 
         r.energy.aeration_kwh_day = round(mabr_aer_kwh, 1)
         r.energy.mixing_kwh_day   = round(mix_kwh, 1)

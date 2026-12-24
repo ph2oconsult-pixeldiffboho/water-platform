@@ -41,6 +41,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
+from core.engineering.hydraulic_stress import SBR_WORKING_FRACTION, sbr_fill_phrase
 from domains.wastewater.technologies.base_technology import (
     BaseTechnology, CostItem, TechnologyResult,
 )
@@ -81,7 +82,18 @@ class GranularSludgeInputs:
     # Adds FeCl3 tertiary dosing when bio-P reliability is uncertain
     # (cold climates, industrial catchments).
 
+    # ── Reactor arrangement ───────────────────────────────────────────────
+    n_reactors: Optional[int] = None
+    # Number of SBR reactors. None = 3, plus one for each 10 ML/d above 10.
+    design_fill_ratio: float = 1.0
+    # Fill volume as a share of the exchangeable (80%) volume that the reactors
+    # are sized for. 1.0 sizes each reactor to be filled completely at average
+    # flow, which the peak flow check then reports as having no margin. A lower
+    # value gives larger reactors.
+
     # ── Flow balance tank ─────────────────────────────────────────────────
+    flow_balance_volume_m3: Optional[float] = None
+    # Flow balance tank volume. None = one cycle at average flow.
     include_flow_balance_tank: bool = True
     # AGS SBR receives flow intermittently (fill phase only).
     # A flow balance tank upstream buffers continuous influent during the
@@ -217,7 +229,8 @@ class GranularSludgeTechnology(BaseTechnology):
         _cold_srt = inputs.srt_days * _reactor_penalty
         reactor_m3_bio = (vss_prod * _cold_srt * 1000.0) / (mlss * vss_tss)
 
-        n_reactors  = max(3, int(design_flow_mld / 10) + 2)   # scale with plant size
+        n_reactors  = int(inputs.n_reactors) if inputs.n_reactors else max(3, int(design_flow_mld / 10) + 2)
+        _fill_design = min(1.0, max(0.3, float(inputs.design_fill_ratio or 1.0)))
 
         # Hydraulic fill constraint: each reactor must be large enough to receive
         # one fill phase at average daily flow without exceeding 80% working volume.
@@ -227,7 +240,7 @@ class GranularSludgeTechnology(BaseTechnology):
         avg_flow_m3hr = flow / 24.0
         fill_time_pre = inputs.cycle_time_hours / n_reactors
         fill_vol_pre  = avg_flow_m3hr * fill_time_pre
-        reactor_m3_hydraulic = (fill_vol_pre / 0.80) * n_reactors
+        reactor_m3_hydraulic = (fill_vol_pre / (SBR_WORKING_FRACTION * _fill_design)) * n_reactors
 
         # Governing volume: whichever is larger
         reactor_m3 = max(reactor_m3_bio, reactor_m3_hydraulic)
@@ -236,7 +249,8 @@ class GranularSludgeTechnology(BaseTechnology):
         hrt_hr = reactor_m3 / flow * 24.0
 
         # Flow balance tank volume (defined here for footprint + CAPEX use)
-        fbt_vol_m3 = (flow / 24.0) * inputs.cycle_time_hours
+        fbt_vol_m3 = (float(inputs.flow_balance_volume_m3) if inputs.flow_balance_volume_m3
+                      else (flow / 24.0) * inputs.cycle_time_hours)
 
         r.performance.reactor_volume_m3           = round(reactor_m3, 0)
         r.performance.hydraulic_retention_time_hr = round(hrt_hr, 1)
@@ -289,7 +303,7 @@ class GranularSludgeTechnology(BaseTechnology):
 
         fill_vol_peak    = peak_flow_m3hr * fill_time_hr       # what FBT must receive
         fill_vol_to_sbr  = effective_flow_m3hr * fill_time_hr  # what each SBR fill phase gets
-        working_vol      = vol_per_reactor * 0.80              # 80% working volume limit
+        working_vol      = vol_per_reactor * SBR_WORKING_FRACTION   # exchangeable volume
 
         fill_ratio = fill_vol_to_sbr / max(working_vol, 1.0)
 
@@ -327,9 +341,7 @@ class GranularSludgeTechnology(BaseTechnology):
             r.notes.warn(
                 f"⚠️ No flow balance tank. At peak {peak_factor:.1f}× "
                 f"({peak_flow_m3d:.0f} m³/d), SBR receives peak flow directly. "
-                f"Fill ratio = {fill_ratio:.2f}× working volume — "
-                + ("adequate." if fill_ratio <= 1.0 else
-                   "EXCEEDS reactor working volume. Add FBT or additional reactor.")
+                f"SBR {sbr_fill_phrase(fill_ratio)}." 
             )
 
         if fill_ratio > 1.0 and not inputs.include_flow_balance_tank:
@@ -341,10 +353,9 @@ class GranularSludgeTechnology(BaseTechnology):
 
         r.notes.add_assumption(
             f"Peak flow: {peak_factor:.1f}× ADF = {peak_flow_m3d:.0f} m³/d. "
-            + (f"FBT attenuates peak to ADF for SBR fill — fill ratio = {fill_ratio:.2f}× working vol "
-               f"({'✓ adequate' if fill_ratio <= 1.0 else '⚠ marginal'})."
-               if inputs.include_flow_balance_tank else
-               f"No FBT — SBR receives peak flow directly. Fill ratio = {fill_ratio:.2f}×.")
+            + ("FBT attenuates peak to ADF for SBR fill. " if inputs.include_flow_balance_tank
+               else "No FBT — SBR receives peak flow directly. ")
+            + f"SBR {sbr_fill_phrase(fill_ratio)}." 
         )
 
         # ── 4. Temperature correction and warnings ─────────────────────────

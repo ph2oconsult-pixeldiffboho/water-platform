@@ -60,6 +60,10 @@ class BNRInputs:
     carbon_source: str = "methanol"
 
     # ── Primary clarifier option ───────────────────────────────────────────
+    primary_clarifier_mode: str = "auto"
+    # "auto": the engine sizes the option with and without primaries and decides
+    # (domains/wastewater/primary_clarifier_decision.py). "include" and "exclude"
+    # are the user's overrule. A True in include_primary_clarifier means include.
     include_primary_clarifier: bool = False
     # Primary clarifier upstream of the bioreactor.
     # Purpose: redirect ~35% BOD as primary sludge to AD for biogas uplift,
@@ -202,7 +206,7 @@ class BNRTechnology(BaseTechnology):
 
             # ── Primary clarifier sizing ────────────────────────────────────
             sor_pc     = 1.5    # m/hr SOR at peak flow
-            pc_area_m2 = flow * 2.5 / 24.0 / sor_pc
+            pc_area_m2 = flow * self._get_eng("peak_flow_factor", 2.5) / 24.0 / sor_pc
 
             # ── Primary sludge methane credit (AD assumed) ─────────────────
             # Primary sludge is high VS (0.80 VS/TS), readily digestible
@@ -216,6 +220,21 @@ class BNRTechnology(BaseTechnology):
             ch4_energy_kwh_m3 = 10.0    # LHV: ~35.5 MJ/m³ ÷ 3.6 = ~9.9 kWh/m³
             chp_elec_eff      = 0.35
             pc_chp_kwh_day    = pc_ch4_m3_day * ch4_energy_kwh_m3 * chp_elec_eff
+            _digestion = bool(self._get_eng("anaerobic_digestion_available", False))
+            if not _digestion:
+                # No digestion on site: primary sludge earns no methane or electricity.
+                pc_ch4_m3_day, pc_chp_kwh_day = 0.0, 0.0
+                r.notes.warn(
+                    "Primary clarifiers without anaerobic digestion: no energy credit is taken for "
+                    f"the primary sludge ({pc_sludge_kgds_day:,.0f} kg DS/d), which needs another "
+                    "stabilisation and disposal route."
+                )
+            else:
+                r.notes.add_limitation(
+                    f"Primary sludge ({pc_sludge_kgds_day:,.0f} kg DS/d) is assumed to go to the site's "
+                    "anaerobic digestion and CHP. Digester and CHP capacity for it are not sized or "
+                    "included in the quantities: confirm the capacity of the existing or planned plant."
+                )
 
             r.notes.add_assumption(
                 f"Primary clarifier: {pc_r*100:.0f}% BOD / {pc_tss_r*100:.0f}% TSS removal | "

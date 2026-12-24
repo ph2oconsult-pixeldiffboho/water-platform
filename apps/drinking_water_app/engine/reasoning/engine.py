@@ -341,7 +341,24 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
     logic_key = output.archetype_selection.primary_recommendation
     logic_score_obj = next((s for s in output.scores if s.archetype_key == logic_key), None)
 
-    if logic_score_obj and logic_score_obj.tier1_pass:
+    _top = next((s for s in output.scores if s.tier1_pass), None)
+    if (getattr(output.archetype_selection, "recommendation_is_default", False)
+            and _top is not None and _top.archetype_key != logic_key
+            and (logic_score_obj is None or _top.overall_score > logic_score_obj.overall_score)):
+        # No source constraint governs, so the highest-scoring archetype is preferred.
+        output.preferred_archetype_key = _top.archetype_key
+        output.preferred_archetype_label = _top.archetype_label
+        _why = (f"No single source water constraint governs the choice, so the highest-scoring "
+                f"archetype is preferred: {_top.archetype_label} ({_top.overall_score:.1f}/10).")
+        if logic_score_obj is not None and logic_score_obj.tier1_pass:
+            _base = ARCHETYPES.get(logic_key, {}).get("label", logic_key)
+            _gap = _top.overall_score - logic_score_obj.overall_score
+            _why += (f" {_base} scores {logic_score_obj.overall_score:.1f}/10"
+                     + (", a close alternative that should be carried forward." if _gap < 0.5 else "."))
+        output.preferred_archetype_rationale = _why
+        output.archetype_selection.primary_recommendation = _top.archetype_key
+        output.archetype_selection.recommendation_rationale = _why
+    elif logic_score_obj and logic_score_obj.tier1_pass:
         output.preferred_archetype_key = logic_key
         output.preferred_archetype_label = ARCHETYPES.get(logic_key, {}).get("label", logic_key)
         output.preferred_archetype_rationale = output.archetype_selection.recommendation_rationale
@@ -390,6 +407,9 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
             output.preferred_archetype_rationale = output.archetype_selection.recommendation_rationale
 
     # ── Executive Summary ─────────────────────────────────────────────────────
+    # The summary names the archetype finally preferred, not the first-pass rule.
+    if output.preferred_archetype_key:
+        output.archetype_selection.primary_recommendation = output.preferred_archetype_key
     output.executive_summary = _build_executive_summary(
         output.classification, output.archetype_selection, output.scores, inputs
     )

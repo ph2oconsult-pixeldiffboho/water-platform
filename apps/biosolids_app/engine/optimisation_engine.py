@@ -150,6 +150,15 @@ def score_flowsheet(flowsheet, all_flowsheets: list,
     risk_score = risk.risk_score          # 0-100 (higher = riskier)
     compat_score = compat.score_numeric   # 0-100 (higher = better)
     operability_score = (1 - risk_score / 100) * 60 + compat_score * 0.40
+    # Scale fit: a pathway below its practical minimum throughput is harder to
+    # procure, staff and keep in service, so its operability is reduced.
+    try:
+        from engine.scale_fit import assess_flowsheet_scale
+    except ImportError:
+        from .scale_fit import assess_flowsheet_scale
+    scale_fit = assess_flowsheet_scale(flowsheet)
+    flowsheet.scale_fit = scale_fit
+    operability_score *= scale_fit.multiplier
 
     # --- MARKET DEPENDENCE SCORE (0-100, higher = LESS market dependent) ---
     # Revenue confidence and dependency
@@ -341,6 +350,9 @@ class BoardOutput:
     headline_statement: str = ""
 
 
+CLOSE_GAP_POINTS = 2.0   # a lead smaller than this is not presented as a preference
+
+
 def build_board_output(ranked_flowsheets: list) -> BoardOutput:
     """
     Synthesise ranked flowsheets into board-level output.
@@ -360,9 +372,15 @@ def build_board_output(ranked_flowsheets: list) -> BoardOutput:
     product = best.product_pathway
     compat = best.compatibility
 
-    # Headline
+    # Headline. A pathway is called preferred only where its status is Preferred:
+    # a below-scale or otherwise conditional leader is the leading pathway, no more.
+    _gap = (best.score - second.score) if second else None
+    _unconditional = (getattr(best, "decision_status", "") == "Preferred"
+                      and (_gap is None or _gap >= CLOSE_GAP_POINTS))
+    _sf = getattr(best, "scale_fit", None)
+    _lead_in = "Preferred pathway is" if _unconditional else "Leading pathway, on conditions, is"
     headline = (
-        f"Preferred pathway is {best.name.lower()} — "
+        f"{_lead_in} {best.name.lower()} — "
         f"it delivers {mb.total_mass_reduction_pct:.0f}% mass reduction, "
         + (f"{'positive' if econ.net_annual_value >= 0 else 'negative'} net annual economics "
            f"(${econ.net_annual_value:,.0f}/yr), " if _costs_on() else
@@ -371,11 +389,16 @@ def build_board_output(ranked_flowsheets: list) -> BoardOutput:
         f"but viability remains sensitive to "
         f"{_key_sensitivity(best)}."
     )
+    if _sf is not None and not _sf.at_scale:
+        headline += f" {_sf.note}"
+    if _gap is not None and _gap < CLOSE_GAP_POINTS:
+        headline += (f" Its lead over {second.name.lower()} is {_gap:.1f} points, which is not a "
+                     "compelling preference: both remain open.")
 
     # Why this pathway
     why = (
         f"{best.name} scores highest under the {best.inputs.strategic.optimisation_priority.replace('_',' ')} "
-        f"optimisation objective (score {best.score:.0f}/100). "
+        f"optimisation objective (score {best.score:.1f}/100). "
         f"Mass reduction of {mb.total_mass_reduction_pct:.0f}% materially reduces disposal dependence. "
         + (f"Energy balance is {eb.energy_status}. " if eb.energy_status else "")
         + (f"Compatibility with feedstock is {compat.score}." if compat else "")
@@ -441,7 +464,7 @@ def build_board_output(ranked_flowsheets: list) -> BoardOutput:
         mb_other = fs.mass_balance
         risk_other = fs.risk
         reason = (
-            f"{fs.name}: score {fs.score:.0f}/100 — "
+            f"{fs.name}: score {fs.score:.1f}/100 — "
         )
         if _costs_on() and econ_other.net_annual_value < econ.net_annual_value:
             reason += f"weaker economics (${econ_other.net_annual_value:,.0f}/yr); "

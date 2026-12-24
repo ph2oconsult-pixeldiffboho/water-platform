@@ -133,6 +133,23 @@ TECHNOLOGIES = {
 
 
 
+def _primary_clarifier_choice(existing: dict, key: str) -> str:
+    """Who decides on primary clarifiers for this option: the engine, or the user either way."""
+    options = ["auto", "include", "exclude"]
+    labels = {"auto": "Engine decides", "include": "Include", "exclude": "Leave out"}
+    current = "include" if existing.get("include_primary_clarifier") else existing.get("primary_clarifier_mode", "auto")
+    mode = st.radio(
+        "Primary clarifiers", options, index=options.index(current if current in options else "auto"),
+        format_func=lambda k: labels[k], key=key, horizontal=True,
+        help="Engine decides: the plant is sized with and without primary clarifiers, and they are included "
+             "only where digestion is available on site, the plant is large enough, no extra carbon is needed "
+             "for nitrogen removal, effluent is not affected and net energy falls. The reason is given in "
+             "the results. Include and Leave out overrule the engine.")
+    if mode == "include":
+        st.info("**Primary clarifiers included by you.** Check the carbon to nitrogen warning in the results.")
+    return mode
+
+
 def _render_tech_config(code: str, existing_params: dict, tech_params: dict, existing_sequence: list) -> None:
     """Render inline configuration panel for a technology immediately below its selection card."""
     import streamlit as _st_real
@@ -172,17 +189,12 @@ def _render_tech_config(code: str, existing_params: dict, tech_params: dict, exi
                 supp_c = st.checkbox("Supplemental carbon", value=bool(eb.get("supplemental_carbon", False)), key="bnr_suppc")
                 chem_p = st.checkbox("Chemical P removal",  value=bool(eb.get("chemical_p_removal", False)), key="bnr_chemp")
             st.divider()
-            prim_clar = st.checkbox(
-                "🔵 Include primary clarifier (with AD + CHP energy credit)",
-                value=bool(eb.get("include_primary_clarifier", False)), key="bnr_primclar",
-                help="Adds PC upstream. Routes ~35% BOD to AD for biogas credit (~91 kWh/ML). "
-                     "Reduces bioreactor size ~37%. COD/TKN drops — may need supplemental carbon."
-            )
-            if prim_clar:
-                st.info("**Primary clarifier enabled.** Check C:N warning in Results after calculation.")
+            prim_mode = _primary_clarifier_choice(eb, "bnr_primclar_mode")
+            prim_clar = prim_mode == "include"
             tech_params["bnr"] = {"process_configuration": config, "srt_days": float(srt),
                                    "mlss_mg_l": float(mlss), "supplemental_carbon": supp_c,
-                                   "chemical_p_removal": chem_p, "include_primary_clarifier": prim_clar}
+                                   "chemical_p_removal": chem_p, "include_primary_clarifier": prim_clar,
+                                   "primary_clarifier_mode": prim_mode}
 
         elif code == "bnr_mbr":
             eb = existing_params.get("bnr_mbr", {})
@@ -245,19 +257,13 @@ def _render_tech_config(code: str, existing_params: dict, tech_params: dict, exi
                 mabr_pure_o2 = st.checkbox("Pure O₂ supply", value=bool(em.get("use_pure_oxygen", False)), key="mabr_o2")
                 mabr_chem_p  = st.checkbox("Chemical P removal", value=bool(em.get("chemical_p_removal", False)), key="mabr_chemp")
             st.divider()
-            mabr_prim_clar = st.checkbox(
-                "🔵 Include primary clarifier (with AD + CHP energy credit)",
-                value=bool(em.get("include_primary_clarifier", False)), key="mabr_primclar",
-                help="Adds primary clarifier upstream of MABR+BNR bioreactor. "
-                     "Routes ~35% BOD to AD for biogas/CHP credit (~91 kWh/ML). "
-                     "Reduces bioreactor volume ~37%. COD/TKN check applied — may need supplemental carbon."
-            )
-            if mabr_prim_clar:
-                st.info("**Primary clarifier enabled.** Check C:N warning in Results after calculation.")
+            mabr_prim_mode = _primary_clarifier_choice(em, "mabr_primclar_mode")
+            mabr_prim_clar = mabr_prim_mode == "include"
             tech_params["mabr_bnr"] = {"mode": mabr_mode,
                 "nh4_surface_loading_g_m2_day": float(mabr_loading), "srt_days": float(mabr_srt),
                 "mlss_mg_l": float(mabr_mlss), "use_pure_oxygen": mabr_pure_o2,
-                "chemical_p_removal": mabr_chem_p, "include_primary_clarifier": mabr_prim_clar}
+                "chemical_p_removal": mabr_chem_p, "include_primary_clarifier": mabr_prim_clar,
+                "primary_clarifier_mode": mabr_prim_mode}
 
         elif code == "granular_sludge":
             eg = existing_params.get("granular_sludge", {})

@@ -177,3 +177,121 @@ def apply_confidence_penalties(
             opt.confidence_adj = -fs.confidence_penalty
             opt.total_score    = round(opt.total_score - fs.confidence_penalty, 1)
     return scored_options
+
+
+# ── One ranking procedure for every weight profile ────────────────────────────
+
+SUPERSEDED_PREFIX = "Fails the peak flow check as configured"
+
+
+def restate_ranking(result: Any, fixed: List[Any]) -> None:
+    """
+    Rewrite the ranking statement after the feasibility gate, so the text quotes
+    the same scores and the same preferred option as the score table.
+    """
+    eligible = sorted([o for o in result.scored_options if o.is_eligible], key=lambda o: -o.total_score)
+    for i, o in enumerate(eligible):
+        o.rank = i + 1
+    for o in result.scored_options:
+        if not o.is_eligible:
+            o.rank = 0
+    result.preferred = eligible[0] if eligible else None
+    result.runner_up = eligible[1] if len(eligible) > 1 else None
+    result.excluded = [o for o in result.scored_options if not o.is_eligible]
+    result.scored_options = eligible + result.excluded
+    pref, ru = result.preferred, result.runner_up
+    if not pref:
+        result.close_decision = False
+        result.recommendation = "No option passes the compliance and feasibility gates."
+        result.trade_off = ""
+        return
+    fixed_names = {f.scenario_name for f in (fixed or [])}
+    text = f"{pref.scenario_name} is preferred on weighted score ({pref.total_score:.1f}/100)"
+    if pref.scenario_name in fixed_names:
+        text += ", as modified to pass the peak flow check"
+    if not ru:
+        result.close_decision = False
+        result.recommendation = text + ". It is the only eligible option."
+        result.trade_off = ""
+        return
+    gap = abs(pref.total_score - ru.total_score)
+    threshold = max(8.0, pref.total_score * 0.15)
+    result.close_decision = gap <= threshold
+    result.close_decision_threshold = round(threshold, 1)
+    text += f", ahead of {ru.scenario_name} ({ru.total_score:.1f}/100)."
+    if result.close_decision:
+        text = (f"{pref.scenario_name} ({pref.total_score:.1f}/100) and {ru.scenario_name} "
+                f"({ru.total_score:.1f}/100) are co-shortlisted"
+                + (f". {pref.scenario_name} is as modified to pass the peak flow check"
+                   if pref.scenario_name in fixed_names else "")
+                + f". The gap of {gap:.1f} points is within concept-stage uncertainty, so neither is "
+                  "preferred on score and both should be carried forward.")
+        result.trade_off = (f"{ru.scenario_name} is a valid alternative: the score difference "
+                            "does not justify excluding it at concept stage.")
+    else:
+        result.trade_off = ""
+    result.recommendation = text
+
+
+def score_with_feasibility(
+    engine:        Any,
+    scenarios:     List[Any],
+    weight_profile: Any,
+    hydraulic:     Dict[str, Any],
+    remediations:  List[Any],
+    feasibility:   Dict[str, FeasibilityStatus],
+    custom_weights: Any = None,
+) -> Any:
+    """
+    Score the options under one weight profile and apply the compliance and
+    feasibility gates. Every profile (balanced, low carbon, custom) is ranked by
+    this one function, so no profile can prefer an option another has ruled out.
+
+      1. Options that fail their effluent targets are excluded.
+      2. Options with feasibility FAIL are excluded.
+      3. An option that fails the peak flow check and has a modified version is
+         excluded as configured: the modified version stands in the field for it.
+      4. Remaining options with a hydraulic warning carry the confidence penalty.
+         A modified version that was recalculated is tested like any other option;
+         one that could not be recalculated carries a 5 point penalty.
+    """
+    from core.decision.compliance import compliance_map_for
+    from core.engineering.hydraulic_stress import run_all_hydraulic_stress
+
+    fixed = [r.modified_scenario for r in (remediations or []) if r.feasible and r.modified_scenario]
+    superseded = {r.scenario_name: r.modified_scenario.scenario_name
+                  for r in (remediations or []) if r.feasible and r.modified_scenario
+                  and (hydraulic or {}).get(r.scenario_name) is not None
+                  and hydraulic[r.scenario_name].overall_status == "FAIL"}
+    all_scenarios = list(scenarios) + fixed
+    result = engine.score(all_scenarios, weight_profile=weight_profile, custom_weights=custom_weights,
+                          compliance_map=compliance_map_for(all_scenarios))
+
+    statuses: Dict[str, Any] = dict(feasibility or {})
+    recalculated = [f for f in fixed if getattr(f, "quantities_recalculated", False)]
+    if recalculated:
+        peak = next((h.peak_flow_factor for h in (hydraulic or {}).values()), 1.5)
+        fixed_hs = run_all_hydraulic_stress(recalculated, peak)
+        statuses.update(compute_feasibility(recalculated, fixed_hs, []))
+        result.fixed_hydraulic = fixed_hs
+    for f in fixed:
+        if f.scenario_name not in statuses:
+            statuses[f.scenario_name] = FeasibilityStatus(
+                scenario_name=f.scenario_name, status=FEASIBILITY_CONDITIONAL, compliance_gate="Met",
+                hydraulic_gate="Fix not recalculated", remediation_label=None, confidence_penalty=5.0,
+                rationale="Modified to pass the peak flow check; the modification is not recalculated.",
+                intervention_note="")
+
+    for opt in result.scored_options:
+        fs = statuses.get(opt.scenario_name)
+        if fs is not None and fs.status == FEASIBILITY_FAIL:
+            if opt.is_eligible or not opt.excluded_reason:
+                opt.excluded_reason = "Engineering Feasibility: FAIL"
+            opt.is_eligible = False
+        elif opt.scenario_name in superseded and opt.is_eligible:
+            opt.is_eligible = False
+            opt.excluded_reason = f"{SUPERSEDED_PREFIX}. Carried forward as {superseded[opt.scenario_name]}"
+    apply_confidence_penalties(result.scored_options, statuses)
+    result.feasibility_statuses = statuses
+    restate_ranking(result, fixed)
+    return result

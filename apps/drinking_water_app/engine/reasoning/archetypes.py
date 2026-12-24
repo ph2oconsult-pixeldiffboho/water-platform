@@ -310,6 +310,9 @@ class ArchetypeSelectionResult:
     viable_archetypes: list = field(default_factory=list)   # list of ArchetypeAssessment
     excluded_archetypes: list = field(default_factory=list)
     primary_recommendation: str = ""
+    # True when no source constraint selects the archetype, so the conventional
+    # baseline is only a placeholder and the highest scorer decides.
+    recommendation_is_default: bool = False
     recommendation_rationale: str = ""
     requires_advanced_treatment: bool = False
     requires_membrane: bool = False
@@ -460,6 +463,28 @@ def _evaluate_archetype_D(inputs: SourceWaterInputs, classification: Classificat
         flags.append(
             "High TDS can reduce DAF bubble stability and efficiency. "
             "Verify DAF applicability with treatability testing at this salinity."
+        )
+
+    from .scorer import daf_solids_load, daf_has_flotation_driver
+    _load, _driver = daf_solids_load(inputs), daf_has_flotation_driver(inputs)
+    if _load == "sustained":
+        flags.append(
+            f"Median turbidity of {inputs.turbidity_median_ntu:.0f} NTU is a sustained solids load above the "
+            "range where DAF is reliable. Sedimentation is the indicated clarifier."
+        )
+    elif _load == "high":
+        flags.append(
+            f"95th percentile turbidity of {inputs.turbidity_p95_ntu:.0f} NTU is above the range where DAF "
+            "is reliable. " + ("The algae or organics favour flotation, so DAF would need settling ahead of it "
+                               "for the turbidity events." if _driver else
+                               "Sedimentation is the indicated clarifier for this solids load.")
+            + " Confirm the mineral share and density of the solids by treatability testing."
+        )
+    elif _load == "elevated":
+        flags.append(
+            f"95th percentile turbidity of {inputs.turbidity_p95_ntu:.0f} NTU is high for DAF. "
+            "Confirm float stability and solids loading at event turbidity, and how long events last, "
+            "by treatability testing."
         )
 
     if not incl:
@@ -731,6 +756,13 @@ def _evaluate_archetype_I(inputs: SourceWaterInputs, classification: Classificat
 
 # ─── Gate 4 Master Runner ─────────────────────────────────────────────────────
 
+OZONE_ARCHETYPES = ("G",)   # Oxidation + Biofiltration / Adsorption Train
+
+
+def _uses_ozone(key: str) -> bool:
+    return key in OZONE_ARCHETYPES
+
+
 def run_archetype_selection(inputs: SourceWaterInputs,
                             classification: ClassificationResult) -> ArchetypeSelectionResult:
     result = ArchetypeSelectionResult()
@@ -758,9 +790,9 @@ def run_archetype_selection(inputs: SourceWaterInputs,
     result.requires_membrane = any(a.key == "H" for a in result.viable_archetypes)
     result.requires_advanced_treatment = any(a.key in ["G", "H"] for a in result.viable_archetypes)
 
-    # Ozone bromide warning — always flag
+    # Ozone bromide warning: only where an ozone-based archetype is viable.
     result.ozone_viable = True
-    result.ozone_bromide_warning = True  # requires assessment regardless
+    result.ozone_bromide_warning = any(_uses_ozone(a.key) for a in result.viable_archetypes)
 
     # Primary recommendation heuristic
     # Priority: mandatory archetypes first, then constraint-matched, then highest scorer.
@@ -873,6 +905,7 @@ def run_archetype_selection(inputs: SourceWaterInputs,
         )
     else:
         result.primary_recommendation = "B"
+        result.recommendation_is_default = True
         result.recommendation_rationale = (
             "Conventional clarification and filtration is the most appropriate baseline "
             "treatment philosophy for this source water. "

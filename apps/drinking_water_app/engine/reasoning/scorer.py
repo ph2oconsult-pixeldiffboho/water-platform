@@ -145,6 +145,53 @@ DELIVERY_RISK_SCORES = {
 }
 
 
+# DAF source fit. The table values for DAF (8 and 8) describe algae and NOM
+# waters, where flotation has its advantage. Turbidity alone does not decide the
+# matter, so the score reads four things from the source water:
+#   what makes the particles float   algae, cyanobacteria, high TOC, high colour
+#   how heavy the solids load is      95th percentile turbidity
+#   how long it lasts                 median turbidity: a high median is a
+#                                     sustained load, a high 95th percentile on a
+#                                     low median is an event
+# Particle density and the mineral share of the solids are not inputs; where the
+# load is high the assessment flags them for treatability testing.
+DAF_TURBIDITY_COMFORT_NTU = 50.0    # above this, flotation is working outside its usual range
+DAF_TURBIDITY_LIMIT_NTU = 100.0     # above this, sedimentation is the indicated clarifier
+DAF_COLOUR_DRIVER_HU = 40.0
+DAF_TOC_DRIVER_MG_L = 8.0
+
+# (variability robustness, event response) by solids load and flotation driver
+DAF_FIT = {
+    ("normal", True): (8, 8),      ("normal", False): (7, 6),
+    ("elevated", True): (7, 6),    ("elevated", False): (5, 4),
+    ("high", True): (5, 4),        ("high", False): (3, 3),
+    ("sustained", True): (3, 3),   ("sustained", False): (3, 3),
+}
+
+
+def daf_has_flotation_driver(inputs: SourceWaterInputs) -> bool:
+    return (inputs.algae_risk in ("moderate", "high", "confirmed_bloom")
+            or getattr(inputs, "cyanobacteria_confirmed", False)
+            or inputs.toc_median_mg_l > DAF_TOC_DRIVER_MG_L
+            or getattr(inputs, "colour_median_hu", 0.0) > DAF_COLOUR_DRIVER_HU)
+
+
+def daf_solids_load(inputs: SourceWaterInputs) -> str:
+    """normal, elevated, high (event load above the limit) or sustained (usual load above the comfort level)."""
+    if inputs.turbidity_median_ntu > DAF_TURBIDITY_COMFORT_NTU:
+        return "sustained"
+    if inputs.turbidity_p95_ntu > DAF_TURBIDITY_LIMIT_NTU:
+        return "high"
+    if inputs.turbidity_p95_ntu > DAF_TURBIDITY_COMFORT_NTU:
+        return "elevated"
+    return "normal"
+
+
+def daf_source_fit(inputs: SourceWaterInputs) -> tuple:
+    """(variability robustness, event response) for DAF on this source, each 1 to 10."""
+    return DAF_FIT[(daf_solids_load(inputs), daf_has_flotation_driver(inputs))]
+
+
 # ─── Tier 1 Assessment ────────────────────────────────────────────────────────
 
 def _assess_tier1(archetype_key: str, inputs: SourceWaterInputs,
@@ -210,6 +257,8 @@ def score_archetypes(
         # Tier 2
         s.variability_robustness = VARIABILITY_ROBUSTNESS.get(key, 5)
         s.event_response = EVENT_RESPONSE.get(key, 5)
+        if key == "D":
+            s.variability_robustness, s.event_response = daf_source_fit(inputs)
         s.barrier_redundancy = BARRIER_REDUNDANCY.get(key, 5)
         s.operability = OPERABILITY_SCORES.get(arch_data.get("operability", ""), 5)
         # Scale operability for remote/small sites

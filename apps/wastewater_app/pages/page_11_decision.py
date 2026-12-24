@@ -288,7 +288,7 @@ def _render_weighted_scoring(decision, calc) -> None:
             "Rank":       f"{'★' if opt.rank == 1 else opt.rank}",
             "Option":     opt.scenario_name,
             "Compliance": opt.compliance_status,
-            "Total Score": f"{opt.total_score:.0f}/100",
+            "Total Score": f"{opt.total_score:.1f}/100",
         }
         for ck in crit_keys:
             cs = opt.criterion_scores.get(ck)

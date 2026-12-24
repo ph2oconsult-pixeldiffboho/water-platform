@@ -143,8 +143,8 @@ def _n_trains(volume_m3: float, cb: CivilBasis) -> int:
     return max(cb.min_trains, int(math.ceil(volume_m3 / cb.max_train_volume_m3)))
 
 
-def _rect_tank(volume_m3: float, swd: float, cb: CivilBasis) -> Dict[str, float]:
-    n = _n_trains(volume_m3, cb)
+def _rect_tank(volume_m3: float, swd: float, cb: CivilBasis, n: Optional[int] = None) -> Dict[str, float]:
+    n = int(n) if n else _n_trains(volume_m3, cb)
     plan_each = volume_m3 / n / swd
     w = math.sqrt(plan_each / cb.length_to_width)
     l = w * cb.length_to_width
@@ -279,7 +279,9 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
         n_trains_main, n_clar_total, main_vol, main_swd = cb.min_trains, 0, 0.0, swd
         for i in tank_items:
             tank_swd = cb.membrane_tank_swd_m if "membrane" in i.name.lower() else swd
-            geo = _rect_tank(i.quantity, tank_swd, cb)
+            # Batch reactors are separate tanks: one structure per reactor, not per train.
+            _n_sbr = ad.get("n_reactors") if "sbr reactor" in i.name.lower() else None
+            geo = _rect_tank(i.quantity, tank_swd, cb, n=_n_sbr if isinstance(_n_sbr, (int, float)) and _n_sbr else None)
             if i.quantity > main_vol:
                 main_vol, n_trains_main, main_swd = i.quantity, geo["n"], tank_swd
             add("B", i.name, i.quantity, "m³", f"{t.technology_name}; liquid volume, calculated")
@@ -287,7 +289,7 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
                 for key, label in _ZONE_KEYS:
                     if isinstance(ad.get(key), (int, float)) and ad.get(key) > 0:
                         add("B", f"  {label}", ad[key], "m³", "included in the line above")
-            shape = (f"{geo['n']} trains, each {geo['length']:.1f} m × {geo['width']:.1f} m, "
+            shape = (f"{geo['n']} {'reactors' if _n_sbr else 'trains'}, each {geo['length']:.1f} m × {geo['width']:.1f} m, "
                      f"{tank_swd} m water depth, {geo['wall_height']} m walls")
             add("B", f"  {i.name}: plan area", geo["plan"], "m²", shape)
             add("E", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)

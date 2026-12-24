@@ -79,6 +79,11 @@ class AssetInputs:
 
     # --- OPTIONAL ---
     chp_present: bool = False
+    # Practical scale (engine/scale_fit.py). Overrides of the minimum throughput per
+    # pathway type, t dry solids/d, and feed from other sites or co-digestion that the
+    # pathway would also treat, which counts towards its scale.
+    practical_minimum_scale_tds_d: dict = field(default_factory=dict)
+    imported_feed_for_scale_tds_d: float = 0.0
     existing_dryer_type: Optional[str] = None      # belt/drum/paddle/solar
     district_heat_export_possible: bool = False
 

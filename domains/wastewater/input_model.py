@@ -59,6 +59,9 @@ class WastewaterInputs:
     available_land_m2: Optional[float] = None
     odour_sensitive: bool = False
     include_sludge_treatment: bool = True
+    # Anaerobic digestion on site, existing or planned. Primary sludge needs it for an
+    # energy route, so the engine considers primary clarifiers only where this is set.
+    anaerobic_digestion_available: bool = False
     include_sidestream: bool = False
     planning_horizon_years: int = 30
 

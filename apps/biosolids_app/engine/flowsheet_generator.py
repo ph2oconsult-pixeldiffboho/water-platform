@@ -96,6 +96,7 @@ class Flowsheet:
     drying_dominance: Optional[object] = None     # DryingDominanceResult
     its_classification: Optional[object] = None   # ITSClassificationResult
     thermal_biochar: Optional[object] = None       # ThermalBiocharResult
+    scale_fit: Optional[object] = None             # ScaleFit (engine/scale_fit.py)
     pyrolysis_envelope: Optional[object] = None    # PyrolysisOperatingEnvelope
     pyrolysis_tradeoff: Optional[object] = None    # TradeOffCurve
     mad_detail: Optional[object] = None            # MADResult

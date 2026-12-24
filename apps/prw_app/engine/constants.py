@@ -42,14 +42,23 @@ LRV_REQUIRED: Dict[str, Dict[str, float]] = {
 # Barrier LRV credits  {name: (protozoa, bacteria, virus)}
 # ---------------------------------------------------------------------------
 
+# Basis of two credits that are often over-stated:
+#   Chlorine, protozoa: none. Cryptosporidium governs the protozoa target and free
+#     chlorine does not inactivate it at any practical CT.
+#   UV at 40 mJ/cm², virus: 0.5 log. UV virus credit is set by adenovirus, the most
+#     UV-resistant virus: the US EPA dose table (40 CFR 141.720) gives 0.5 log at
+#     39 mJ/cm² and 4 log only at 186 mJ/cm². The same table gives 4 log
+#     Cryptosporidium at 22 mJ/cm²; 3.0 is retained here as the design credit.
+#   Both are for a reactor validated for the dose, operated inside its validated
+#     range of flow, UV transmittance and lamp output.
 BARRIER_CREDITS: Dict[str, Tuple[float, float, float]] = {
     "Coagulation + clarification": (1.0, 0.5, 0.5),
     "MF/UF membrane":              (4.0, 2.0, 1.0),
     "RO":                          (2.0, 2.0, 2.0),
     "Ozone":                       (0.5, 2.0, 2.0),
     "UV-AOP":                      (2.0, 3.0, 3.0),
-    "UV (40 mJ/cm²)":              (3.0, 4.0, 3.0),
-    "Cl₂ disinfection":            (0.5, 3.0, 4.0),
+    "UV (40 mJ/cm²)":              (3.0, 4.0, 0.5),
+    "Cl₂ disinfection":            (0.0, 3.0, 4.0),
     "BAC/GAC":                     (0.0, 0.5, 0.0),
     "Chloramine residual":         (0.0, 0.5, 0.0),
 }
@@ -68,15 +77,17 @@ TREATMENT_TRAINS: Dict[str, dict] = {
             "Secondary effluent",
             "Coagulation + clarification",
             "Dual-media filtration",
+            "UV (40 mJ/cm²)",
             "Cl₂ disinfection",
             "Class C storage",
         ],
-        "key_barriers": ["Coagulation + clarification", "Cl₂ disinfection"],
-        "lrv_barriers": ["Coagulation + clarification", "Cl₂ disinfection"],
+        "key_barriers": ["Coagulation + clarification", "UV (40 mJ/cm²)", "Cl₂ disinfection"],
+        "lrv_barriers": ["Coagulation + clarification", "UV (40 mJ/cm²)", "Cl₂ disinfection"],
         "note": (
             "Minimum-sufficient train for non-potable reuse. "
             "No membrane or advanced oxidation required. "
-            "Disinfection provides primary microbial barrier. "
+            "UV provides the protozoa barrier: chlorine carries no protozoa credit. "
+            "Chlorine provides the virus barrier: UV at this dose carries little virus credit. "
             "Not appropriate for food-crop irrigation or potable applications."
         ),
     },
@@ -530,7 +541,7 @@ FAILURE_RESPONSES: Dict[str, Dict[str, dict]] = {
         "PRW": {"lrv": "RO fouling accelerated — SDI critical", "chem": "MF load elevated — clean more frequently", "action": "Divert — reduce flow; trigger MF cleaning; monitor RO"},
     },
     "uv_failure": {
-        "C":   {"lrv": "UV not in train — no impact", "chem": "No impact", "action": "N/A"},
+        "C":   {"lrv": "Protozoa barrier lost — LRV shortfall", "chem": "No impact", "action": "Divert — replace lamp before resuming supply"},
         "A":   {"lrv": "Virus and protozoa LRV reduced", "chem": "AOP credit lost if UV-AOP configured", "action": "Alarm — replace lamp; increase Cl₂ CT to compensate"},
         "A+":  {"lrv": "Protozoa margin reduced; redundancy consumed", "chem": "AOP lost — CEC breakthrough possible", "action": "Divert — replace lamp before resuming A+ production"},
         "PRW": {"lrv": "AOP lost — RO covers organics but pathogen margin reduced", "chem": "Nitrosamine destruction impaired", "action": "Divert — replace lamp urgently; increase Cl₂ CT"},

@@ -126,6 +126,11 @@ def render() -> None:
                                      value=float(ex.get("do_setpoint_mg_l", 2.0)), step=0.5)
         site     = st.text_input("Site Location", value=ex.get("site_location", ""))
         odour    = st.checkbox("Odour-sensitive location", value=bool(ex.get("odour_sensitive", False)))
+        digestion = st.checkbox(
+            "Anaerobic digestion on site (existing or planned)",
+            value=bool(ex.get("anaerobic_digestion_available", False)),
+            help="Primary sludge needs digestion for an energy route. The engine considers primary "
+                 "clarifiers for BNR and MABR options only where this is ticked.")
         sludge_tx = st.checkbox(("Include sludge treatment costs" if costs_enabled() else "Include sludge treatment"), value=bool(ex.get("include_sludge_treatment", True)))
 
         st.divider()
@@ -171,6 +176,7 @@ def render() -> None:
             "mlss_mg_l": float(mlss), "srt_days": srt, "do_setpoint_mg_l": do_sp,
             "site_location": site, "odour_sensitive": odour,
             "include_sludge_treatment": sludge_tx,
+            "anaerobic_digestion_available": digestion,
             "electricity_price_per_kwh": electricity,
             "sludge_disposal_cost_per_tonne_ds": sludge_cost,
             "carbon_price_per_tonne": carbon_price,

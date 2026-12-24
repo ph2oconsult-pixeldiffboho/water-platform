@@ -95,7 +95,8 @@ def test_report_has_boq_and_no_currency():
     rep = ReportEngine().build_report(_project(), list(_project().scenarios.keys()), True)
     assert not rep.cost_table and not rep.opex_breakdown_table
     assert "capex_comparison" not in rep.charts and "opex_breakdown" not in rep.charts
-    assert set(rep.boq_tables) == {"BNR", "AGS", "MABR", "MBR"}
+    # one table per option, and one for the modified plant the report carries forward
+    assert set(rep.boq_tables) == {"BNR", "AGS", "MABR", "MBR", "AGS + 4th Reactor"}
     rows = rep.boq_tables["BNR"]["rows"]
     assert any("Process air blowers" in r["Description"] for r in rows)
     assert any("Supply transformers" in r["Description"] for r in rows)

@@ -564,6 +564,11 @@ class ScoringEngine:
         if not costs_enabled():
             weights = non_cost_weights(weights)
 
+        if compliance_map is None:
+            # No map given: read compliance from the scenarios, so a bare
+            # ranking can never prefer an option that fails its targets.
+            from core.decision.compliance import compliance_map_for
+            compliance_map = compliance_map_for(scenarios)
         compliance  = compliance_map  or {}
         bf_map      = brownfield_map  or {}
         is_brownfield_mode = (weight_profile == WeightProfile.BROWNFIELD)
@@ -846,7 +851,7 @@ class ScoringEngine:
                           f"({worst_crit.raw_value:.0f} {worst_crit.raw_unit})"
                           if worst_crit else "across multiple criteria")
                 low_score_notes.append(
-                    f"Note: {opt.scenario_name} scores {opt.total_score:.0f}/100 "
+                    f"Note: {opt.scenario_name} scores {opt.total_score:.1f}/100 "
                     f"under this profile, {reason}. "
                     "This option is included for completeness but is not "
                     "competitively ranked under these weights."
@@ -917,14 +922,14 @@ class ScoringEngine:
             if exact_tie:
                 recommendation = (
                     f"No preference: {pname} and {runner_up.scenario_name} score identically "
-                    f"({preferred.total_score:.0f}/100 each) under this weight profile. "
+                    f"({preferred.total_score:.1f}/100 each) under this weight profile. "
                     "Selection must be based on site-specific factors, not this scoring. "
                     "Consider a site investigation or sensitivity test with additional criteria."
                 )
             else:
                 recommendation = (
                     f"Close decision: {pname} is marginally preferred "
-                    f"({preferred.total_score:.0f} vs {runner_up.total_score:.0f} points, "
+                    f"({preferred.total_score:.1f} vs {runner_up.total_score:.1f} points, "
                     f"gap {gap:.1f} — within close-decision threshold of "
                     f"{self._fmt_threshold(preferred)}). "
                     "Final selection depends on utility risk appetite and site-specific conditions. "
@@ -970,7 +975,7 @@ class ScoringEngine:
                 )
             recommendation = (
                 f"{pname} is preferred under the {weight_profile_name} profile "
-                f"({preferred.total_score:.0f}/100 vs {runner_up.total_score:.0f}/100)."
+                f"({preferred.total_score:.1f}/100 vs {runner_up.total_score:.1f}/100)."
                 f"{tied_note}"
                 f"{uncertainty_note}"
                 f"{binary_note}"

@@ -130,7 +130,7 @@ def build_wp_sensitivities(inputs: EffluentInputs) -> list:
 
 def build_upgrade_deltas() -> dict:
     return {
-        "C":   "Coagulation + dual-media filtration + Cl₂. Entry-level non-potable reuse.",
+        "C":   "Coagulation + dual-media filtration + UV + Cl₂. Entry-level non-potable reuse.",
         "A":   "+ MF/UF membrane + Ozone or UV-AOP + BAC. Adds absolute pathogen barrier and PPCP treatment.",
         "A+":  "+ Ozone-AOP + GAC + independent UV. Adds chemical safety depth and barrier redundancy.",
         "PRW": "+ RO + UV-AOP + re-mineralisation. Full potable reuse — definitive chemical removal.",

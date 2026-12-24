@@ -160,7 +160,8 @@ def _build_report_text(inputs: dict, results: dict) -> str:
         lines.append(f"- **Total NPV: {_format_currency(lcost['npv_total_AUD'])} AUD**")
         lines.append(f"- Parameters: {lcost['analysis_period_years']}yr, {lcost['discount_rate_pct']:.1f}% discount, {lcost['opex_escalation_pct']:.1f}% OPEX escalation")
         lines.append("")
-    lines.append("## 8. Risk Assessment")
+    _n = 8 if _costs else 6
+    lines.append(f"## {_n}. Risk Assessment")
     overall = risk.get("overall", {})
     lines.append(f"- Implementation Risk: {overall.get('implementation_label', '—')}")
     lines.append(f"- Operational Risk: {overall.get('operational_label', '—')}")
@@ -169,7 +170,7 @@ def _build_report_text(inputs: dict, results: dict) -> str:
     for flag in risk.get("water_quality_risk_flags", []):
         lines.append(f"  - ⚠ {flag}")
     lines.append("")
-    lines.append("## 9. Environmental")
+    lines.append(f"## {_n + 1}. Environmental")
     lines.append(f"- Annual Energy GHG: {env['annual_energy_CO2_tonnes']:,.0f} t CO₂-e/yr")
     lines.append(f"- Annual Chemical GHG: {env['annual_chemical_CO2_tonnes']:,.0f} t CO₂-e/yr")
     lines.append(f"- Total Annual GHG: {env['total_annual_CO2_tonnes']:,.0f} t CO₂-e/yr")
@@ -177,13 +178,13 @@ def _build_report_text(inputs: dict, results: dict) -> str:
     for flag in env.get("residuals_considerations", []):
         lines.append(f"  - {flag}")
     lines.append("")
-    lines.append("## 10. Regulatory Compliance")
+    lines.append(f"## {_n + 2}. Regulatory Compliance")
     lines.append(f"**Framework:** {reg.get('framework', 'ADWG 2022')}")
     lines.append(f"**Overall Status:** {'Compliant' if reg['overall_compliant'] else 'Exceedances identified'}")
     for note in reg.get("regulatory_notes", []):
         lines.append(f"- ⚠ {note}")
     lines.append("")
-    lines.append("## 11. MCA Score")
+    lines.append(f"## {_n + 3}. MCA Score")
     lines.append(f"**Total: {mca['total_score']:.0f}/100**")
     for criterion, score in mca["scores"].items():
         weight = mca["weights"].get(criterion, 0)

@@ -222,8 +222,8 @@ or scheme-specific validation.
 **Typical applications:** Agricultural irrigation (non-edible crops), dust suppression, 
 construction water, some industrial process water.
 
-**Treatment philosophy:** Coagulation, clarification, dual-media filtration, chlorine disinfection. 
-No membrane or advanced oxidation required at this class.
+**Treatment philosophy:** Coagulation, clarification, dual-media filtration, UV disinfection, chlorine disinfection. 
+UV provides the protozoa barrier. No membrane or advanced oxidation required at this class.
 
 **Limitations:** Not suitable for food-crop irrigation, urban amenity, or any application 
 involving human contact. No PFAS treatment mechanism. Limited chemical contaminant control.
@@ -323,8 +323,8 @@ initially built to Class A or A+.
 | RO | 2.0 | 2.0 | 2.0 | Salt rejection ≥98%; conductivity in range |
 | Ozone | 0.5 | 2.0 | 2.0 | O₃:TOC ≥0.5; CT achieved |
 | UV-AOP | 2.0 | 3.0 | 3.0 | Validated dose ≥500 mJ/cm²; UVT ≥65% |
-| UV (40 mJ/cm²) | 3.0 | 4.0 | 3.0 | Validated dose ≥40 mJ/cm²; UVT ≥75% |
-| Cl₂ disinfection | 0.5 | 3.0 | 4.0 | CT achieved; pH ≤8.0; residual ≥0.5 mg/L |
+| UV (40 mJ/cm²) | 3.0 | 4.0 | 0.5 | Validated dose ≥40 mJ/cm²; UVT ≥75%. Virus credit is set by adenovirus (0.5 log at this dose) |
+| Cl₂ disinfection | 0.0 | 3.0 | 4.0 | CT achieved; pH ≤8.0; residual ≥0.5 mg/L. No protozoa credit: chlorine does not inactivate Cryptosporidium |
 | BAC/GAC | 0.0 | 0.5 | 0.0 | EBCT ≥10 min; DOC removal confirmed |
         """)
 

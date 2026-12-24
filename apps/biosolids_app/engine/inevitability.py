@@ -165,7 +165,7 @@ def run_inevitability(all_flowsheets: list, feedstock, assets, strategic,
     energy_driver_active = non_viable_count >= 3
     if energy_driver_active:
         energy_narrative = (
-            f"{non_viable_count} of 9 pathways flagged ENERGY NON-VIABLE WITHOUT EXTERNAL INPUT. "
+            f"{non_viable_count} of {len(energy_systems)} pathways flagged ENERGY NON-VIABLE WITHOUT EXTERNAL INPUT. "
             "At current feed DS%, drying energy exceeds available internal heat for most thermal routes. "
             "Wet pathways (HTC, AD without drying) are forced by this constraint until "
             "feed DS% improves through preconditioning."
