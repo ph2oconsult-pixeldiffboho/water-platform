@@ -469,7 +469,7 @@ def assess_direct_filtration(inputs: SourceWaterInputs) -> tuple:
             f"dissolved Mn\u00b2\u207a is not removed by conventional coagulation/filtration alone. "
             f"KMnO\u2084 pre-oxidation (estimated dose {kmno4_dose} mg/L) oxidises Mn\u00b2\u207a \u2192 MnO\u2082(s) "
             f"for removal by subsequent clarification and filtration. "
-            f"Prospect PPTP design basis: 1\u20132 mg/L KMnO\u2084 for Mn 0.075\u20130.83 mg/L. "
+            f"Planning range: 1\u20132 mg/L KMnO\u2084 for manganese from below 0.1 to about 0.8 mg/L. "
             f"Add kmno4_pre_oxidation to the treatment train ahead of coagulation."
         )
 

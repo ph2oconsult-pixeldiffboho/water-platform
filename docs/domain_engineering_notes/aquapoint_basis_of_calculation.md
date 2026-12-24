@@ -271,10 +271,9 @@ weight, and counts each. Most values are planning values and scores with no cite
 reviewer can see and change every one, but cannot trace most to a publication. That is the main
 limit on independent verification, and it is a property of concept-stage tools of this kind.
 
-Some dose values in `engine/constants.py` carry code comments attributing them to a named plant's
-design basis. They predate this document and have not been reviewed here.
-
-No plant-specific or client data is held in the values or the tests.
+No plant or client is named anywhere in the AquaPoint engine, pages or tests, and a test fails if
+one appears. Some doses that once carried a plant's name in a code comment are now unattributed
+planning values: the values did not change.
 
 ## 6. Worked example
 

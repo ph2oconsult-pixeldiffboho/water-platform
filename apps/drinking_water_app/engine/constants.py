@@ -183,7 +183,7 @@ TECHNOLOGIES = {
             "subsequent coagulation and sedimentation/filtration. Also provides "
             "limited cyanobacterial pre-treatment. Does NOT produce bromate "
             "(safe with high-bromide source waters). "
-            "Prospect PPTP: 1–2 mg/L Normal range, 2 mg/L Design Envelope."
+            "Planning dose: 1–2 mg/L in normal operation, 2 mg/L at the design limit."
         ),
     },
     "polydadmac": {
@@ -194,7 +194,7 @@ TECHNOLOGIES = {
             "Cationic polymer used as secondary coagulant in combination with "
             "ferric chloride or alum. Improves floc structure, density, and "
             "settling rate. Particularly effective in ballasted clarification "
-            "(Densadeg/Actiflo). Prospect PPTP: 1.5–2.0 mg/L; ratio to FeCl₃ ~7–9%. "
+            "(Densadeg/Actiflo). Planning dose: 1.5–2.0 mg/L; ratio to FeCl₃ ~7–9%. "
             "Not a standalone coagulant — always supplementary to primary coagulant."
         ),
     },
@@ -421,8 +421,8 @@ CHEMICAL_DOSES_mg_L = {
     "ferric_chloride": {
         "label": "Ferric Chloride (FeCl₃)",
         "low": 5, "typical": 20, "high": 60,
-        "concentration_pct": 42,        # 42% FeCl₃ solution — Prospect doc, industry standard
-        "density_t_m3": 1.49,           # density at 42% — matches Prospect doc exactly
+        "concentration_pct": 42,        # 42% FeCl₃ solution: industry standard
+        "density_t_m3": 1.49,           # density at 42%
         "unit_cost_AUD_kg": 0.21,       # per kg commercial product (42% solution)
         "unit_cost_AUD_kg_pure": 0.50,  # per kg pure FeCl₃ (= 0.21/0.42)
     },
@@ -509,7 +509,7 @@ CHEMICAL_DOSES_mg_L = {
     "kmno4": {
         "label": "Potassium Permanganate (KMnO₄)",
         "low": 0.5, "typical": 1.5, "high": 4.0,
-        # Prospect PPTP: 1 mg/L Normal Design Range, 2 mg/L Design Envelope (500–750 MLD)
+        # Planning value: 1 mg/L in normal operation, 2 mg/L at the design limit
         # Engineering basis: 1 mg/L oxidises ~0.35 mg/L Mn; practical dose 1–3 mg/L
         # Over-dose risk: pink water (permanganate pass-through) — dose carefully
         "concentration_pct": 97,        # crystal KMnO₄ — 97% purity
@@ -520,7 +520,7 @@ CHEMICAL_DOSES_mg_L = {
     "polydadmac": {
         "label": "PolyDADMAC (Coagulant Aid — LT610 equivalent)",
         "low": 0.5, "typical": 1.5, "high": 3.0,
-        # Prospect PPTP: 1.5–2.0 mg/L active; ratio to FeCl₃ ~7–9%
+        # Planning value: 1.5–2.0 mg/L active; ratio to FeCl₃ ~7–9%
         "concentration_pct": 26,
         "density_t_m3": 1.10,
         "unit_cost_AUD_kg": 1.20,

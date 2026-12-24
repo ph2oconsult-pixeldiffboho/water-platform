@@ -438,7 +438,7 @@ def render():
 
     # Inject polydadmac as coagulant aid when ballasted/high-rate clarifier is in the train
     # Densadeg (sedimentation), Actiflo Carb, DAF — all benefit from pDADMAC
-    # Prospect PPTP: FeCl3 + pDADMAC standard for Densadeg
+    # Ferric chloride with pDADMAC is the usual pairing for a Densadeg
     _ballasted = any(t in sel_train for t in ('sedimentation', 'actiflo_carb', 'daf', 'daff', 'densadeg', 'actiflo'))
     _polydadmac_required = _ballasted and 'polydadmac' not in sel_train
     if _polydadmac_required:

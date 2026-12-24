@@ -6,7 +6,7 @@ AquaPoint can be checked by someone who did not build it.
    its hand calculations agree with the engine's results.
 3. Every file and function the basis of calculation names exists.
 4. The in-app manual shows both documents from the files and names the current options.
-5. No plant or client name is held in either document.
+5. No plant or client name is held in either document or anywhere in the AquaPoint code.
 """
 import logging
 import re
@@ -114,6 +114,21 @@ def test_no_plant_or_client_names_in_the_documents():
     for path in (B.BASIS_PATH, B.REGISTER_PATH):
         low = path.read_text().lower()
         assert not [n for n in names if n in low], path.name
+
+
+def test_no_plant_or_client_names_in_the_aquapoint_code():
+    names = ("wurdee", "barwon", "capalaba", "seqwater", "north pine", "kilcoy", "winneke", "prospect ", "prospect:", "pptp",
+             "united utilities", "healesville", "mt crosby", "east bank", "rosedale")
+    found = []
+    for path in sorted(APP.rglob("*.py")):
+        low = path.read_text().lower()
+        found += [(str(path.relative_to(APP)), n.strip()) for n in names if n in low]
+    assert not found, found
+    # the values those comments sat beside are unchanged
+    from apps.drinking_water_app.engine.constants import CHEMICAL_DOSES_mg_L as D
+    assert (D["kmno4"]["low"], D["kmno4"]["typical"], D["kmno4"]["high"]) == (0.5, 1.5, 4.0)
+    assert (D["polydadmac"]["low"], D["polydadmac"]["typical"], D["polydadmac"]["high"]) == (0.5, 1.5, 3.0)
+    assert (D["ferric_chloride"]["concentration_pct"], D["ferric_chloride"]["density_t_m3"]) == (42, 1.49)
 
 
 if __name__ == "__main__":

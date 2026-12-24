@@ -75,7 +75,7 @@ def main():
         (ROOT / "tests/test_aquapoint_capacity_hbt.py",
          "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits, credit and manganese conditions, manganese target ladder and coated media (15 tests)", False),
         (ROOT / "tests/test_aquapoint_basis.py",
-         "AquaPoint basis of calculation: values register and worked example generated from the engine (6 tests)", False),
+         "AquaPoint basis of calculation: values register and worked example generated from the engine; no plant names (7 tests)", False),
         (ROOT / "tests/test_aquapoint_clarifier_options.py",
          "AquaPoint clarifiers: Densadeg and Actiflo separate, level with DAF on algae to 200,000 cells/mL, DAF building, DAFF as a fourth option (9 tests)", False),
         (ROOT / "tests/test_biopoint_no_prices.py",

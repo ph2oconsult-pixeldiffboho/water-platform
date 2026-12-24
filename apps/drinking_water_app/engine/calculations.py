@@ -70,7 +70,7 @@ REMOVAL_EFFICACY = {
         # KMnO₄ oxidises dissolved Mn²⁺→MnO₂(s), removed by subsequent coag+clarification+filtration
         # Combined removal across full train (KMnO₄ + coag + RGF): ~95%
         # Note: KMnO₄ efficacy alone is ~80%; the remaining MnO₂(s) is captured in filtration
-        # Prospect: 0.83 mg/L raw → 0.03 mg/L spec requires ~96% — achievable with optimised dose
+        # Taking a high raw manganese down to a tight treated target needs ~96%: achievable with an optimised dose
         "manganese_mg_l": 0.88,  # 88% assigned here; RGF adds further capture
         "iron_mg_l": 0.75,
         "algal_cells_ml": 0.20,
@@ -88,7 +88,7 @@ REMOVAL_EFFICACY = {
         #                  (b) chlorination ahead of filter (Cl₂ regenerates MnO₂)
         # Typical Mn removal: 90-95% in a dedicated greensand filter
         # Also effective for Fe²⁺ oxidation and removal
-        # Prospect: not selected (Densadeg + pre-filter Cl₂ preferred at 750 MLD)
+        # At large plants a high-rate clarifier with pre-filter Cl₂ is often preferred to dedicated greensand filters
         "manganese_mg_l": 0.92,
         "iron_mg_l": 0.90,
         "turbidity_ntu": 0.20,  # some turbidity capture but not primary purpose
@@ -363,7 +363,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
                         ("coagulation_flocculation", "daf", "daff", "sedimentation", "actiflo_carb", "densadeg", "actiflo"))
     if coag_in_train and colour_raw > 0:
         # Target removal efficiency based on raw colour load:
-        # >120 HU: 88% removal achievable with enhanced coagulation (Prospect target)
+        # >120 HU: 88% removal achievable with enhanced coagulation (planning value)
         # 60-120 HU: 80% removal
         # 20-60 HU:  70% removal
         # <20 HU:    50% removal (already applied in main loop)
@@ -513,7 +513,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         pred_alk = max(pred_alk, 30.0)  # recarbonation restores alkalinity to ≥30 mg/L
     elif "chlorination" in selected_technologies or "uv_disinfection" in selected_technologies:
         # Full treatment train — post-clarification lime dosing for pH stability is standard.
-        # Prospect PPTP: 5 mg/L Ca(OH)₂ post-clarification to adjust pH 6.5→8.0 range.
+        # Planning value: about 5 mg/L Ca(OH)₂ after clarification lifts pH from about 6.5 towards 8.0.
         # Assume pH raised to 7.8 minimum in operational plant.
         pred_ph = max(pred_ph, 7.8)
     if pred_hard > 0 and pred_alk > 0:
@@ -648,7 +648,7 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
                     # Ferric dose scales with design turbidity (use P99 where available)
                     design_turb = source_water.get("turbidity_p99_ntu", turbidity * 3)
                     if design_turb > 200:
-                        dose_typical = min(chem["high"], chem["typical"] * 2.2)   # ~44 mg/L at 268 NTU
+                        dose_typical = min(chem["high"], chem["typical"] * 2.2)   # ~44 mg/L at very high design turbidity
                     elif design_turb > 50:
                         dose_typical = min(chem["high"], chem["typical"] * 1.6)
                     elif turbidity > 20:
@@ -671,7 +671,7 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
                     dose_typical = min(chem["high"], max(chem["low"],
                                        round(stoich_dose * 1.3, 1)))
 
-                # PolyDADMAC dose as 8% of FeCl₃ dose (Prospect: 7–9%)
+                # PolyDADMAC dose as 8% of FeCl₃ dose (planning range 7–9%)
                 if chem_key == "polydadmac":
                     design_turb = source_water.get("turbidity_p99_ntu", turbidity * 3)
                     if design_turb > 200:
