@@ -47,7 +47,7 @@ def test_boq_is_part_of_the_analysis_and_has_all_sections():
     assert boq is not None and "boq_error" not in res
     for s in "ABCDEFG":
         assert boq.section(s), s
-    assert len(boq.section("G")) == len(EXCLUSIONS)
+    assert len(boq.section("G")) == len(EXCLUSIONS) + 5          # the exclusions, and five typical allowances
 
 
 def test_design_flow():
@@ -119,11 +119,51 @@ def test_residuals():
     wash = res["residuals_balance"]["case"]["wash_volume_kl"]
     assert abs(_q(boq, "Wash water recovery tank", "B") - 2.0 * wash) < 0.1
     assert abs(_q(boq, "Wash water lamella: plan area", "B") - need["lamella_feed_with_centrate_kl_d"] / 24.0 / 5.0) < 0.05
-    assert abs(_q(boq, "Sludge tank", "B") - need["sludge_tank_feed_kl_d"]) < 0.1                 # 24 hours of feed
+    assert abs(_q(boq, "Sludge tank", "B") - 3.0 * need["sludge_tank_feed_kl_d"]) < 0.1           # three days of feed
     assert abs(_q(boq, "Supernatant return to the head of the plant", "B") - need["return_kl_d"] / 24.0) < 0.05
     assert "capped at 10% of raw water" in boq.find("Supernatant return to the head of the plant", "B").basis
     assert boq.find("Centrifuges", "C").quantity == 2 and boq.find("Supernatant return tank", "B") is not None
     assert system["description"] == boq.find("Residuals system", "A").basis
+
+
+def test_allowances_for_work_not_measured_and_filter_controls():
+    _, _, boq = _case()
+    allow = [i for i in boq.items if i.section == "G" and i.description.startswith("Typical allowance: ")]
+    assert len(allow) == 5 and all(i.unit == "%" and 0 < i.quantity <= 40 for i in allow)
+    pipe = next(i for i in allow if "interconnecting pipework" in i.description)
+    assert pipe.quantity == 11.0 and "measured civil, mechanical, electrical and control works" in pipe.basis
+    assert all("replace with project values" in i.basis for i in allow)
+    plain = [i for i in boq.items if i.section == "G" and not i.description.startswith("Typical allowance")]
+    assert len(plain) == len(EXCLUSIONS) and all(i.quantity is None for i in plain)
+    # no allowance is applied and no currency appears
+    assert not any(c in " ".join(i.description + i.basis + i.unit for i in boq.items) for c in ("$", "£", "AUD"))
+    n = int(boq.find("Filtered water turbidity meters", "D").quantity)
+    assert boq.find("Filter control panels", "D").quantity == math.ceil(n / 2) and boq.find("Wash sequence control panel", "D").quantity == 1
+    assert boq.find("Filter high level switches", "D").quantity == n and boq.find("Filter inlet channel level instruments", "D").quantity == 3
+    assert boq.find("Power factor correction", "D").unit == "kVAr" and boq.find("Uninterruptible power supply for control and instruments", "D").quantity == 15
+    gal = boq.find("Filter pipe gallery and channels", "B")
+    assert gal is not None and boq.find("Rapid gravity filter boxes", "B").quantity > 0
+
+
+def test_sections_follow_wall_height_and_the_user_can_enter_them():
+    from apps.drinking_water_app.engine.boq import section_thicknesses, _circular
+    from core.boq.boq import CivilBasis
+    b, cb = DWBasis(), CivilBasis()
+    w4, s4, how = section_thicknesses(4.5, b, cb)
+    w6, s6, _ = section_thicknesses(6.0, b, cb)
+    assert how == "by wall height" and abs(w4 - 0.54) < 1e-9 and abs(s4 - 0.675) < 1e-9 and w6 > w4 and s6 > s4
+    assert section_thicknesses(1.0, b, cb)[:2] == (0.30, 0.40)                          # the minimums
+    assert w4 >= cb.wall_thickness_m and s4 >= cb.base_slab_thickness_m                  # no thinner than the suite's fixed values at this depth
+    small, big = _circular(2 * math.pi * 8 ** 2 / 4, cb, b), _circular(2 * math.pi * 30 ** 2 / 4, cb, b)
+    assert big["slab_t"] > small["slab_t"] >= cb.clarifier_floor_thickness_m and abs(big["slab_t"] - (0.30 + 0.045 * 30)) < 1e-6
+    inputs, res, auto = _case()
+    entered = build_dw_boq(dict(inputs, civil_wall_thickness_m=0.9, civil_slab_thickness_m=1.2), res)
+    slab = entered.find("Rapid gravity filter boxes: base slab concrete", "E")
+    assert "1.20 m slab, walls 0.90 m (entered)" in slab.basis
+    assert _q(entered, "Total structural concrete, all structures", "E") > 1.2 * _q(auto, "Total structural concrete, all structures", "E")
+    assert "by wall height" in auto.find("Rapid gravity filter boxes: base slab concrete", "E").basis
+    assert any("not a structural design" in n and "Piling" in n for n in auto.civil_basis_notes)
+    assert any(i.description.startswith("Piling, ground improvement and anti-flotation") for i in auto.section("G"))
 
 
 def test_residuals_units_follow_the_clarifier():

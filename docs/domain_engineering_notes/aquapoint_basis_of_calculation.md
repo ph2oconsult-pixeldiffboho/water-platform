@@ -321,10 +321,37 @@ design basis, process tankage, mechanical equipment, electrical, instrumentation
 breakdown, annual operating quantities, and what is not quantified. It is unpriced. Sizing rules
 are editable.
 
+Section G lists what the bill does not measure. Against the larger items it also gives a typical
+allowance as a percentage of the value of the measured works, once an estimator has priced them:
+interconnecting pipework and channels, minor site and connection items, the contractor's
+preliminaries, design, overheads, profit and risk, movement from tender to outturn, and the owner's
+own project management and overheads. They are planning values from water treatment programme benchmarks, in the register, and
+are there to show the size of what is left out: an estimator replaces them with project values.
+AquaPoint applies none of them and states no cost.
+
+Filters carry one control panel for each pair, a wash sequence panel, and the common instruments
+on the inlet channel, air main, backwash tank and combined outlet. The electrical section lists
+power factor correction and a small uninterruptible supply for the control system.
+
+Wall and slab thicknesses are set from the structure, because a deeper structure needs a thicker
+section: average wall thickness and base slab thickness are each a length per metre of wall height,
+with a minimum, and a circular tank floor thickens with diameter (register). These are concept
+allowances for ground-bearing structures on good ground, chosen on the conservative side of what
+was measured against, and are not a structural design. The user can enter a wall thickness and a
+slab thickness, which then apply to every structure. Piling, ground improvement and anti-flotation
+measures are not included and are listed in section G.
+
+Rapid gravity filters and DAFF cells are measured as the cells, 6 m from invert to top of wall for
+a filter (plenum, underdrain, media, water over the bed and freeboard), and a second structure for
+the pipe gallery and the inlet, outlet and wash water channels, taken as the same plan area as the
+bed. Both are planning values in the register. Measured against a utility's bottom-up filter
+estimates over a wide range of sizes, the concrete is 40 to 80% of theirs with the thickness rule
+above, and circular tanks 70 to 90%.
+
 Where sludge thickening and dewatering is in the train, the residuals units in the bill of
 quantities are those of the system selected in section 4.9, at design flow: wash water recovery
 tank (two washes), wash water lamella (plan area at the rate in the register), gravity thickeners
-(the larger of the rise rate and the solids loading), sludge tank (24 hours), centrifuges duty and
+(the larger of the rise rate and the solids loading), sludge tank (three days), centrifuges duty and
 standby, and one supernatant return tank and pump set. Sludge drawn off thick enough is listed as
 going straight to the sludge tank. With softening solids the earlier rule is used: thickeners on
 solids loading alone.

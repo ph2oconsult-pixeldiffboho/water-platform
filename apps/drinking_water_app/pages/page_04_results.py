@@ -49,6 +49,8 @@ def _calc_inputs() -> dict:
         "existing_filters":         st.session_state.get("existing_filters"),
         "manganese_target_ug_l":    st.session_state.get("manganese_target_ug_l"),
         "manganese_operating":      st.session_state.get("manganese_operating"),
+        "civil_wall_thickness_m":   st.session_state.get("civil_wall_thickness_m") or None,
+        "civil_slab_thickness_m":   st.session_state.get("civil_slab_thickness_m") or None,
     }
 
 
@@ -149,6 +151,16 @@ def _render_boq(results: dict, letters: tuple, key: str, downloads: bool = True)
                 "Unit": i.unit, "Basis": i.basis} for i in rows]),
                 use_container_width=True, hide_index=True)
     if downloads:
+        with st.expander("Structural sections: wall and slab thickness"):
+            st.caption("Left at zero, walls and slabs are sized from the wall height of each structure and circular floors "
+                       "from the diameter. These are concept allowances, not a structural design. Enter the engineer's "
+                       "thicknesses to use them for every structure. Piling, ground improvement and anti-flotation "
+                       "measures are not included.")
+            c1, c2 = st.columns(2)
+            c1.number_input("Wall thickness (m, 0 = by wall height)", min_value=0.0, max_value=3.0, step=0.05,
+                            value=float(st.session_state.get("civil_wall_thickness_m") or 0.0), key="civil_wall_thickness_m")
+            c2.number_input("Slab and floor thickness (m, 0 = by wall height or diameter)", min_value=0.0, max_value=4.0, step=0.05,
+                            value=float(st.session_state.get("civil_slab_thickness_m") or 0.0), key="civil_slab_thickness_m")
         with st.expander("Basis: process sizing rates, electrical and civil rules"):
             st.markdown("**These are generic concept-stage rates, not confirmed for any site.**")
             for n in boq.process_assumptions + boq.me_basis_notes + boq.civil_basis_notes:
