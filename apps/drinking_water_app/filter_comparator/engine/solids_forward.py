@@ -51,9 +51,9 @@ ceiling and the breakthrough behaviour are the more robust outputs.
 COAGULANTS AND DIRECT FILTRATION. Two planning helpers sit beside the model. applied_solids_mgL
 counts the solids applied in direct filtration from turbidity, colour, coagulant metal dose and
 polymer. deposit_density_kg_m3 gives a deposit density for alum, ferric or polyaluminium
-chloride from the alum value. Both are planning values, not a calibration. On direct filtration
-measured headloss rose close to linearly with time, flatter than the default exponent of 3
-gives late in a run, so treat the last hours of a headloss-limited run as conservative.
+chloride from the alum value. direct_filtration_params gives a matching set of deposit density,
+exponent (1), surface share and surface resistance, fitted to a direct filtration headloss curve
+that rose close to linearly with time. All are planning values, not a plant calibration.
 
 Pure calculation: no UI, no I/O. Uses numpy.
 """
@@ -109,11 +109,21 @@ SOLIDS_PER_MG_METAL = {"alum": 2.9, "pacl": 2.9, "ferric": 1.9}
 # calibration where one exists.
 DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
 
-# Deposit dry density for alum direct filtration of low turbidity upland water, with the solids
-# counted on the loading basis above. Planning value: fitted values at four sites ran from about
-# 7 to 30 kg/m3, lower on more coloured water. It belongs with that solids basis only; a solids
-# figure counted another way needs its own density.
+# Planning set for alum direct filtration of low turbidity upland water on dual media, with the
+# solids counted on the loading basis above. The four values go together and belong with that
+# solids basis only. They were fitted to a measured headloss curve that rose close to linearly
+# with time: half the solids act as a surface deposit, whose headloss is linear in the mass
+# held, and the in-depth deposit follows plain Kozeny (m = 1). With the default exponent of 3
+# and no surface deposit the same curve cannot be reproduced. Checked against run lengths at
+# three other sites the set was within about a factor of three either way (it ran long on the
+# cleanest water at low dose), so treat run lengths from it as planning estimates.
 DIRECT_FILTRATION_RHO_D_KG_M3 = 12.0
+DIRECT_FILTRATION_PARAMS = {
+    "rho_d_kg_m3": DIRECT_FILTRATION_RHO_D_KG_M3,
+    "m_exponent": 1.0,
+    "surface_share": 0.5,
+    "alpha_surface_m_per_kg": 9.0e9,
+}
 
 COAGULANT_LABELS = {"alum": "Alum", "ferric": "Ferric", "pacl": "PACl"}
 
@@ -142,6 +152,17 @@ def deposit_density_kg_m3(coagulant="alum", alum_rho_d_kg_m3=None):
     if base <= 0:
         raise ValueError("deposit density must be above zero")
     return base * DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
+
+
+def direct_filtration_params(coagulant="alum"):
+    """The direct filtration planning set for a coagulant, as overrides for DEFAULTS.
+
+    The coagulant acts as a floc compactness: it multiplies the deposit density and divides the
+    surface resistance, so a lighter deposit builds headloss faster in the bed and at the surface.
+    """
+    p = dict(DIRECT_FILTRATION_PARAMS)
+    p["compactness"] = DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
+    return p
 
 
 def default_lambda0(d_mm):

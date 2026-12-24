@@ -218,14 +218,20 @@ applied are counted on the loading basis:
 
 with k = 2.9 for aluminium (alum and polyaluminium chloride) and 1.9 for iron, the hydroxide
 mass per unit of metal. On that basis the deposit dry density for alum direct filtration is
-taken as 12 kg/m3 (fitted values ran from about 7 to 30, lower on more coloured water). The
-deposit density for another coagulant is the alum value times a factor: 1.1 for ferric and 0.6
-for polyaluminium chloride. Ferric therefore gives a slightly denser deposit, but it usually
-needs more metal and so loads the filter more. These are planning values from side-by-side
-direct filtration trials; polymer and flocculation conditions moved them as much as the
-coagulant did. In the Filter Comparator they apply at the coagulation operating point only.
-Measured direct filtration headloss rose close to linearly with time, flatter late in the run
-than an exponent of 3 gives, so the last hours of a headloss-limited run are conservative.
+taken as 12 kg/m3, with three settings that go with it: an exponent m of 1, half the applied
+solids held as a surface deposit, and a surface resistance of 9 x 10^9 m/kg. The set was fitted
+to a measured direct filtration headloss curve that rose close to linearly with time. A surface
+deposit gives that shape, because its headloss is linear in the mass held; the default exponent
+of 3 with no surface deposit does not. Against run lengths at three other sites the set was
+within about a factor of three either way, running long on the cleanest water at low dose.
+
+The coagulant acts as a floc compactness on that set: 1.0 for alum, 1.1 for ferric and 0.6 for
+polyaluminium chloride. It multiplies the deposit density and divides the surface resistance.
+Ferric therefore gives a slightly denser deposit, but it usually needs more metal and so loads
+the filter more. These are planning values from side-by-side direct filtration trials; polymer
+and flocculation conditions moved them as much as the coagulant did. In the Filter Comparator
+the direct filtration basis applies at the coagulation operating point only, where it also
+feeds the solids applied into the feed TSS of both designs.
 
 A plant calibration acts through three further inputs, all neutral by default: a floc compactness
 that multiplies the deposit density and divides the surface resistance, a multiplier on the

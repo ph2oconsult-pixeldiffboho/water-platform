@@ -184,6 +184,28 @@ def test_coagulant_changes_the_deposit_density_and_the_run():
     assert run("ferric", S.applied_solids_mgL(1.0, 10.0, 3.0, "ferric")) < run("alum", same)
 
 
+def test_direct_filtration_set_gives_a_near_linear_headloss_rise():
+    p = S.direct_filtration_params("alum")
+    assert p == {"rho_d_kg_m3": 12.0, "m_exponent": 1.0, "surface_share": 0.5,
+                 "alpha_surface_m_per_kg": 9.0e9, "compactness": 1.0}
+    assert S.direct_filtration_params("pacl")["compactness"] == 0.6
+    lay = [{"media": "anthracite", "depth": 0.40, "d_mm": 1.5, "uc": 1.4, "porosity": 0.53},
+           {"media": "sand", "depth": 0.80, "d_mm": 0.70, "uc": 1.4, "porosity": 0.42}]
+    def series(coag):
+        q = S.direct_filtration_params(coag)
+        cells = S.build_cells(lay, 7 / 3600, temp_C=7, rho_d=q["rho_d_kg_m3"])
+        return S.simulate_run(cells, 7.0, 8.0, 99.0, temp_C=7, rho_d=q["rho_d_kg_m3"], m=q["m_exponent"],
+                              surface_share=q["surface_share"], alpha_surface=q["alpha_surface_m_per_kg"],
+                              compactness=q["compactness"], effluent_limit_mgL=1e9, run_cap_h=20.0)["series"]
+    def at(s, t):
+        return s["headloss_m"][min(range(len(s["t_h"])), key=lambda j: abs(s["t_h"][j] - t))]
+    a = series("alum")
+    first, second = at(a, 10) - at(a, 0), at(a, 20) - at(a, 10)
+    assert 0.8 < second / first < 1.25, (first, second)          # close to a straight line
+    assert 1.0 < at(a, 20) - at(a, 0) < 3.0                       # a rise of the order of 2 m in 20 h
+    assert at(series("pacl"), 20) > at(a, 20) > at(series("ferric"), 20)
+
+
 def test_no_plant_calibration_is_held_here():
     src = (Path(__file__).resolve().parents[1] / "apps/drinking_water_app/filter_comparator/engine/solids_forward.py").read_text().lower()
     assert "kilcoy" not in src
