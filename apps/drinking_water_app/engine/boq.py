@@ -57,7 +57,7 @@ class DWBasis:
     daf_building_area_factor: float = 1.4         # building floor area over DAF cell plan area
     daf_building_eaves_m: float = 7.0
     daff_rate_m_h: float = 10.0                   # on flow including recycle, with one cell out of service
-    daff_box_depth_m: float = 5.5                 # underdrain to top of wall: filter box plus the flotation zone
+    daff_box_depth_m: float = 7.5                 # invert to top of wall: filter box plus the flotation zone
     actiflo_rise_m_h: float = 40.0
     actiflo_detention_min: float = 10.0
     actiflo_swd_m: float = 6.0
@@ -68,7 +68,8 @@ class DWBasis:
     rgf_min_filters: int = 4
     rgf_anthracite_m: float = 0.6
     rgf_sand_m: float = 0.3
-    rgf_box_depth_m: float = 4.0                  # underdrain to top of wall
+    rgf_box_depth_m: float = 6.0                  # invert to top of wall: plenum, underdrain, media, water over the bed, freeboard
+    rgf_gallery_area_factor: float = 1.0          # pipe gallery, inlet, outlet and wash water channels: plan area over bed area
     rgf_backwash_rate_m_h: float = 45.0
     rgf_backwash_minutes: float = 10.0
     rgf_backwash_head_m: float = 12.0
@@ -428,6 +429,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                 f"{L}; {n} cells of {cell:.0f} m²; {b.daff_rate_m_h:g} m/h including {b.daf_recycle_fraction:.0%} recycle "
                 "with one cell out of service")
             rect("DAFF cells (flotation zone over filter bed)", n, cell, b.daff_box_depth_m - cb.freeboard_m, L, "cells", lw=2.0)
+            if b.rgf_gallery_area_factor > 0:
+                rect("Filter pipe gallery and channels", 1, b.rgf_gallery_area_factor * n * cell, b.rgf_box_depth_m - cb.freeboard_m, L,
+                     "structure", lw=8.0, extra=f"pipe gallery, inlet, outlet and wash water channels at {b.rgf_gallery_area_factor:g} × the bed area")
             add("C", "Filter underdrain floor (nozzles or blocks)", n * cell, "m²", L)
             add("C", "Filter media: anthracite, first fill", n * cell * b.rgf_anthracite_m, "m³", f"{L}; {b.rgf_anthracite_m:g} m deep")
             add("C", "Filter media: sand, first fill", n * cell * b.rgf_sand_m, "m³", f"{L}; {b.rgf_sand_m:g} m deep")
@@ -545,6 +549,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             add("B", "Rapid gravity filters: filtering area installed", n * cell, "m²",
                 f"{L}; {n} filters of {cell:.0f} m²; {b.rgf_rate_m_h:g} m/h with one out of service")
             rect("Rapid gravity filter boxes", n, cell, b.rgf_box_depth_m - cb.freeboard_m, L, "filters", lw=2.0)
+            if b.rgf_gallery_area_factor > 0:
+                rect("Filter pipe gallery and channels", 1, b.rgf_gallery_area_factor * n * cell, b.rgf_box_depth_m - cb.freeboard_m, L,
+                     "structure", lw=8.0, extra=f"pipe gallery, inlet, outlet and wash water channels at {b.rgf_gallery_area_factor:g} × the bed area")
             add("C", "Filter underdrain floor (nozzles or blocks)", n * cell, "m²", L)
             add("C", "Filter media: anthracite, first fill", n * cell * b.rgf_anthracite_m, "m³", f"{L}; {b.rgf_anthracite_m:g} m deep")
             add("C", "Filter media: sand, first fill", n * cell * b.rgf_sand_m, "m³", f"{L}; {b.rgf_sand_m:g} m deep")

@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-415 values in 9 groups. The basis of calculation document explains how they are used.
+416 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 186 |
 | score | 89 |
-| standard | 97 |
+| standard | 98 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -297,7 +297,7 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: daf_building_area_factor | 1.4 |  | standard sizing rule, editable |
 | Sizing: daf_building_eaves_m | 7 |  | standard sizing rule, editable |
 | Sizing: daff_rate_m_h | 10 |  | standard sizing rule, editable |
-| Sizing: daff_box_depth_m | 5.5 |  | standard sizing rule, editable |
+| Sizing: daff_box_depth_m | 7.5 |  | standard sizing rule, editable |
 | Sizing: actiflo_rise_m_h | 40 |  | standard sizing rule, editable |
 | Sizing: actiflo_detention_min | 10 |  | standard sizing rule, editable |
 | Sizing: actiflo_swd_m | 6 |  | standard sizing rule, editable |
@@ -307,7 +307,8 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: rgf_min_filters | 4 |  | standard sizing rule, editable |
 | Sizing: rgf_anthracite_m | 0.6 |  | standard sizing rule, editable |
 | Sizing: rgf_sand_m | 0.3 |  | standard sizing rule, editable |
-| Sizing: rgf_box_depth_m | 4 |  | standard sizing rule, editable |
+| Sizing: rgf_box_depth_m | 6 |  | standard sizing rule, editable |
+| Sizing: rgf_gallery_area_factor | 1 |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_rate_m_h | 45 |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_minutes | 10 |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_head_m | 12 |  | standard sizing rule, editable |

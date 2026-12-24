@@ -321,6 +321,13 @@ design basis, process tankage, mechanical equipment, electrical, instrumentation
 breakdown, annual operating quantities, and what is not quantified. It is unpriced. Sizing rules
 are editable.
 
+Rapid gravity filters and DAFF cells are measured as the cells, 6 m from invert to top of wall for
+a filter (plenum, underdrain, media, water over the bed and freeboard), and a second structure for
+the pipe gallery and the inlet, outlet and wash water channels, taken as the same plan area as the
+bed. Both are planning values in the register. Measured against a utility's bottom-up filter
+estimates over a wide range of sizes, the concrete is still a quarter to a half of theirs, mostly
+because their walls and base are about twice as thick: an estimator should check section sizes.
+
 Where sludge thickening and dewatering is in the train, the residuals units in the bill of
 quantities are those of the system selected in section 4.9, at design flow: wash water recovery
 tank (two washes), wash water lamella (plan area at the rate in the register), gravity thickeners
