@@ -187,8 +187,9 @@ def build_config_boq(cr, site, base=None, sidestream_basis=None, civil_basis=Non
     if conc_total > 0:
         add("E", "Total structural concrete, all structures", conc_total, "m³", "sum of the wall and slab lines above")
         boq.civil_basis_notes = [
-            f"Sidestream tanks: walls {cb.wall_thickness_m} m, base slab {cb.base_slab_thickness_m} m, freeboard "
+            f"Sidestream tanks: freeboard "
             f"{cb.freeboard_m} m, {cb.buried_fraction:.0%} buried, length:width 2:1; reinforcement {cb.reinforcement_kg_per_m3:g} kg/m³.",
+            cb.sections_note(),
         ]
 
     # F — annual operating quantities

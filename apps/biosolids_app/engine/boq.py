@@ -127,23 +127,25 @@ def _box(n: int, plan_each_m2: float, depth_m: float, cb: CivilBasis) -> Dict[st
     l = 2.0 * w
     wall_h = depth_m + cb.freeboard_m
     wall_len = 2.0 * (l + w)
-    wall = wall_len * wall_h * cb.wall_thickness_m
-    sl, sw = l + 2 * cb.wall_thickness_m, w + 2 * cb.wall_thickness_m
-    slab = sl * sw * cb.base_slab_thickness_m
-    exc = (sl + 2 * cb.working_space_m) * (sw + 2 * cb.working_space_m) * (cb.buried_fraction * wall_h + cb.base_slab_thickness_m)
-    return dict(length=l, width=w, wall=wall * n, slab=slab * n, formwork=2.0 * wall_len * wall_h * n, excavation=exc * n)
+    wt, st = cb.wall_t(wall_h), cb.slab_t(wall_h)
+    wall = wall_len * wall_h * wt
+    sl, sw = l + 2 * wt, w + 2 * wt
+    slab = sl * sw * st
+    exc = (sl + 2 * cb.working_space_m) * (sw + 2 * cb.working_space_m) * (cb.buried_fraction * wall_h + st)
+    return dict(length=l, width=w, wall_t=wt, slab_t=st, wall=wall * n, slab=slab * n, formwork=2.0 * wall_len * wall_h * n, excavation=exc * n)
 
 
 def _cylinder(n: int, volume_each_m3: float, h_to_d: float, cb: CivilBasis) -> Dict[str, float]:
     d = (4.0 * volume_each_m3 / (math.pi * h_to_d)) ** (1.0 / 3.0)
     h = h_to_d * d
     wall_h = h + cb.freeboard_m
-    wall_len = math.pi * (d + cb.wall_thickness_m)
-    wall = wall_len * wall_h * cb.wall_thickness_m
-    outer = d + 2 * cb.wall_thickness_m
-    slab = math.pi * outer ** 2 / 4.0 * cb.base_slab_thickness_m
-    exc = math.pi * (outer + 2 * cb.working_space_m) ** 2 / 4.0 * (0.2 * wall_h + cb.base_slab_thickness_m)
-    return dict(diameter=d, height=h, wall=wall * n, slab=slab * n, formwork=2.0 * wall_len * wall_h * n, excavation=exc * n)
+    wt, st = cb.wall_t(wall_h), cb.floor_t(d)
+    wall_len = math.pi * (d + wt)
+    wall = wall_len * wall_h * wt
+    outer = d + 2 * wt
+    slab = math.pi * outer ** 2 / 4.0 * st
+    exc = math.pi * (outer + 2 * cb.working_space_m) ** 2 / 4.0 * (0.2 * wall_h + st)
+    return dict(diameter=d, height=h, wall_t=wt, slab_t=st, wall=wall * n, slab=slab * n, formwork=2.0 * wall_len * wall_h * n, excavation=exc * n)
 
 
 def build_pathway_boq(fs, basis: Optional[BPBasis] = None, civil_basis: Optional[CivilBasis] = None,
@@ -159,8 +161,8 @@ def build_pathway_boq(fs, basis: Optional[BPBasis] = None, civil_basis: Optional
 
     boq = BillOfQuantities(
         title=fs.name, technology_codes=[ptype], civil_basis_notes=[
-            f"Bunkers and tanks: walls {cb.wall_thickness_m} m, base slab {cb.base_slab_thickness_m} m, "
-            f"freeboard {cb.freeboard_m} m, free-standing, length:width 2:1. Roofs and covers are not included.",
+            f"Bunkers and tanks: freeboard {cb.freeboard_m} m, free-standing, length:width 2:1. Roofs and covers are not included.",
+            cb.sections_note(),
             f"Digesters: cylindrical, height:diameter {b.digester_height_to_diameter:g}, 20% buried; roof not included.",
             f"Reinforcement at {cb.reinforcement_kg_per_m3:g} kg per m³ of concrete. Formwork is both wall faces.",
         ],
@@ -192,7 +194,7 @@ def build_pathway_boq(fs, basis: Optional[BPBasis] = None, civil_basis: Optional
     def civil(name, geo, shape):
         nonlocal conc_total
         add("E", f"{name}: wall concrete", geo["wall"], "m³", shape)
-        add("E", f"{name}: base slab concrete", geo["slab"], "m³", f"{cb.base_slab_thickness_m} m slab")
+        add("E", f"{name}: base slab concrete", geo["slab"], "m³", f"{geo['slab_t']:.2f} m slab, walls {geo['wall_t']:.2f} m ({cb.how()})")
         add("E", f"{name}: wall formwork", geo["formwork"], "m²", "both faces")
         add("E", f"{name}: reinforcement", (geo["wall"] + geo["slab"]) * cb.reinforcement_kg_per_m3 / 1000.0, "t",
             f"{cb.reinforcement_kg_per_m3:g} kg/m³")

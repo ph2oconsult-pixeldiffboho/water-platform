@@ -148,13 +148,13 @@ def test_allowances_for_work_not_measured_and_filter_controls():
 def test_sections_follow_wall_height_and_the_user_can_enter_them():
     from apps.drinking_water_app.engine.boq import section_thicknesses, _circular
     from core.boq.boq import CivilBasis
-    b, cb = DWBasis(), CivilBasis()
-    w4, s4, how = section_thicknesses(4.5, b, cb)
-    w6, s6, _ = section_thicknesses(6.0, b, cb)
+    cb = CivilBasis()
+    w4, s4, how = section_thicknesses(4.5, cb)
+    w6, s6, _ = section_thicknesses(6.0, cb)
     assert how == "by wall height" and abs(w4 - 0.54) < 1e-9 and abs(s4 - 0.675) < 1e-9 and w6 > w4 and s6 > s4
-    assert section_thicknesses(1.0, b, cb)[:2] == (0.30, 0.40)                          # the minimums
+    assert section_thicknesses(1.0, cb)[:2] == (0.30, 0.40)                          # the minimums
     assert w4 >= cb.wall_thickness_m and s4 >= cb.base_slab_thickness_m                  # no thinner than the suite's fixed values at this depth
-    small, big = _circular(2 * math.pi * 8 ** 2 / 4, cb, b), _circular(2 * math.pi * 30 ** 2 / 4, cb, b)
+    small, big = _circular(2 * math.pi * 8 ** 2 / 4, cb), _circular(2 * math.pi * 30 ** 2 / 4, cb)
     assert big["slab_t"] > small["slab_t"] >= cb.clarifier_floor_thickness_m and abs(big["slab_t"] - (0.30 + 0.045 * 30)) < 1e-6
     inputs, res, auto = _case()
     entered = build_dw_boq(dict(inputs, civil_wall_thickness_m=0.9, civil_slab_thickness_m=1.2), res)

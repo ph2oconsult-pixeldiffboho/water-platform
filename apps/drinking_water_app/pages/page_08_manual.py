@@ -486,6 +486,41 @@ Parameters assessed: turbidity, TOC, TDS, hardness, iron, manganese, colour, pH,
 - DBP (THM/HAA) assessment is qualitative — detailed calculation requires site-specific Ct and TOC data
 """)
 
+        st.markdown("### Residuals system")
+        st.markdown("""
+Every train with filters is given a residuals system matched to its main process. The result sits beside the
+filter capacity result, and the **Residuals Balance** page draws the flowsheet and sizes the storage.
+
+The system is selected on four rules:
+
+1. **Wash water and clarifier sludge are kept apart.** Wash water goes to a recovery tank and its own lamella.
+   The lamella overflow is returned; the lamella sludge goes to a gravity thickener.
+2. **Only DAF and Densadeg sludge goes straight to the sludge tank**, and only above 2% solids as drawn.
+   Sludge from every other clarifier is thickened first.
+3. **The sludge tank feeds centrifuges by default.** Centrate goes back to the wash water recovery tank.
+4. **One return stream.** Lamella overflow and thickener supernatant leave together, capped at 10% of the raw water flow.
+
+A return above the cap is flagged: the wash water has to come down, or not all of it can be returned.
+On the Residuals Balance page, *Size for zero liquid discharge* leaves the storage unlimited and reports the
+storage each tank needs, or says that no tank size contains the case. Storage is set by return outages and
+dirty water events, so enter them. Sludge concentrations by clarifier, and the lamella, thickener and
+centrifuge performance, are planning values to confirm with suppliers.
+""")
+
+        st.markdown("### Bill of quantities: structures and what is not measured")
+        st.markdown("""
+- **Wall and slab thickness** follow the wall height of each structure, and circular floors the diameter.
+  They are concept allowances, not a structural design. Enter the engineer's wall and slab thickness in the
+  *Structural sections* box of the bill of quantities to use them for every structure.
+- **Piling, ground improvement and anti-flotation measures are not included.** Structures are measured as
+  ground-bearing on good ground.
+- **Filters** are measured as the cells and a second structure for the pipe gallery and channels.
+- **Residuals units** (wash water tank and lamella, thickeners, sludge tank, centrifuges, supernatant return)
+  come from the residuals system selected above, where sludge thickening and dewatering is in the train.
+- **Section G** lists what is not measured. Against the larger items it gives a typical allowance as a
+  percentage of the measured works, for an estimator to replace with project values. AquaPoint applies none of them.
+""")
+
     # ══ TAB 6 — AQUAPOINT INTELLIGENCE ════════════════════════════════════════
     with tabs[5]:
         st.markdown("## AquaPoint Intelligence — Reasoning Engine")

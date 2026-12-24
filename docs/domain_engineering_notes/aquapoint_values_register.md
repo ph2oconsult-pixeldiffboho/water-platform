@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-431 values in 9 groups. The basis of calculation document explains how they are used.
+429 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -13,9 +13,9 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | Source | Values |
 |---|---|
 | guideline | 27 |
-| planning value | 193 |
+| planning value | 199 |
 | score | 89 |
-| standard | 106 |
+| standard | 98 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -309,14 +309,6 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: rgf_sand_m | 0.3 |  | standard sizing rule, editable |
 | Sizing: rgf_box_depth_m | 6 |  | standard sizing rule, editable |
 | Sizing: rgf_gallery_area_factor | 1 |  | standard sizing rule, editable |
-| Sizing: wall_thickness_per_m_height | 0.12 |  | standard sizing rule, editable |
-| Sizing: wall_thickness_min_m | 0.3 |  | standard sizing rule, editable |
-| Sizing: slab_thickness_per_m_height | 0.15 |  | standard sizing rule, editable |
-| Sizing: slab_thickness_min_m | 0.4 |  | standard sizing rule, editable |
-| Sizing: circular_floor_base_m | 0.3 |  | standard sizing rule, editable |
-| Sizing: circular_floor_per_m_diameter | 0.045 |  | standard sizing rule, editable |
-| Sizing: wall_thickness_user_m | None |  | standard sizing rule, editable |
-| Sizing: slab_thickness_user_m | None |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_rate_m_h | 45 |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_minutes | 10 |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_head_m | 12 |  | standard sizing rule, editable |
@@ -380,6 +372,12 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: pump_efficiency | 0.7 |  | standard sizing rule, editable |
 | Sizing: blower_efficiency | 0.65 |  | standard sizing rule, editable |
 | Sizing: motor_margin | 1.1 |  | standard sizing rule, editable |
+| Structural sections: wall_thickness_per_m_height | 0.12 | m | planning value |
+| Structural sections: wall_thickness_min_m | 0.3 | m | planning value |
+| Structural sections: slab_thickness_per_m_height | 0.15 | m | planning value |
+| Structural sections: slab_thickness_min_m | 0.4 | m | planning value |
+| Structural sections: circular_floor_base_m | 0.3 | m | planning value |
+| Structural sections: circular_floor_per_m_diameter | 0.045 | m | planning value |
 | Allowance for work not measured: interconnecting pipework and channels | 11 | % of measured works | planning value |
 | Allowance for work not measured: service ducting, connections and tie-ins, service diversions, surveys, landscaping and the electrical supply | 2 | % of measured works | planning value |
 | Allowance for work not measured: contractor's preliminaries, design, overheads, profit and risk | 38 | % of measured works | planning value |
