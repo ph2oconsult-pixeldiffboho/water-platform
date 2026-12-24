@@ -93,11 +93,17 @@ def _build_report_text(inputs: dict, results: dict) -> str:
         status = "✓" if comp["compliant"] else "✗"
         lines.append(f"| {param.replace('_', ' ').title()} | {comp['predicted']} {comp['unit']} | {comp['guideline']} {comp['unit']} | {status} |")
     lines.append("")
+    for _note in (results.get("treatment_performance") or {}).get("advisories", []):
+        lines.append(f"**Note:** {_note}")
+        lines.append("")
     _lrv = results.get("lrv")
     if _lrv:
         lines.append(f"**Health-based targets ({_lrv['category_label']}):** "
                      + ("required log reductions met." if _lrv["meets"] else " ".join(_lrv["shortfalls"])))
         lines.append("")
+        if _lrv.get("condition"):
+            lines.append(f"**Condition on the filtration credit:** {_lrv['condition']['message']}")
+            lines.append("")
         lines.append("| Barrier | Protozoa | Virus | Bacteria |")
         lines.append("|---------|----------|-------|----------|")
         for b in _lrv["barriers"]:

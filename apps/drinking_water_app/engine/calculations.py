@@ -16,7 +16,7 @@ from .constants import (
     MCA_DEFAULT_WEIGHTS,
     MCA_ENERGY_BEST_KWH_ML, MCA_ENERGY_WORST_KWH_ML, MCA_CO2_BEST_KG_KL, MCA_CO2_WORST_KG_KL,
     MCA_WQ_COMPLIANCE_POINTS, MCA_WQ_MARGIN_POINTS, MCA_WQ_DISINFECTION_POINTS,
-    ADWG_GUIDELINES,
+    ADWG_GUIDELINES, MANGANESE_OXIDATION_STEPS,
     SOURCE_WATER_QUALITY_PARAMS,
 )
 
@@ -212,11 +212,14 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
     # Combine removals (series)
     predicted = dict(source_water)
 
+    filtered_turbidity = None           # turbidity leaving the granular filters, for the filtration credit
     for tech_key in selected_technologies:
         eff = removal_efficacy.get(tech_key, {})
         for param, removal in eff.items():
             if param in predicted:
                 predicted[param] = predicted[param] * (1 - removal)
+        if tech_key in ("rapid_gravity_filtration", "daff") and "turbidity_ntu" in predicted:
+            filtered_turbidity = predicted["turbidity_ntu"]
 
         fe_rem = iron_removal.get(tech_key, 0)
         if fe_rem:
@@ -311,6 +314,24 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
                     "compliant": compliant,
                     "type": guideline["type"],
                 }
+                if guideline.get("aesthetic_limit") is not None:
+                    compliance[param]["aesthetic_guideline"] = guideline["aesthetic_limit"]
+                    compliance[param]["aesthetic_compliant"] = val <= guideline["aesthetic_limit"]
+
+    # Manganese: the aesthetic guideline is tighter than the health guideline, and filters
+    # only remove manganese that has been oxidised first.
+    advisories = []
+    mn = compliance.get("manganese_mg_l")
+    if mn and not mn.get("aesthetic_compliant", True):
+        oxidised = [t for t in selected_technologies if t in MANGANESE_OXIDATION_STEPS]
+        text = (f"Treated manganese is predicted at {mn['predicted']:.2f} mg/L: "
+                + ("above the health guideline of 0.1 mg/L. " if not mn["compliant"] else
+                   "inside the health guideline of 0.1 mg/L but above the aesthetic guideline of 0.05 mg/L "
+                   "(ADWG, 2025), so discoloured water is likely. "))
+        text += ("The train has no manganese oxidation step: add permanganate pre-oxidation or chlorine ahead "
+                 "of the filters, since filters remove only oxidised manganese." if not oxidised else
+                 "Review the oxidant dose and contact time of the manganese oxidation step.")
+        advisories.append(text)
 
     # ── CCPP calculation ───────────────────────────────────────────────────────
     # Calcium Carbonate Precipitation Potential (concept-stage LSI approximation)
@@ -356,6 +377,8 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         "disinfection_technologies": disinfection_technologies,
         "overall_compliant": all(v["compliant"] for v in compliance.values()),
         "ccpp": ccpp_result,
+        "filtered_turbidity_ntu": None if filtered_turbidity is None else round(filtered_turbidity, 3),
+        "advisories": advisories,
     }
 
 
@@ -879,7 +902,7 @@ def assess_regulatory_compliance(selected_technologies: list, treatment_performa
         "overall_compliant": overall_compliant,
         "issues": issues,
         "regulatory_notes": regulatory_notes,
-        "framework": "Australian Drinking Water Guidelines (ADWG 2011, updated 2022)",
+        "framework": "Australian Drinking Water Guidelines (ADWG 2011, updated 2025)",
     }
 
 
@@ -1040,6 +1063,19 @@ def run_full_analysis(inputs: dict) -> dict:
             results["regulatory"]["overall_compliant"] = False
             results["regulatory"].setdefault("issues", []).extend(results["lrv"]["shortfalls"])
             results["risk"].setdefault("water_quality_risk_flags", []).extend(results["lrv"]["shortfalls"])
+        from .reasoning.lrv import filtration_credit_condition
+        _cond = filtration_credit_condition(
+            list(selected_technologies), dict(ADWG_SOURCE_CATEGORY_LRV[_cat]),
+            inputs.get("filter_turbidity_monitoring", "individual_online"),
+            results["treatment_performance"].get("filtered_turbidity_ntu"), _cat)
+        results["lrv"]["condition"] = _cond
+        if _cond:
+            results["regulatory"].setdefault("issues", []).append(_cond["message"])
+            results["risk"].setdefault("water_quality_risk_flags", []).append(_cond["message"])
+
+    for _note in results["treatment_performance"].get("advisories", []):
+        results["regulatory"].setdefault("issues", []).append(_note)
+        results["risk"].setdefault("water_quality_risk_flags", []).append(_note)
 
     # 10b. Filter capacity: can the filters carry the solids at the flow required?
     try:

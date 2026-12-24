@@ -74,6 +74,10 @@ def _render_capacity_and_lrv(results: dict) -> None:
         (st.success if lrv["meets"] else st.error)(
             f"**Health-based targets, {lrv['category_label']}.** "
             + ("The train meets the required log reductions." if lrv["meets"] else " ".join(lrv["shortfalls"])))
+        if lrv.get("condition"):
+            st.warning(lrv["condition"]["message"])
+        for _note in (results.get("treatment_performance") or {}).get("advisories", []):
+            st.warning(_note)
         with st.expander("Log reduction by barrier (ADWG health-based targets basis)"):
             rows = [{"Barrier": b["barrier"], "Protozoa": b["protozoa"][1], "Virus": b["virus"][1],
                      "Bacteria": b["bacteria"][1], "Basis": b["basis"]} for b in lrv["barriers"]]

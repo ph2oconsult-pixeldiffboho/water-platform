@@ -7,6 +7,9 @@ AquaPoint: filter capacity, PACl, ADWG source categories and filtration credits.
 3. The ADWG source water category sets the required log reductions.
 4. With a category set, filtration, chlorine and UV are credited on the ADWG
    health-based targets basis, filtration as one process with its clarification.
+5. The filtration credit is conditional on filtered water at 0.2 NTU; manganese is checked
+   against the health and the aesthetic guideline; taste and odour is a contingency where
+   cyanobacteria are confirmed.
 """
 import logging
 import sys
@@ -223,6 +226,73 @@ def test_report_and_pages_carry_capacity_and_targets():
         else:
             shown = " ".join(x.value for x in list(at.error) + list(at.success) + list(at.warning))
             assert "Filter capacity." in shown and "Health-based targets, Category 3" in shown, shown[:400]
+
+
+# ── 5. conditions the results now carry ──────────────────────────────────────
+
+def _res(*a, **k):
+    return _run(*a, **k)[1]
+
+def test_filtration_credit_is_conditional_on_filtered_turbidity():
+    assert L.ADWG_FILTERED_TURBIDITY_NTU == 0.2
+    good = _res(DIRECT, GOOD, adwg_source_category=3)
+    assert good["treatment_performance"]["filtered_turbidity_ntu"] <= 0.2 and good["lrv"]["condition"] is None
+    poor = _res(DIRECT, POOR, adwg_source_category=3)
+    cond = poor["lrv"]["condition"]
+    assert poor["treatment_performance"]["filtered_turbidity_ntu"] > 0.2 and cond
+    # the credit stands, with the condition and what follows if it is not met
+    assert poor["lrv"]["credited_high"]["protozoa"] == 3.5
+    assert (cond["full_credit_protozoa"], cond["reduced_credit_protozoa"]) == (3.5, 2.0)
+    assert cond["credited_if_not_met"]["protozoa"] == 2.0 and cond["meets_if_not_met"] is False
+    assert "0.2 NTU" in cond["message"] and "falls short" in cond["message"]
+    assert cond["message"] in poor["regulatory"]["issues"] and cond["message"] in poor["risk"]["water_quality_risk_flags"]
+    # with UV the train still meets its targets on the reduced credit, and says so
+    uv = _res(DIRECT[:2] + ["uv_disinfection", "chlorination"], POOR, adwg_source_category=3)
+    assert uv["lrv"]["condition"]["meets_if_not_met"] is True and "still meets the targets" in uv["lrv"]["condition"]["message"]
+    # clarification ahead of the filters brings the filtered water inside 0.2 NTU
+    assert _res(WITH_DAF, POOR, adwg_source_category=3)["lrv"]["condition"] is None
+    # combined or grab monitoring already takes the lower credit: nothing further to condition
+    assert _res(DIRECT, POOR, adwg_source_category=3, filter_turbidity_monitoring="combined_or_grab")["lrv"]["condition"] is None
+
+
+def test_manganese_health_and_aesthetic_guidelines():
+    from apps.drinking_water_app.engine.constants import ADWG_GUIDELINES
+    assert ADWG_GUIDELINES["manganese_mg_l"]["limit"] == 0.1 and ADWG_GUIDELINES["manganese_mg_l"]["type"] == "health"
+    assert ADWG_GUIDELINES["manganese_mg_l"]["aesthetic_limit"] == 0.05
+    r = _res(WITH_DAF, POOR)
+    mn = r["treatment_performance"]["compliance"]["manganese_mg_l"]
+    assert 0.05 < mn["predicted"] <= 0.1 and mn["compliant"] is True and mn["aesthetic_compliant"] is False
+    note = r["treatment_performance"]["advisories"][0]
+    assert "aesthetic guideline of 0.05 mg/L" in note and "no manganese oxidation step" in note
+    assert note in r["regulatory"]["issues"] and note in r["risk"]["water_quality_risk_flags"]
+    # an oxidation step ahead of the filters brings it inside the aesthetic guideline
+    ox = _res(["kmno4_pre_oxidation"] + WITH_DAF, POOR)
+    assert ox["treatment_performance"]["compliance"]["manganese_mg_l"]["aesthetic_compliant"] is True
+    assert ox["treatment_performance"]["advisories"] == []
+    assert _res(WITH_DAF, GOOD)["treatment_performance"]["advisories"] == []
+
+
+def test_taste_and_odour_is_a_contingency_where_cyanobacteria_are_confirmed():
+    bloom = dict(source_type="reservoir", turbidity_median_ntu=3.0, turbidity_p95_ntu=6.0, turbidity_p99_ntu=10.0,
+                 algae_risk="confirmed_bloom", cyanobacteria_confirmed=True, algal_cells_per_ml=50_000.0)
+    r = run_reasoning_engine(SourceWaterInputs(**bloom))
+    assert "taste_odour" not in r.contaminant_modules and list(r.contingency_modules) == ["taste_odour"]
+    assert r.contingency_modules["taste_odour"].contaminant_summary.startswith("CONTINGENCY, not a confirmed problem")
+    assert any("PAC dosing as an event response" in w for w in r.key_warnings)
+    # a contingency does not enter the residuals assessment or the scores
+    ticked = run_reasoning_engine(SourceWaterInputs(**dict(bloom, mib_geosmin_issue=True)))
+    assert "taste_odour" in ticked.contaminant_modules and ticked.contingency_modules == {}
+    score = lambda out, k: next(s for s in out.scores if s.archetype_key == k)
+    assert score(ticked, "D").residuals_burden <= score(r, "D").residuals_burden
+    plain = run_reasoning_engine(SourceWaterInputs(source_type="reservoir"))
+    assert plain.contingency_modules == {}
+    src = (ROOT / "apps/drinking_water_app/pages/page_06_treatment_philosophy.py").read_text()
+    assert "contingency_modules" in src and "Module (contingency)" in src
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+    at.session_state["ap_page"] = "treatment_philosophy"
+    at.run()
+    assert not at.exception, [str(e.value)[:300] for e in at.exception]
 
 
 if __name__ == "__main__":

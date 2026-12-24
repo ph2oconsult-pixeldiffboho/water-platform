@@ -319,6 +319,10 @@ SOURCE_WATER_QUALITY_PARAMS = {
     },
 }
 
+# Steps that oxidise dissolved manganese so that filters can remove it
+MANGANESE_OXIDATION_STEPS = ("kmno4_pre_oxidation", "pre_filter_chlorination", "greensand_filtration",
+                             "ozonation", "chemical_softening")
+
 # ─── ADWG Drinking Water Guidelines (Australia) ─────────────────────────────────
 ADWG_GUIDELINES = {
     "turbidity_ntu": {"limit": 1.0, "unit": "NTU", "type": "aesthetic"},
@@ -326,7 +330,8 @@ ADWG_GUIDELINES = {
     "tds_mg_l": {"limit": 600, "unit": "mg/L", "type": "aesthetic"},
     "hardness_mg_l": {"limit": 200, "unit": "mg/L CaCO₃", "type": "aesthetic"},
     "iron_mg_l": {"limit": 0.3, "unit": "mg/L", "type": "aesthetic"},
-    "manganese_mg_l": {"limit": 0.1, "unit": "mg/L", "type": "health"},
+    # ADWG manganese fact sheet (endorsed 2025): health 0.1 mg/L; aesthetic 0.05 mg/L at the customer's tap
+    "manganese_mg_l": {"limit": 0.1, "unit": "mg/L", "type": "health", "aesthetic_limit": 0.05},
     "colour_hu": {"limit": 15, "unit": "HU", "type": "aesthetic"},
     "ph": {"limit_low": 6.5, "limit_high": 8.5, "unit": "-", "type": "health"},
     "chlorine_mg_l": {"limit": 5.0, "unit": "mg/L", "type": "health"},

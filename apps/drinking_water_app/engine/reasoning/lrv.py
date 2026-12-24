@@ -530,6 +530,44 @@ def _adwg_barrier_credits(selected_barriers: list, filter_monitoring: str) -> di
     return out
 
 
+ADWG_FILTERED_TURBIDITY_NTU = 0.2      # the full filtration credit depends on filtered water at or below this
+
+
+def filtration_credit_condition(selected_barriers: list, required_lrv: dict, filter_monitoring: str,
+                                filtered_turbidity_ntu, category: int = None):
+    """
+    The full filtration credit is conditional on filtered water at or below 0.2 NTU. Where the
+    predicted filtered turbidity on this raw water is above that, the credit is at risk: this
+    returns what the train is credited if the filters cannot hold 0.2 NTU, and whether it still
+    meets its targets. None where the condition is met or does not apply.
+
+    The credit itself is not reduced: a plant holds its filtered turbidity by shortening runs or
+    lowering the filtration rate, which is a loss of output and shows in the capacity check.
+    """
+    if filtered_turbidity_ntu is None or filter_monitoring != "individual_online":
+        return None
+    if filtered_turbidity_ntu <= ADWG_FILTERED_TURBIDITY_NTU + 1e-9:
+        return None
+    full = _adwg_barrier_credits(selected_barriers, "individual_online")
+    key = next((k for k in ("daff", "rapid_gravity_filtration") if full.get(k, {}).get("protozoa", (0,))[0] > 0), None)
+    if key is None:
+        return None
+    lower = lrv_summary(calculate_lrv(list(selected_barriers), dict(required_lrv), framework="adwg",
+                                      filter_monitoring="combined_or_grab"), category)
+    full_p = full[key]["protozoa"][0]
+    lower_p = _adwg_barrier_credits(selected_barriers, "combined_or_grab")[key]["protozoa"][0]
+    message = (f"Filtration credit is conditional: filtered water is predicted at {filtered_turbidity_ntu:.2f} NTU on this "
+               f"raw water, above the {ADWG_FILTERED_TURBIDITY_NTU:g} NTU that the {full_p:g} log protozoa credit depends on. "
+               f"The filters must be run to hold {ADWG_FILTERED_TURBIDITY_NTU:g} NTU (shorter runs or a lower rate, at a cost "
+               f"in output), or the credit falls to {lower_p:g} log"
+               + (", which still meets the targets." if lower["meets"] else
+                  ", and the train then falls short: " + " ".join(lower["shortfalls"])))
+    return {"filtered_turbidity_ntu": round(filtered_turbidity_ntu, 3), "limit_ntu": ADWG_FILTERED_TURBIDITY_NTU,
+            "barrier": key, "full_credit_protozoa": full_p, "reduced_credit_protozoa": lower_p,
+            "credited_if_not_met": lower["credited_high"], "meets_if_not_met": lower["meets"],
+            "shortfalls_if_not_met": lower["shortfalls"], "message": message}
+
+
 def lrv_summary(result: LRVResult, category: int = None) -> dict:
     """A plain dict of an LRVResult for results, reports and pages."""
     rows = [{"barrier": b.barrier_label,
@@ -544,4 +582,4 @@ def lrv_summary(result: LRVResult, category: int = None) -> dict:
     return {"framework": result.framework, "category": category,
             "category_label": ADWG_SOURCE_CATEGORY_LABEL.get(category, ""),
             "required": dict(result.required), "credited_low": low, "credited_high": high,
-            "barriers": rows, "shortfalls": shortfalls, "meets": not shortfalls}
+            "barriers": rows, "shortfalls": shortfalls, "meets": not shortfalls, "condition": None}

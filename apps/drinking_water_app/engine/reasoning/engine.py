@@ -46,6 +46,9 @@ class AquaPointReasoningOutput:
 
     # Contaminant modules
     contaminant_modules: dict = field(default_factory=dict)  # module_key → ContaminantModuleResult
+    # Modules for contaminants that are possible on this source but not reported. They are
+    # shown as contingencies and do not enter the residuals assessment or the scores.
+    contingency_modules: dict = field(default_factory=dict)
 
     # Tier 1–4 scoring
     scores: list = field(default_factory=list)   # list of ArchetypeScore, sorted
@@ -68,6 +71,26 @@ class AquaPointReasoningOutput:
     critical_uncertainties: list = field(default_factory=list)
     next_steps: list = field(default_factory=list)
     key_warnings: list = field(default_factory=list)
+
+
+TASTE_ODOUR_CONTINGENCY = (
+    "Taste and odour compounds (MIB, geosmin) are possible with the cyanobacteria in this source, "
+    "though none are reported. Allow for PAC dosing as an event response and leave space for GAC "
+    "contactors. If taste and odour control is a design requirement, tick the MIB / geosmin input "
+    "and it is assessed in full.")
+
+
+def _contingency_modules(inputs: SourceWaterInputs, required: list) -> dict:
+    """Taste and odour, where cyanobacteria are confirmed or a bloom is, and it is not already required."""
+    out = {}
+    blooms = inputs.cyanobacteria_confirmed or inputs.algae_risk == "confirmed_bloom"
+    if blooms and "taste_odour" not in (required or []):
+        mod = run_contaminant_modules(inputs, ["taste_odour"])["taste_odour"]
+        mod.contaminant_summary = (
+            "CONTINGENCY, not a confirmed problem. " + TASTE_ODOUR_CONTINGENCY + " MIB and geosmin are "
+            "metabolites of cyanobacteria and actinobacteria, detectable by consumers at 4 to 10 ng/L.")
+        out["taste_odour"] = mod
+    return out
 
 
 def _candidate_pick(output):
@@ -342,6 +365,7 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
 
     # ── Contaminant Modules ───────────────────────────────────────────────────
     output.contaminant_modules = run_contaminant_modules(inputs, contaminant_modules_list)
+    output.contingency_modules = _contingency_modules(inputs, contaminant_modules_list)
 
     # ── Tier 1–4 Scoring ─────────────────────────────────────────────────────
     residuals_by_archetype = {
@@ -470,6 +494,8 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
         output.classification, output.archetype_selection,
         output.residuals, output.scores, inputs
     )
+    if "taste_odour" in output.contingency_modules:
+        output.key_warnings.append(TASTE_ODOUR_CONTINGENCY)
 
     # ══ v3.0 MODULES ══════════════════════════════════════════════════════════
 

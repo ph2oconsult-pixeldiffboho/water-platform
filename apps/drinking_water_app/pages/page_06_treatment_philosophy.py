@@ -612,11 +612,15 @@ def render():
 
     # ══ TAB 5 — CONTAMINANT MODULES ══════════════════════════════════════════
     with tabs[4]:
-        if not result.contaminant_modules:
+        _contingent = dict(getattr(result, "contingency_modules", {}) or {})
+        _modules = ([(k, m, False) for k, m in result.contaminant_modules.items()]
+                    + [(k, m, True) for k, m in _contingent.items()])
+        if not _modules:
             info_box("No contaminant-specific modules were triggered for this source water configuration.")
         else:
-            for mod_key, mod in result.contaminant_modules.items():
-                section_header(mod_key.replace("_", " ").title() + " Module", "🧪")
+            for mod_key, mod, _is_contingency in _modules:
+                section_header(mod_key.replace("_", " ").title()
+                               + (" Module (contingency)" if _is_contingency else " Module"), "🧪")
                 info_box(mod.contaminant_summary)
                 st.markdown(f"""
                     <div style="background:#0d2d1a;border:1px solid #2ecc71;border-radius:8px;
