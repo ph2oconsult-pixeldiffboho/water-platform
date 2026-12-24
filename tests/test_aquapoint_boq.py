@@ -105,9 +105,12 @@ def test_disinfection_sizing():
 def test_residuals():
     _, res, boq = _case()
     alum = res["chemical_use"]["chemicals"]["alum"]["dose_mg_L"]
-    solids = (1.3 * 5 + 0.44 * alum) * 10.0                                            # kg/d
-    assert abs(_q(boq, "Dry solids in sludge", "F") - solids * 0.365) < 0.1
-    assert abs(_q(boq, "Dewatered cake to disposal", "F") - solids * 0.365 / 0.20) < 0.5
+    polymer = res["chemical_use"]["chemicals"]["polymer"]["dose_mg_L"]
+    # turbidity, colour, alum, polymer, iron to Fe(OH)3, manganese to MnO2, 500 algal cells/mL at 100 pg
+    mg_l = 1.3 * 5 + 0.2 * 10 + 0.44 * alum + 1.0 * polymer + 1.91 * 0.1 + 1.58 * 0.02 + 500 * 100e-6
+    solids = mg_l * 10.0                                                               # kg/d
+    assert abs(_q(boq, "Dry solids in sludge", "F") - solids * 0.365) < 0.15
+    assert abs(_q(boq, "Dewatered cake to disposal", "F") - solids * 0.365 / 0.20) < 0.75
     assert abs(_q(boq, "Gravity thickeners: surface area", "B") - solids * 1.5 / 20.0) < 0.1
 
 

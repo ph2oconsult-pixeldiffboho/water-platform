@@ -64,9 +64,13 @@ def _build_inputs() -> SourceWaterInputs:
         pfas_concentration_ng_l=float(tp("tp_pfas_ng_l", 0.0)),
         troc_concern=bool(tp("tp_troc_concern", False)),
         catchment_risk=tp("tp_catchment_risk", "moderate"),
-        pathogen_lrv_required_protozoa=float(tp("tp_lrv_protozoa", 4.0)),
-        pathogen_lrv_required_bacteria=float(tp("tp_lrv_bacteria", 6.0)),
-        pathogen_lrv_required_virus=float(tp("tp_lrv_virus", 6.0)),
+        # With an ADWG source category set (Project Setup), the guideline's targets apply
+        # and the manual targets below are not used.
+        adwg_source_category=int(st.session_state.get("adwg_source_category", 0) or 0),
+        filter_turbidity_monitoring=st.session_state.get("filter_turbidity_monitoring", "individual_online"),
+        pathogen_lrv_required_protozoa=-1.0 if st.session_state.get("adwg_source_category") else float(tp("tp_lrv_protozoa", 4.0)),
+        pathogen_lrv_required_bacteria=-1.0 if st.session_state.get("adwg_source_category") else float(tp("tp_lrv_bacteria", 6.0)),
+        pathogen_lrv_required_virus=-1.0 if st.session_state.get("adwg_source_category") else float(tp("tp_lrv_virus", 6.0)),
         is_retrofit=bool(tp("tp_retrofit", False)),
         land_constrained=bool(tp("tp_land_constrained", False)),
         remote_operation=bool(tp("tp_remote", False)),
@@ -215,6 +219,9 @@ def _render_input_panel():
         col4, col5, col6 = st.columns(3)
         with col4:
             st.markdown("**LRV Targets (log)**")
+            if st.session_state.get("adwg_source_category"):
+                st.caption(f"ADWG source category {st.session_state['adwg_source_category']} is set on Project Setup: "
+                           "its targets apply and the values below are not used.")
             st.session_state["tp_lrv_protozoa"] = st.number_input(
                 "Protozoa", 0.0, 10.0,
                 value=float(st.session_state.get("tp_lrv_protozoa", 4.0)),
@@ -605,11 +612,15 @@ def render():
 
     # ══ TAB 5 — CONTAMINANT MODULES ══════════════════════════════════════════
     with tabs[4]:
-        if not result.contaminant_modules:
+        _contingent = dict(getattr(result, "contingency_modules", {}) or {})
+        _modules = ([(k, m, False) for k, m in result.contaminant_modules.items()]
+                    + [(k, m, True) for k, m in _contingent.items()])
+        if not _modules:
             info_box("No contaminant-specific modules were triggered for this source water configuration.")
         else:
-            for mod_key, mod in result.contaminant_modules.items():
-                section_header(mod_key.replace("_", " ").title() + " Module", "🧪")
+            for mod_key, mod, _is_contingency in _modules:
+                section_header(mod_key.replace("_", " ").title()
+                               + (" Module (contingency)" if _is_contingency else " Module"), "🧪")
                 info_box(mod.contaminant_summary)
                 st.markdown(f"""
                     <div style="background:#0d2d1a;border:1px solid #2ecc71;border-radius:8px;

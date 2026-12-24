@@ -528,7 +528,7 @@ def scale_adjusted_capex(tech_id: str, ds_tpd: float) -> dict:
 
 # ── Self-test ──────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    print("THERMAL TREATMENT SCREENING — ETP 220 tDS/d")
+    print("THERMAL TREATMENT SCREENING — Plant A 220 tDS/d")
     print("="*72)
     print(f"\n{'Technology':22} {'Net kW':>8} {'MWh/yr':>8} "
           f"{'PFAS DRE':>10} {'Capex $M':>10} {'Opex $/yr':>12} {'P rec%':>8}")

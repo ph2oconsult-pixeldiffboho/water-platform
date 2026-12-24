@@ -109,7 +109,7 @@ def assess(filt, tss, removal, run_hours, kmult, flow=REPORT_FLOW):
     v = filtration_velocity(flow, area)                # m/s
     cb = clean_bed_headloss(
         filt["mediaLayers"], v, equation=filt["cleanBedEquation"],
-        apply_uc_correction=True, temp_C=REPORT_TEMP_MIN)["total_m"]
+        apply_uc_correction=False, temp_C=REPORT_TEMP_MIN)["total_m"]
     ud = underdrain_headloss(filt["underdrain"], v)
     load = 0.92 * math.pow(max(0, sigma_eff), 2 / 3)
     appurt = _appurt_of(filt)
@@ -133,7 +133,7 @@ def head_limited_k(filt, kmult, flow=REPORT_FLOW):
     v = filtration_velocity(flow, area)
     cb = clean_bed_headloss(
         filt["mediaLayers"], v, equation=filt["cleanBedEquation"],
-        apply_uc_correction=True, temp_C=REPORT_TEMP_MIN)["total_m"]
+        apply_uc_correction=False, temp_C=REPORT_TEMP_MIN)["total_m"]
     ud = underdrain_headloss(filt["underdrain"], v)
     avail_load = filt["drivingHead_m"] - cb - ud - _appurt_of(filt)
     if avail_load <= 0:
@@ -172,7 +172,7 @@ def cold_water_sensitivity(filt, flow=REPORT_FLOW):
         v = filtration_velocity(flow, area)
         cb = clean_bed_headloss(
             filt["mediaLayers"], v, equation=filt["cleanBedEquation"],
-            apply_uc_correction=True, temp_C=T)["total_m"]
+            apply_uc_correction=False, temp_C=T)["total_m"]
         ud = underdrain_headloss(filt["underdrain"], v)
         return {"v_mh": v * 3600, "cb": cb, "ud": ud,
                 "headForLoad": filt["drivingHead_m"] - cb - ud - appurt}
@@ -204,7 +204,7 @@ def redundancy(filt, flow=REPORT_FLOW):
         v = filtration_velocity(flow, area)
         cb = clean_bed_headloss(
             filt["mediaLayers"], v, equation=filt["cleanBedEquation"],
-            apply_uc_correction=True, temp_C=REPORT_TEMP_MIN)["total_m"]
+            apply_uc_correction=False, temp_C=REPORT_TEMP_MIN)["total_m"]
         ud = underdrain_headloss(filt["underdrain"], v)
         appurt = _appurt_of(filt)
         head_for_load = filt["drivingHead_m"] - cb - ud - appurt

@@ -8,7 +8,7 @@ from typing import Optional
 
 from .classifier import SourceWaterInputs, ClassificationResult, run_classification
 from .archetypes import ArchetypeSelectionResult, run_archetype_selection, ARCHETYPES
-from .lrv import LRVResult, get_lrv_for_archetype, DEFAULT_LRV_TARGETS
+from .lrv import LRVResult, get_lrv_for_archetype, DEFAULT_LRV_TARGETS, ADWG_SOURCE_CATEGORY_LRV
 from .residuals import ResidualsComparisonResult, compare_residuals, assess_archetype_residuals
 from .contaminants import run_contaminant_modules
 from .scorer import ArchetypeScore, score_archetypes
@@ -46,6 +46,9 @@ class AquaPointReasoningOutput:
 
     # Contaminant modules
     contaminant_modules: dict = field(default_factory=dict)  # module_key → ContaminantModuleResult
+    # Modules for contaminants that are possible on this source but not reported. They are
+    # shown as contingencies and do not enter the residuals assessment or the scores.
+    contingency_modules: dict = field(default_factory=dict)
 
     # Tier 1–4 scoring
     scores: list = field(default_factory=list)   # list of ArchetypeScore, sorted
@@ -70,10 +73,50 @@ class AquaPointReasoningOutput:
     key_warnings: list = field(default_factory=list)
 
 
+TASTE_ODOUR_CONTINGENCY = (
+    "Taste and odour compounds (MIB, geosmin) are possible with the cyanobacteria in this source, "
+    "though none are reported. Allow for PAC dosing as an event response and leave space for GAC "
+    "contactors. If taste and odour control is a design requirement, tick the MIB / geosmin input "
+    "and it is assessed in full.")
+
+
+def _contingency_modules(inputs: SourceWaterInputs, required: list) -> dict:
+    """Taste and odour, where cyanobacteria are confirmed or a bloom is, and it is not already required."""
+    out = {}
+    blooms = inputs.cyanobacteria_confirmed or inputs.algae_risk == "confirmed_bloom"
+    if blooms and "taste_odour" not in (required or []):
+        mod = run_contaminant_modules(inputs, ["taste_odour"])["taste_odour"]
+        mod.contaminant_summary = (
+            "CONTINGENCY, not a confirmed problem. " + TASTE_ODOUR_CONTINGENCY + " MIB and geosmin are "
+            "metabolites of cyanobacteria and actinobacteria, detectable by consumers at 4 to 10 ng/L.")
+        out["taste_odour"] = mod
+    return out
+
+
+def _candidate_pick(output):
+    """The highest-scoring Tier 1 pass among the archetypes that answer the governing constraint, if any."""
+    candidates = list(getattr(output.archetype_selection, "recommendation_candidates", []) or [])
+    passing = [s for s in output.scores if s.tier1_pass and s.archetype_key in candidates]
+    if len(candidates) < 2 or not passing:
+        return None
+    return sorted(passing, key=lambda s: (-s.overall_score, candidates.index(s.archetype_key)))[0]
+
+
+def lrv_framework(inputs: SourceWaterInputs) -> dict:
+    """How barriers are credited for this source: the ADWG basis where the category is given."""
+    if (getattr(inputs, "adwg_source_category", 0) in ADWG_SOURCE_CATEGORY_LRV
+            and inputs.treatment_objective != "recycled"):
+        return {"framework": "adwg",
+                "filter_monitoring": getattr(inputs, "filter_turbidity_monitoring", "individual_online")}
+    return {"framework": "aquapoint"}
+
+
 def _derive_required_lrv(inputs: SourceWaterInputs) -> dict:
     """Derive required LRV targets from source risk and treatment objective."""
     if inputs.treatment_objective == "recycled":
         base = DEFAULT_LRV_TARGETS["recycled_ipre"]
+    elif getattr(inputs, "adwg_source_category", 0) in ADWG_SOURCE_CATEGORY_LRV:
+        base = ADWG_SOURCE_CATEGORY_LRV[inputs.adwg_source_category]
     elif inputs.catchment_risk == "very_high":
         base = DEFAULT_LRV_TARGETS["potable_high_risk"]
     elif inputs.catchment_risk == "high":
@@ -314,7 +357,7 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
     output.required_lrv = _derive_required_lrv(inputs)
     viable_keys = [a.key for a in output.archetype_selection.viable_archetypes]
     for key in viable_keys:
-        output.lrv_by_archetype[key] = get_lrv_for_archetype(key, output.required_lrv)
+        output.lrv_by_archetype[key] = get_lrv_for_archetype(key, output.required_lrv, **lrv_framework(inputs))
 
     # ── Gate 5: Residuals ─────────────────────────────────────────────────────
     contaminant_modules_list = output.classification.contaminant_modules_required
@@ -322,6 +365,7 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
 
     # ── Contaminant Modules ───────────────────────────────────────────────────
     output.contaminant_modules = run_contaminant_modules(inputs, contaminant_modules_list)
+    output.contingency_modules = _contingency_modules(inputs, contaminant_modules_list)
 
     # ── Tier 1–4 Scoring ─────────────────────────────────────────────────────
     residuals_by_archetype = {
@@ -358,6 +402,31 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
         output.preferred_archetype_rationale = _why
         output.archetype_selection.primary_recommendation = _top.archetype_key
         output.archetype_selection.recommendation_rationale = _why
+    elif _candidate_pick(output) is not None:
+        # Several archetypes answer the governing constraint equally: the highest scorer is preferred.
+        _pick = _candidate_pick(output)
+        output.preferred_archetype_key = _pick.archetype_key
+        output.preferred_archetype_label = _pick.archetype_label
+        _others = [s for s in output.scores if s.tier1_pass and s.archetype_key != _pick.archetype_key
+                   and s.archetype_key in output.archetype_selection.recommendation_candidates]
+        _level = [s for s in _others if s.overall_score == _pick.overall_score]
+        _behind = [s for s in _others if s.overall_score < _pick.overall_score]
+        _why = output.archetype_selection.recommendation_rationale + " "
+        if _level:
+            _why += (f"{_pick.archetype_label} and " + " and ".join(s.archetype_label for s in _level)
+                     + f" score level ({_pick.overall_score:.1f}/10)")
+        else:
+            _why += f"{_pick.archetype_label} scores highest ({_pick.overall_score:.1f}/10)"
+        if _behind:
+            _why += ", against " + ", ".join(f"{s.archetype_label} {s.overall_score:.1f}" for s in _behind)
+        _why += "."
+        if _level:
+            _why += " The scoring does not separate them: choose on site, sludge handling, polymer and vendor evaluation."
+        elif _others and _pick.overall_score - max(s.overall_score for s in _others) < 0.5:
+            _why += " The margin is small: carry the close alternatives forward."
+        output.preferred_archetype_rationale = _why
+        output.archetype_selection.primary_recommendation = _pick.archetype_key
+        output.archetype_selection.recommendation_rationale = _why
     elif logic_score_obj and logic_score_obj.tier1_pass:
         output.preferred_archetype_key = logic_key
         output.preferred_archetype_label = ARCHETYPES.get(logic_key, {}).get("label", logic_key)
@@ -369,9 +438,12 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
         # This prevents abstract scoring from selecting an inappropriate archetype
         # (e.g. DAF for clean groundwater when direct filtration fails Tier 1 on virus LRV).
         FALLBACK_ORDER = {
-            "A": ["B", "C", "D"],      # DF fails → conventional → intensified → DAF
-            "B": ["D", "C", "E"],
-            "D": ["B", "C", "E"],
+            "A": ["B", "C", "J", "D"],      # DF fails → conventional → Densadeg / Actiflo → DAF
+            "B": ["D", "J", "C", "E"],
+            "C": ["J", "D", "B"],
+            "J": ["C", "D", "B"],
+            "D": ["K", "J", "C", "B", "E"],
+            "K": ["D", "J", "C", "B", "E"],
             "F": ["H", "B"],            # softening fails → membrane or conventional
             "G": ["E", "B"],            # ozone+BAC fails → enhanced coag → conventional
             "H": ["G", "B"],
@@ -422,6 +494,8 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
         output.classification, output.archetype_selection,
         output.residuals, output.scores, inputs
     )
+    if "taste_odour" in output.contingency_modules:
+        output.key_warnings.append(TASTE_ODOUR_CONTINGENCY)
 
     # ══ v3.0 MODULES ══════════════════════════════════════════════════════════
 

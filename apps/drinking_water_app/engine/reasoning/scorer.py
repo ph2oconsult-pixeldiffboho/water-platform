@@ -94,8 +94,10 @@ SOFTENING_RESIDUALS_PENALTY = 2  # Additional deduction from residuals_burden sc
 VARIABILITY_ROBUSTNESS = {
     "A": 3,   # Direct filtration very sensitive to variability
     "B": 8,   # Conventional sedimentation — proven workhorse
-    "C": 7,   # Intensified — comparable but less proven in extremes
+    "C": 7,   # Densadeg — comparable, needs its sludge inventory
+    "J": 7,   # Actiflo — held level with Densadeg until the two are separated on evidence
     "D": 8,   # DAF — robust for algae/NOM but higher energy
+    "K": 8,   # DAFF — the DAF source fit applies
     "E": 7,   # Enhanced coagulation — good but chemical-dependent
     "F": 6,   # Softening — robust for hardness but less so for variability
     "G": 6,   # Ozone+BAC — relies on upstream treatment being adequate
@@ -108,7 +110,9 @@ EVENT_RESPONSE = {
     "A": 2,   # Very limited — filter overload risk
     "B": 7,   # Good — sedimentation provides buffer
     "C": 7,
+    "J": 7,
     "D": 8,   # DAF responds well to algal events
+    "K": 8,   # DAFF — the DAF source fit applies, less one point off a normal solids load
     "E": 6,
     "F": 5,
     "G": 5,   # Ozone needs upstream clarification to function
@@ -121,7 +125,9 @@ BARRIER_REDUNDANCY = {
     "A": 3,   # Single main barrier — filter only
     "B": 7,
     "C": 7,
+    "J": 7,
     "D": 8,   # DAF + filtration + disinfection
+    "K": 7,   # DAFF — flotation and filtration share a cell, so a fault in one takes out both
     "E": 7,
     "F": 5,   # Good hardness removal but fewer pathogen barriers
     "G": 8,   # Multiple barriers including advanced oxidation
@@ -131,17 +137,17 @@ BARRIER_REDUNDANCY = {
 
 # Capital cost relative scores (low CAPEX = high score)
 CAPEX_SCORES = {
-    "A": 9, "B": 5, "C": 6, "D": 6, "E": 5, "F": 4, "G": 5, "H": 4, "I": 6,
+    "A": 9, "B": 5, "C": 6, "D": 6, "E": 5, "F": 4, "G": 5, "H": 4, "I": 6, "J": 6, "K": 6,
 }
 
 # Expandability
 EXPANDABILITY_SCORES = {
-    "A": 7, "B": 5, "C": 8, "D": 7, "E": 6, "F": 4, "G": 7, "H": 6, "I": 5,
+    "A": 7, "B": 5, "C": 8, "D": 7, "E": 6, "F": 4, "G": 7, "H": 6, "I": 5, "J": 8, "K": 7,
 }
 
 # Delivery risk (technology maturity, supply chain)
 DELIVERY_RISK_SCORES = {
-    "A": 9, "B": 9, "C": 7, "D": 8, "E": 8, "F": 7, "G": 6, "H": 6, "I": 6,
+    "A": 9, "B": 9, "C": 7, "D": 8, "E": 8, "F": 7, "G": 6, "H": 6, "I": 6, "J": 7, "K": 7,
 }
 
 
@@ -167,6 +173,52 @@ DAF_FIT = {
     ("high", True): (5, 4),        ("high", False): (3, 3),
     ("sustained", True): (3, 3),   ("sustained", False): (3, 3),
 }
+
+
+# How the criteria combine. Tier 1 is a gate: an option that fails it scores zero.
+TIER2_WEIGHTS = {"variability_robustness": 0.35, "event_response": 0.25, "barrier_redundancy": 0.25, "operability": 0.15}
+TIER3_WEIGHTS = {"energy_demand": 0.25, "chemical_demand": 0.25, "residuals_burden": 0.30, "footprint": 0.20}
+TIER4_WEIGHTS = {"capex": 0.35, "opex": 0.30, "expandability": 0.15, "delivery_risk": 0.20}
+OVERALL_WEIGHTS = {"tier2": 0.50, "tier3": 0.30, "tier4": 0.20}
+STRENGTH_THRESHOLDS = {"strong": 7.5, "moderate": 6.0, "conditional": 4.5}
+
+# DAF is housed in a building over the cells; Densadeg and Actiflo are not.
+DAF_BUILDING_FOOTPRINT_PENALTY = 1
+# DAFF is housed too, but one structure replaces the DAF cells and the filter block,
+# which offsets the building: it carries no footprint penalty.
+DAFF_COMBINED_STRUCTURE_CREDIT = 1
+# Nothing sits between flotation and the bed in a DAFF cell: off a normal solids load
+# its event response is one point below DAF's.
+DAFF_EVENT_PENALTY = 1
+
+
+def daff_source_fit(inputs: "SourceWaterInputs") -> tuple:
+    """(variability robustness, event response) for DAFF: DAF's fit, less the event penalty off a normal load."""
+    variability, event = daf_source_fit(inputs)
+    if daf_solids_load(inputs) != "normal":
+        event = max(1, event - DAFF_EVENT_PENALTY)
+    return variability, event
+
+# Densadeg (C) and Actiflo (J) score level with DAF on algae inside their range.
+HIGH_RATE_CLARIFIERS = ("C", "J")
+HIGH_RATE_CLARIFIER_ALGAE_LIMIT = 200_000    # cells/mL
+
+
+def has_algae(inputs: SourceWaterInputs) -> bool:
+    return (inputs.algae_risk in ("moderate", "high", "confirmed_bloom")
+            or getattr(inputs, "cyanobacteria_confirmed", False))
+
+
+def high_rate_clarifier_source_fit(key: str, inputs: SourceWaterInputs) -> tuple:
+    """
+    (variability robustness, event response) for Densadeg or Actiflo. On an algae water inside
+    200,000 cells/mL they take DAF's algae values, so the three are level on algae; turbidity
+    does not reduce them, as it does DAF. Otherwise their own table values apply.
+    """
+    own = (VARIABILITY_ROBUSTNESS[key], EVENT_RESPONSE[key])
+    if has_algae(inputs) and inputs.algal_cells_per_ml <= HIGH_RATE_CLARIFIER_ALGAE_LIMIT:
+        return max(own[0], VARIABILITY_ROBUSTNESS["D"]), max(own[1], EVENT_RESPONSE["D"])
+    return own
 
 
 def daf_has_flotation_driver(inputs: SourceWaterInputs) -> bool:
@@ -249,7 +301,10 @@ def score_archetypes(
         s = ArchetypeScore(archetype_key=key, archetype_label=aa.label)
 
         # LRV
-        lrv_result = get_lrv_for_archetype(key, required_lrv)
+        _fw = ({"framework": "adwg", "filter_monitoring": getattr(inputs, "filter_turbidity_monitoring", "individual_online")}
+               if getattr(inputs, "adwg_source_category", 0) in (1, 2, 3, 4) and inputs.treatment_objective != "recycled"
+               else {})
+        lrv_result = get_lrv_for_archetype(key, required_lrv, **_fw)
 
         # Tier 1
         s.tier1_pass, s.tier1_issues = _assess_tier1(key, inputs, lrv_result)
@@ -259,6 +314,10 @@ def score_archetypes(
         s.event_response = EVENT_RESPONSE.get(key, 5)
         if key == "D":
             s.variability_robustness, s.event_response = daf_source_fit(inputs)
+        elif key == "K":
+            s.variability_robustness, s.event_response = daff_source_fit(inputs)
+        elif key in HIGH_RATE_CLARIFIERS:
+            s.variability_robustness, s.event_response = high_rate_clarifier_source_fit(key, inputs)
         s.barrier_redundancy = BARRIER_REDUNDANCY.get(key, 5)
         s.operability = OPERABILITY_SCORES.get(arch_data.get("operability", ""), 5)
         # Scale operability for remote/small sites
@@ -266,14 +325,17 @@ def score_archetypes(
             s.operability = max(1, s.operability - 2)
 
         s.tier2_score = round(
-            (s.variability_robustness * 0.35 + s.event_response * 0.25 +
-             s.barrier_redundancy * 0.25 + s.operability * 0.15), 1
+            sum(getattr(s, k) * w for k, w in TIER2_WEIGHTS.items()), 1
         )
 
         # Tier 3
         s.energy_demand = ENERGY_SCORES.get(arch_data.get("energy_class", "moderate"), 5)
         s.chemical_demand = CHEMICAL_SCORES.get(arch_data.get("chemical_class", "moderate"), 5)
         s.footprint = FOOTPRINT_SCORES.get(arch_data.get("footprint_class", "moderate"), 5)
+        if key == "D":
+            s.footprint = max(1, s.footprint - DAF_BUILDING_FOOTPRINT_PENALTY)
+        elif key == "K":
+            s.footprint = max(1, s.footprint - DAF_BUILDING_FOOTPRINT_PENALTY + DAFF_COMBINED_STRUCTURE_CREDIT)
         residuals = residuals_assessments.get(key)
         s.residuals_burden = RESIDUALS_SCORES.get(
             residuals.complexity_rating if residuals else "moderate", 5
@@ -286,8 +348,7 @@ def score_archetypes(
             s.residuals_burden = max(1, s.residuals_burden - SOFTENING_RESIDUALS_PENALTY)
 
         s.tier3_score = round(
-            (s.energy_demand * 0.25 + s.chemical_demand * 0.25 +
-             s.residuals_burden * 0.30 + s.footprint * 0.20), 1
+            sum(getattr(s, k) * w for k, w in TIER3_WEIGHTS.items()), 1
         )
 
         # Tier 4
@@ -299,14 +360,14 @@ def score_archetypes(
         from core.costing.cost_mode import costs_enabled
         if costs_enabled():
             s.tier4_score = round(
-                (s.capex * 0.35 + s.opex * 0.30 +
-                 s.expandability * 0.15 + s.delivery_risk * 0.20), 1
+                sum(getattr(s, k) * w for k, w in TIER4_WEIGHTS.items()), 1
             )
         else:
             # Costs off: tier 4 is expandability and delivery risk only, in their
             # original 15:20 proportion.
             s.tier4_score = round(
-                (s.expandability * 0.15 + s.delivery_risk * 0.20) / 0.35, 1
+                (s.expandability * TIER4_WEIGHTS["expandability"] + s.delivery_risk * TIER4_WEIGHTS["delivery_risk"])
+                / (TIER4_WEIGHTS["expandability"] + TIER4_WEIGHTS["delivery_risk"]), 1
             )
 
         # Overall (Tier 1 gates, then weighted Tier 2–4)
@@ -315,14 +376,15 @@ def score_archetypes(
             s.recommendation_strength = "not_recommended"
         else:
             s.overall_score = round(
-                s.tier2_score * 0.50 + s.tier3_score * 0.30 + s.tier4_score * 0.20,
+                s.tier2_score * OVERALL_WEIGHTS["tier2"] + s.tier3_score * OVERALL_WEIGHTS["tier3"]
+                + s.tier4_score * OVERALL_WEIGHTS["tier4"],
                 1
             )
-            if s.overall_score >= 7.5:
+            if s.overall_score >= STRENGTH_THRESHOLDS["strong"]:
                 s.recommendation_strength = "strong"
-            elif s.overall_score >= 6.0:
+            elif s.overall_score >= STRENGTH_THRESHOLDS["moderate"]:
                 s.recommendation_strength = "moderate"
-            elif s.overall_score >= 4.5:
+            elif s.overall_score >= STRENGTH_THRESHOLDS["conditional"]:
                 s.recommendation_strength = "conditional"
             else:
                 s.recommendation_strength = "not_recommended"

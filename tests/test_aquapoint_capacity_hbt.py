@@ -1,0 +1,432 @@
+"""
+AquaPoint: filter capacity, PACl, ADWG source categories and filtration credits.
+
+1. The train analysis checks whether the filters can deliver the flow on the raw water
+   given, and a train that cannot is flagged and not scored as if it could.
+2. PACl is a coagulant choice, dosed and measured as Al2O3.
+3. The ADWG source water category sets the required log reductions.
+4. With a category set, filtration, chlorine and UV are credited on the ADWG
+   health-based targets basis, filtration as one process with its clarification.
+5. The filtration credit is conditional on filtered water at 0.2 NTU; manganese is checked
+   against the health and the aesthetic guideline; taste and odour is a contingency where
+   cyanobacteria are confirmed.
+"""
+import logging
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+logging.disable(logging.CRITICAL)
+
+from core.costing.cost_mode import set_costs_enabled
+from apps.drinking_water_app.engine import run_full_analysis
+from apps.drinking_water_app.engine.reasoning import SourceWaterInputs, run_reasoning_engine
+from apps.drinking_water_app.engine.reasoning import lrv as L
+from apps.drinking_water_app.engine.solids import coagulation_solids_mg_l, SolidsBasis
+from apps.drinking_water_app.engine.filter_capacity import assess_filter_capacity, CapacityBasis
+from apps.drinking_water_app.engine.constants import CHEMICAL_DOSES_mg_L
+
+GOOD = {"turbidity_ntu": 2.0, "toc_mg_l": 3.0, "tds_mg_l": 120, "hardness_mg_l": 40, "iron_mg_l": 0.05,
+        "manganese_mg_l": 0.01, "colour_hu": 5, "algal_cells_ml": 0}
+POOR = {"turbidity_ntu": 10.0, "toc_mg_l": 8.0, "tds_mg_l": 120, "hardness_mg_l": 40, "iron_mg_l": 1.0,
+        "manganese_mg_l": 0.15, "colour_hu": 30, "algal_cells_ml": 60000}
+DIRECT = ["coagulation_flocculation", "rapid_gravity_filtration", "chlorination", "sludge_thickening"]
+WITH_DAF = ["coagulation_flocculation", "daf", "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"]
+# an existing direct filtration plant: 12 filters, one wash at a time
+FILTERS = {"number": 12, "area_m2": 60.0, "media": [{"media": "anthracite", "depth_m": 0.7, "d_mm": 1.5},
+                                                    {"media": "sand", "depth_m": 0.3, "d_mm": 0.7}],
+           "backwashes_per_day": 36, "backwash_volume_m3": 250, "available_head_m": 1.5}
+
+
+def _run(train, sw, flow=80.0, coagulant="pacl", **extra):
+    inp = {"plant_type": "conventional", "flow_ML_d": flow, "peak_factor": 1.0, "source_water": dict(sw),
+           "selected_technologies": list(train), "coagulant": coagulant, "project_name": "t"}
+    inp.update(extra)
+    set_costs_enabled(None)
+    return inp, run_full_analysis(dict(inp))
+
+
+# ── 1. filter capacity ───────────────────────────────────────────────────────
+
+def test_capacity_falls_with_raw_water_quality():
+    _, good = _run(DIRECT, GOOD, existing_filters=FILTERS)
+    _, poor = _run(DIRECT, POOR, existing_filters=FILTERS)
+    cg, cp = good["filter_capacity"], poor["filter_capacity"]
+    assert cg["status"] == "adequate" and cg["demand_met_pct"] > 90, cg["summary"]
+    assert cp["status"] == "output limited" and cp["demand_met_pct"] < 75, cp["summary"]
+    assert cp["run_h"] < cg["run_h"] and cp["solids_to_filters_mg_l"] > 2 * cg["solids_to_filters_mg_l"]
+    assert cp["backwashes_needed_per_day"] > cp["backwash_capacity_per_day"] == 36
+    assert cp["filters"] == {"source": "existing filters as described", "number": 12, "area_m2": 60.0,
+                             "media": FILTERS["media"]}
+    # the limited output is the wash system's doing: independent arithmetic from the run length
+    rate = 80.0 * 1000 / 24 / (12 * 60.0)
+    gross = 36 * cp["run_h"] * rate * 60.0 / 1000.0
+    assert abs(cp["net_output_ML_d"] - (gross - 36 * 250 / 1000.0)) < 1.5, (cp["net_output_ML_d"], gross)
+    assert "Filters limit output" in cp["summary"] and cp["calibrated"] is False
+
+
+def test_limited_train_is_flagged_and_not_scored_as_if_it_delivered():
+    _, poor = _run(DIRECT, POOR, existing_filters=FILTERS)
+    m, cap = poor["mca"], poor["filter_capacity"]
+    assert m["demand_met_pct"] == cap["demand_met_pct"] < 100
+    assert abs(m["total_score"] - m["score_before_capacity"] * cap["demand_met_pct"] / 100.0) < 0.06
+    assert m["score_before_capacity"] > 80 and m["total_score"] < 0.75 * m["score_before_capacity"] and "Score scaled" in m["capacity_note"]
+    assert any("Filters limit output" in f for f in poor["risk"]["water_quality_risk_flags"])
+    _, good = _run(DIRECT, GOOD, existing_filters=FILTERS)
+    assert good["mca"]["total_score"] == good["mca"]["score_before_capacity"] and "capacity_note" not in good["mca"]
+
+
+def test_clarification_ahead_of_the_filters_restores_capacity():
+    _, direct = _run(DIRECT, POOR, existing_filters=FILTERS)
+    _, daf = _run(WITH_DAF, POOR, existing_filters=FILTERS)
+    c = daf["filter_capacity"]
+    assert c["clarifier"] == "daf" and c["share_to_filters"] == CapacityBasis().clarifier_carryover["daf"]
+    assert abs(c["solids_to_filters_mg_l"] - c["solids_total_mg_l"] * 0.08) < 0.02
+    assert c["status"] == "adequate" and c["run_h"] > 5 * direct["filter_capacity"]["run_h"]
+    assert daf["mca"]["total_score"] > direct["mca"]["total_score"]
+    # a new plant: the filters the bill of quantities sizes are the ones checked
+    _, new = _run(WITH_DAF, POOR)
+    f = new["filter_capacity"]["filters"]
+    assert f["source"] == "sized by the bill of quantities"
+    assert abs(f["number"] * f["area_m2"] - new["boq"].find("Rapid gravity filters: filtering area installed").quantity) < 1.0
+    # no granular filters, no check
+    _, memb = _run(["coagulation_flocculation", "mf_uf", "chlorination"], GOOD)
+    assert memb["filter_capacity"] is None
+
+
+def test_solids_formula_is_shared_with_the_bill_of_quantities():
+    _, res = _run(DIRECT, POOR)
+    chems = res["chemical_use"]["chemicals"]
+    total, parts = coagulation_solids_mg_l(POOR, chems)
+    b = SolidsBasis()
+    expected = (b.solids_per_ntu * 10 + b.solids_per_hu * 30 + b.pacl_factor * chems["pacl"]["dose_mg_L"]
+                + chems["polymer"]["dose_mg_L"] + 1.91 * 1.0 + 1.58 * 0.15 + 60000 * 100e-6)
+    assert abs(total - expected) < 0.02 and set(parts) == {"Turbidity", "Colour", "Coagulant", "Polymer", "Iron", "Manganese", "Algae"}
+    assert res["filter_capacity"]["solids_total_mg_l"] == total
+    assert f"{total:.1f} mg/L of solids" in res["boq"].find("Dry solids in sludge").basis
+    assert abs(res["boq"].find("Dry solids in sludge").quantity - total * 80.0 * 0.365) < 0.5
+
+
+# ── 2. PACl ──────────────────────────────────────────────────────────────────
+
+def test_pacl_is_a_coagulant():
+    c = CHEMICAL_DOSES_mg_L["pacl"]
+    assert (c["low"], c["typical"], c["high"], c["concentration_pct"]) == (1, 5, 15, 23) and "Al₂O₃" in c["label"]
+    _, res = _run(DIRECT, GOOD)
+    chems = res["chemical_use"]["chemicals"]
+    assert "pacl" in chems and "alum" not in chems and chems["pacl"]["dose_mg_L"] == 5
+    assert abs(chems["pacl"]["annual_kg_pure"] - 5 * 80.0 * 365) < 1
+    assert abs(chems["pacl"]["annual_m3_commercial"] - 5 * 80.0 * 365 / 0.23 / 1340) < 1
+    assert res["boq"].find("Polyaluminium Chloride") is not None
+    assert res["environmental"]["annual_chemical_CO2_tonnes"] > 0
+    # higher dose in turbid, organic water, as for alum
+    _, turbid = _run(DIRECT, dict(GOOD, turbidity_ntu=30, toc_mg_l=9))
+    assert turbid["chemical_use"]["chemicals"]["pacl"]["dose_mg_L"] > 5
+    src = (ROOT / "apps/drinking_water_app/pages/page_01_project_setup.py").read_text()
+    assert '"pacl":' in src and "Polyaluminium Chloride — PACl" in src
+
+
+# ── 3. ADWG source categories ────────────────────────────────────────────────
+
+def test_adwg_category_sets_required_log_reductions():
+    assert L.ADWG_SOURCE_CATEGORY_LRV == {
+        1: {"protozoa": 0.0, "virus": 0.0, "bacteria": 4.0}, 2: {"protozoa": 3.0, "virus": 4.0, "bacteria": 4.0},
+        3: {"protozoa": 4.0, "virus": 5.0, "bacteria": 5.0}, 4: {"protozoa": 5.0, "virus": 6.0, "bacteria": 6.0}}
+    for cat, req in L.ADWG_SOURCE_CATEGORY_LRV.items():
+        r = run_reasoning_engine(SourceWaterInputs(adwg_source_category=cat, catchment_risk="very_high"))
+        assert r.required_lrv == req, (cat, r.required_lrv)                # the category governs, not the preset
+        assert all(v.framework == "adwg" for v in r.lrv_by_archetype.values())
+    # not set: the presets apply as before
+    r0 = run_reasoning_engine(SourceWaterInputs(catchment_risk="high"))
+    assert r0.required_lrv == L.DEFAULT_LRV_TARGETS["potable_moderate_risk"]
+    assert all(v.framework == "aquapoint" for v in r0.lrv_by_archetype.values())
+    # an explicit target still overrules the category
+    r1 = run_reasoning_engine(SourceWaterInputs(adwg_source_category=3, pathogen_lrv_required_protozoa=4.5))
+    assert r1.required_lrv == {"protozoa": 4.5, "virus": 5.0, "bacteria": 5.0}
+    # a Category 3 source no longer fails every option on a 7 log virus target
+    r3 = run_reasoning_engine(SourceWaterInputs(adwg_source_category=3))
+    assert any(s.tier1_pass and s.overall_score > 0 for s in r3.scores)
+
+
+# ── 4. ADWG process credits ──────────────────────────────────────────────────
+
+def _credit(barriers, monitoring="individual_online", cat=3):
+    r = L.calculate_lrv(barriers, dict(L.ADWG_SOURCE_CATEGORY_LRV[cat]), framework="adwg", filter_monitoring=monitoring)
+    return L.lrv_summary(r, cat)
+
+
+def test_filtration_is_credited_as_one_process():
+    direct = _credit(["coagulation_flocculation", "rapid_gravity_filtration", "chlorination"])
+    assert direct["credited_high"] == {"protozoa": 3.5, "bacteria": 5.0, "virus": 5.0} == direct["credited_low"]
+    assert not direct["meets"] and "shortfall 0.5 log" in direct["shortfalls"][0] and "Protozoa" in direct["shortfalls"][0]
+    conv = _credit(["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "chlorination"])
+    assert conv["credited_high"] == {"protozoa": 4.0, "bacteria": 6.0, "virus": 6.0} and conv["meets"]
+    by = {b["barrier"]: b for b in conv["barriers"]}
+    assert by["Sedimentation"]["protozoa"] == (0.0, 0.0) and by["Rapid Gravity Filtration"]["protozoa"] == (4.0, 4.0)
+    assert "one process" in by["Sedimentation"]["basis"]
+    daf = _credit(["coagulation_flocculation", "daf", "rapid_gravity_filtration", "chlorination"])
+    assert daf["credited_high"] == conv["credited_high"]
+    # monitoring by combined filtrate or grab sample earns less
+    assert _credit(["coagulation_flocculation", "rapid_gravity_filtration", "chlorination"], "combined_or_grab")["credited_high"]["protozoa"] == 2.0
+    assert _credit(["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "chlorination"], "combined_or_grab")["credited_high"]["protozoa"] == 2.5
+    # filtration without coagulation earns nothing
+    assert _credit(["rapid_gravity_filtration", "chlorination"])["credited_high"]["protozoa"] == 0.0
+
+
+def test_uv_and_chlorine_credits_and_the_train_result():
+    uv = _credit(["coagulation_flocculation", "rapid_gravity_filtration", "uv_disinfection", "chlorination"])
+    assert uv["credited_high"] == {"protozoa": 7.5, "bacteria": 9.0, "virus": 5.5} and uv["meets"]
+    assert _credit(["chlorination"])["credited_high"] == {"protozoa": 0.0, "bacteria": 4.0, "virus": 4.0}
+    assert _credit(["mf_uf"])["credited_high"] == {"protozoa": 4.0, "bacteria": 4.0, "virus": 0.0}
+    # Category 4 needs more than conventional filtration and chlorine
+    assert not _credit(["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "chlorination"], cat=4)["meets"]
+    # the full analysis carries it, and a shortfall is a compliance failure
+    _, res = _run(DIRECT, GOOD, adwg_source_category=3)
+    assert res["lrv"]["credited_high"]["protozoa"] == 3.5 and not res["lrv"]["meets"]
+    assert res["regulatory"]["overall_compliant"] is False
+    assert any("shortfall 0.5 log" in f for f in res["risk"]["water_quality_risk_flags"])
+    _, ok = _run(WITH_DAF, GOOD, adwg_source_category=3)
+    assert ok["lrv"]["meets"] and ok["regulatory"]["overall_compliant"] is True
+    _, none = _run(DIRECT, GOOD)
+    assert none["lrv"] is None
+    # AquaPoint's own ranges are unchanged when no category is given
+    plain = L.calculate_lrv(["coagulation_flocculation", "rapid_gravity_filtration", "chlorination"], {"protozoa": 4.0})
+    assert plain.framework == "aquapoint" and plain.total_credited_high["protozoa"] == 2.5
+
+
+def test_report_and_pages_carry_capacity_and_targets():
+    from apps.drinking_water_app.pages.page_05_report import _build_report_text
+    inp, res = _run(DIRECT, POOR, existing_filters=FILTERS, adwg_source_category=3)
+    text = _build_report_text(inp, res)
+    assert "**Filter capacity:** Filters limit output" in text and "Score scaled" in text
+    assert "Health-based targets (Category 3: poor protection)" in text and "| **Required** | 4 | 5 | 5 |" in text
+    import ast
+    for page, needles in (("page_01_project_setup.py", ("ADWG source water category", "existing_filters", "filter_turbidity_monitoring")),
+                          ("page_04_results.py", ("_render_capacity_and_lrv", '"adwg_source_category"', '"existing_filters"')),
+                          ("page_06_treatment_philosophy.py", ("adwg_source_category=",))):
+        src = (ROOT / "apps/drinking_water_app/pages" / page).read_text()
+        ast.parse(src)
+        assert all(n in src for n in needles), page
+    from streamlit.testing.v1 import AppTest
+    for page in ("project_setup", "results"):
+        at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+        at.session_state["ap_page"] = page
+        at.session_state["coagulant"] = "pacl"
+        at.session_state["adwg_source_category"] = 3
+        at.session_state["existing_filters"] = dict(FILTERS)
+        at.session_state["flow_ML_d"] = 80.0
+        at.session_state["source_water"] = dict(POOR)
+        at.run()
+        assert not at.exception, (page, [str(e.value)[:300] for e in at.exception])
+        if page == "project_setup":
+            assert any(s.label == "ADWG source water category" for s in at.selectbox)
+            assert any(n.label == "Backwashes possible per day" for n in at.number_input)
+        else:
+            shown = " ".join(x.value for x in list(at.error) + list(at.success) + list(at.warning))
+            assert "Filter capacity." in shown and "Health-based targets, Category 3" in shown, shown[:400]
+
+
+# ── 5. conditions the results now carry ──────────────────────────────────────
+
+def _res(*a, **k):
+    return _run(*a, **k)[1]
+
+def test_filtration_credit_is_conditional_on_filtered_turbidity():
+    assert L.ADWG_FILTERED_TURBIDITY_NTU == 0.2
+    good = _res(DIRECT, GOOD, adwg_source_category=3)
+    assert good["treatment_performance"]["filtered_turbidity_ntu"] <= 0.2 and good["lrv"]["condition"] is None
+    poor = _res(DIRECT, POOR, adwg_source_category=3)
+    cond = poor["lrv"]["condition"]
+    assert poor["treatment_performance"]["filtered_turbidity_ntu"] > 0.2 and cond
+    # the credit stands, with the condition and what follows if it is not met
+    assert poor["lrv"]["credited_high"]["protozoa"] == 3.5
+    assert (cond["full_credit_protozoa"], cond["reduced_credit_protozoa"]) == (3.5, 0.0)
+    assert cond["credited_if_not_met"]["protozoa"] == 0.0 and cond["meets_if_not_met"] is False
+    assert "0.2 NTU target" in cond["message"] and "not supported" in cond["message"] and "falls short" in cond["message"]
+    assert (L.ADWG_FILTERED_TURBIDITY_CRITICAL_NTU, cond["critical_limit_ntu"], cond["above_critical_limit"]) == (0.5, 0.5, False)
+    worse = _res(DIRECT, dict(POOR, turbidity_ntu=20.0), adwg_source_category=3)["lrv"]["condition"]
+    assert worse["above_critical_limit"] is True and "0.5 NTU critical limit" in worse["message"]
+    assert cond["message"] in poor["regulatory"]["issues"] and cond["message"] in poor["risk"]["water_quality_risk_flags"]
+    # with UV the train still meets its protozoa target without the filtration credit, and says so
+    uv = _res(DIRECT[:2] + ["uv_disinfection", "chlorination"], POOR, adwg_source_category=2)
+    assert uv["lrv"]["condition"]["meets_if_not_met"] is True and "still meets its targets without it" in uv["lrv"]["condition"]["message"]
+    assert uv["lrv"]["condition"]["credited_if_not_met"] == {"protozoa": 4.0, "bacteria": 8.0, "virus": 4.5}
+    # clarification ahead of the filters brings the filtered water inside 0.2 NTU
+    assert _res(WITH_DAF, POOR, adwg_source_category=3)["lrv"]["condition"] is None
+    # the 0.2 NTU target applies under combined or grab monitoring as well
+    grab = _res(DIRECT, POOR, adwg_source_category=3, filter_turbidity_monitoring="combined_or_grab")["lrv"]["condition"]
+    assert grab and grab["full_credit_protozoa"] == 2.0
+
+
+def test_no_process_unit_is_given_more_than_four_log():
+    assert L.MAX_LRV_PER_PROCESS == 4.0
+    for barrier, cred in L.LRV_BARRIER_CREDITS.items():
+        for pathogen in ("protozoa", "virus", "bacteria"):
+            if pathogen in cred:
+                assert cred[pathogen][1] <= L.MAX_LRV_PER_PROCESS, (barrier, pathogen, cred[pathogen][:2])
+    for proc, val in L.ADWG_PROCESS_CREDITS.items():
+        for credit in (val.values() if isinstance(val, dict) else [val]):
+            assert max(credit) <= L.MAX_LRV_PER_PROCESS, proc
+    assert L.LRV_BARRIER_CREDITS["daff"]["protozoa"][:2] == (3.0, 4.0)
+    # the direct filtration credits, as published
+    assert L.ADWG_PROCESS_CREDITS["direct_filtration"] == {"individual_online": (3.5, 1.0, 1.0), "combined_or_grab": (2.0, 1.0, 1.0)}
+    assert L.ADWG_PROCESS_CREDITS["conventional_filtration"] == {"individual_online": (4.0, 2.0, 2.0), "combined_or_grab": (2.5, 2.0, 2.0)}
+    direct = _res(DIRECT, GOOD, adwg_source_category=3)["lrv"]
+    assert "rolling 30 days" in next(x["basis"] for x in direct["barriers"] if x["barrier"] == "Rapid Gravity Filtration")
+    assert "rolling 30 days" in (ROOT / "apps/drinking_water_app/pages/page_01_project_setup.py").read_text()
+
+
+def test_manganese_health_and_aesthetic_guidelines():
+    from apps.drinking_water_app.engine.constants import ADWG_GUIDELINES
+    assert ADWG_GUIDELINES["manganese_mg_l"]["limit"] == 0.1 and ADWG_GUIDELINES["manganese_mg_l"]["type"] == "health"
+    assert ADWG_GUIDELINES["manganese_mg_l"]["aesthetic_limit"] == 0.05
+    r = _res(WITH_DAF, POOR)
+    mn = r["treatment_performance"]["compliance"]["manganese_mg_l"]
+    assert 0.05 < mn["predicted"] <= 0.1 and mn["compliant"] is True and mn["aesthetic_compliant"] is False
+    note = r["treatment_performance"]["advisories"][0]
+    assert "aesthetic guideline of 0.05 mg/L" in note and "no manganese oxidation step" in note
+    assert note in r["regulatory"]["issues"] and note in r["risk"]["water_quality_risk_flags"]
+    # an oxidation step ahead of the filters brings it inside the aesthetic guideline
+    ox = _res(["kmno4_pre_oxidation"] + WITH_DAF, POOR)
+    assert ox["treatment_performance"]["compliance"]["manganese_mg_l"]["aesthetic_compliant"] is True
+    assert ox["treatment_performance"]["advisories"] == []
+    assert _res(WITH_DAF, GOOD)["treatment_performance"]["advisories"] == []
+
+
+def test_manganese_target_ladder():
+    from apps.drinking_water_app.engine.constants import MANGANESE_TARGET_LADDER_UG_L
+    from apps.drinking_water_app.engine.calculations import manganese_ladder
+    assert [r[0] for r in MANGANESE_TARGET_LADDER_UG_L] == [100.0, 50.0, 20.0, 10.0, 0.4]
+    # default target is the aesthetic guideline: results as before
+    r = _res(WITH_DAF, POOR)
+    lad = r["treatment_performance"]["manganese_ladder"]
+    assert lad["target_ug_l"] == 50.0 and lad["meets_target"] is False
+    assert abs(lad["predicted_ug_l"] - 1000 * 0.15 * 0.45) < 0.01
+    assert [x["met"] for x in lad["rungs"]] == [True, False, False, False, False]
+    assert lad["lowest_rung_met"]["key"] == "health" and lad["next_rung"]["key"] == "aesthetic"
+    assert len(r["treatment_performance"]["advisories"]) == 1                    # the aesthetic advisory only
+    # a lower target chosen: inside the guidelines is no longer enough
+    mid = dict(POOR, manganese_mg_l=0.06)
+    assert _res(WITH_DAF, mid)["treatment_performance"]["advisories"] == []      # 27 ug/L: inside 50
+    low = _res(WITH_DAF, mid, manganese_target_ug_l=10.0)["treatment_performance"]
+    assert low["manganese_ladder"]["meets_target"] is False and low["manganese_ladder"]["target_label"].startswith("Control of deposition")
+    assert "above the target of 10 ug/L" in low["advisories"][0] and "no manganese oxidation step" in low["advisories"][0]
+    ox = _res(["kmno4_pre_oxidation"] + WITH_DAF, mid, manganese_target_ug_l=10.0)["treatment_performance"]
+    assert ox["manganese_ladder"]["meets_target"] is True and ox["advisories"] == []
+    # 0.4 ug/L is never shown as met without an oxidation step, however low the prediction
+    assert manganese_ladder(0.0002, ["rapid_gravity_filtration"], 0.4)["meets_target"] is False
+    assert manganese_ladder(0.0002, ["pre_filter_chlorination", "rapid_gravity_filtration"], 0.4)["meets_target"] is True
+    assert "ICP-MS" in lad["note"]
+    for page, text in (("page_01_project_setup.py", "manganese_target_ug_l"), ("page_04_results.py", "_render_manganese_ladder"),
+                       ("page_05_report.py", "manganese_ladder")):
+        assert text in (ROOT / "apps/drinking_water_app/pages" / page).read_text(), page
+    from streamlit.testing.v1 import AppTest
+    for page in ("project_setup", "results", "report"):
+        at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+        at.session_state["ap_page"] = page
+        at.session_state["manganese_target_ug_l"] = 10.0
+        at.run()
+        assert not at.exception, (page, [str(e.value)[:300] for e in at.exception])
+
+
+def test_manganese_on_coated_media_holds_a_floor():
+    from apps.drinking_water_app.engine.constants import MANGANESE_COATED_MEDIA as CM
+    from apps.drinking_water_app.engine.calculations import assess_treatment_performance as perf
+    assert (CM["floor_ug_l"], CM["min_free_chlorine_mg_l"], CM["min_prefilter_ph"], CM["min_ebct_min"]) == (1.0, 0.25, 6.9, 5.5)
+    coated = ["coagulation_flocculation", "sedimentation", "pre_filter_chlorination", "rapid_gravity_filtration", "chlorination"]
+    plain = [x for x in coated if x != "pre_filter_chlorination"]
+    mn = lambda r: r["manganese_ladder"]["predicted_ug_l"]
+    # the floor does not move with the raw load; without chlorine ahead of the filters removal is a fraction
+    floors = [mn(perf(dict(POOR, manganese_mg_l=raw), coated)) for raw in (0.04, 0.11, 0.67, 1.4)]
+    assert floors == [1.0, 1.0, 1.0, 1.0]
+    fractions = [mn(perf(dict(POOR, manganese_mg_l=raw), plain)) for raw in (0.04, 0.11, 0.67, 1.4)]
+    assert fractions == sorted(fractions) and fractions[-1] > 100 * fractions[0] / 4 and fractions[0] > 10
+    assert mn(perf(dict(POOR, manganese_mg_l=0.0005), coated)) < 1.0             # never above what came in
+    r = perf(dict(POOR, manganese_mg_l=0.67), coated)
+    rem = r["manganese_removal"]
+    assert rem["mode"] == "coated media" and rem["conditions_checked"] is False and "assumed met" in rem["note"]
+    assert r["advisories"] == [] and r["manganese_ladder"]["lowest_rung_met"]["limit_ug_l"] == 10.0   # not 0.4
+    ok = perf(dict(POOR, manganese_mg_l=0.67), coated,
+              manganese_operating={"filtered_free_chlorine_min_mg_l": 0.4, "prefilter_ph_min": 7.1, "ebct_min": 7.0})
+    assert ok["manganese_removal"]["conditions_checked"] is True and mn(ok) == 1.0
+    # an operating minimum below its limit: upset, the floor is not held
+    for bad, word in (({"filtered_free_chlorine_min_mg_l": 0.05}, "free chlorine"), ({"prefilter_ph_min": 6.2}, "pH ahead"),
+                      ({"ebct_min": 3.0}, "contact time")):
+        up = perf(dict(POOR, manganese_mg_l=0.67), coated, manganese_operating=bad)
+        assert up["manganese_removal"]["mode"] == "coated media, upset" and word in up["manganese_removal"]["failed"][0]
+        assert mn(up) == up["manganese_removal"]["fixed_fraction_ug_l"] > 50
+        assert "brief minimums" in up["advisories"][0]
+    # a biological filter downstream rules the mechanism out
+    assert perf(dict(POOR, manganese_mg_l=0.67), coated[:4] + ["bac", "chlorination"])["manganese_removal"]["mode"] == "fixed fractions"
+    # dissolved share given: particulate manganese goes with the turbidity
+    all_dissolved = perf(dict(POOR, manganese_mg_l=0.67), plain)
+    mostly_particulate = perf(dict(POOR, manganese_mg_l=0.67, manganese_soluble_mg_l=0.08), plain)
+    assert mn(mostly_particulate) < 0.25 * mn(all_dissolved)
+    assert "manganese_soluble_mg_l" not in mostly_particulate["predicted_quality"]
+    assert "particulate manganese removed with the turbidity" in mostly_particulate["manganese_removal"]["note"]
+    assert "taken as dissolved" in all_dissolved["manganese_removal"]["note"]
+    assert mn(perf(dict(POOR, manganese_mg_l=0.67, manganese_soluble_mg_l=-1.0), plain)) == mn(all_dissolved)
+    # dissolved raw water manganese is always asked for where it is not entered
+    asked = all_dissolved["manganese_removal"]
+    assert asked["dissolved_share_needed"] is True and "taken as all dissolved" in asked["data_request"]
+    assert "overstated" in asked["data_request"]
+    assert asked["data_request"] in all_dissolved["advisories"][0]
+    assert mostly_particulate["manganese_removal"]["dissolved_share_needed"] is False
+    assert "data_request" not in mostly_particulate["manganese_removal"]
+    assert perf(dict(POOR, manganese_mg_l=0.005), plain)["manganese_removal"]["dissolved_share_needed"] is True    # at any level
+    assert r["manganese_removal"]["dissolved_share_needed"] is True             # with the coated media floor too
+    assert "load the media" in r["manganese_removal"]["data_request"] and "overstated" not in r["manganese_removal"]["data_request"]
+    assert perf(dict(POOR, manganese_mg_l=0.0), plain)["manganese_removal"]["dissolved_share_needed"] is False     # none to split
+    src02 = (ROOT / "apps/drinking_water_app/pages/page_02_source_water.py").read_text()
+    assert src02.index('if param_key == "manganese_mg_l"') < src02.index("for param_key, param_meta in left_params")   # beside the total
+    assert "manganese_soluble_mg_l" in (ROOT / "apps/drinking_water_app/pages/page_02_source_water.py").read_text()
+    # through the full analysis and the pages
+    full = _res(coated + ["sludge_thickening"], dict(POOR, manganese_mg_l=0.67), manganese_operating={"filtered_free_chlorine_min_mg_l": 0.1})
+    assert full["treatment_performance"]["manganese_removal"]["mode"] == "coated media, upset"
+    for page, text in (("page_01_project_setup.py", "manganese_operating"), ("page_02_source_water.py", "manganese_soluble_mg_l"),
+                       ("page_04_results.py", "manganese_removal"), ("page_05_report.py", "manganese_removal")):
+        assert text in (ROOT / "apps/drinking_water_app/pages" / page).read_text(), page
+    from streamlit.testing.v1 import AppTest
+    for page in ("project_setup", "source_water", "results", "report"):
+        at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+        at.session_state["ap_page"] = page
+        at.session_state["manganese_operating"] = {"filtered_free_chlorine_min_mg_l": 0.1, "prefilter_ph_min": 7.0, "ebct_min": 6.0}
+        at.run()
+        assert not at.exception, (page, [str(e.value)[:300] for e in at.exception])
+
+
+def test_taste_and_odour_is_a_contingency_where_cyanobacteria_are_confirmed():
+    bloom = dict(source_type="reservoir", turbidity_median_ntu=3.0, turbidity_p95_ntu=6.0, turbidity_p99_ntu=10.0,
+                 algae_risk="confirmed_bloom", cyanobacteria_confirmed=True, algal_cells_per_ml=50_000.0)
+    r = run_reasoning_engine(SourceWaterInputs(**bloom))
+    assert "taste_odour" not in r.contaminant_modules and list(r.contingency_modules) == ["taste_odour"]
+    assert r.contingency_modules["taste_odour"].contaminant_summary.startswith("CONTINGENCY, not a confirmed problem")
+    assert any("PAC dosing as an event response" in w for w in r.key_warnings)
+    # a contingency does not enter the residuals assessment or the scores
+    ticked = run_reasoning_engine(SourceWaterInputs(**dict(bloom, mib_geosmin_issue=True)))
+    assert "taste_odour" in ticked.contaminant_modules and ticked.contingency_modules == {}
+    score = lambda out, k: next(s for s in out.scores if s.archetype_key == k)
+    assert score(ticked, "D").residuals_burden <= score(r, "D").residuals_burden
+    plain = run_reasoning_engine(SourceWaterInputs(source_type="reservoir"))
+    assert plain.contingency_modules == {}
+    src = (ROOT / "apps/drinking_water_app/pages/page_06_treatment_philosophy.py").read_text()
+    assert "contingency_modules" in src and "Module (contingency)" in src
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+    at.session_state["ap_page"] = "treatment_philosophy"
+    at.run()
+    assert not at.exception, [str(e.value)[:300] for e in at.exception]
+
+
+if __name__ == "__main__":
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn(); print(f"  PASS  {name}")
+        except Exception as e:                       # noqa: BLE001
+            failed += 1; print(f"  FAIL  {name}: {type(e).__name__}: {str(e)[:600]}")
+    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    sys.exit(1 if failed else 0)

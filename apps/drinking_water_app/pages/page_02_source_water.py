@@ -111,6 +111,20 @@ def render():
             )
             source_water[param_key] = val
 
+            # Dissolved manganese is always asked for, beside the total.
+            if param_key == "manganese_mg_l":
+                _cur = source_water.get("manganese_soluble_mg_l", -1)
+                mn_sol = st.number_input(
+                    "Dissolved manganese (mg/L)", min_value=0.0, max_value=float(high) * 2,
+                    value=float(_cur if _cur is not None and _cur >= 0 else 0.0),
+                    step=0.005, format="%.3f", key="sw_manganese_soluble",
+                    help="The dissolved part of the manganese above, from a filtered sample. It is the load on the "
+                         "oxidation step; particulate manganese is removed with the turbidity. Enter the detection "
+                         "limit if it is below detection. 0 means not measured.")
+                source_water["manganese_soluble_mg_l"] = min(mn_sol, val) if mn_sol > 0 else -1.0
+                if mn_sol <= 0 and val > 0:
+                    st.markdown('<span style="font-size:0.75rem;color:#f39c12">⚡ Dissolved manganese not entered: '
+                                'all of it is taken as dissolved.</span>', unsafe_allow_html=True)
             # Treatment challenge indicator
             # ADWG limits apply to TREATED water only — not raw water.
             # Per-parameter thresholds calibrated to engineering significance.

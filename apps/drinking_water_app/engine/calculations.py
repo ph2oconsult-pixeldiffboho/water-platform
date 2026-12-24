@@ -16,12 +16,126 @@ from .constants import (
     MCA_DEFAULT_WEIGHTS,
     MCA_ENERGY_BEST_KWH_ML, MCA_ENERGY_WORST_KWH_ML, MCA_CO2_BEST_KG_KL, MCA_CO2_WORST_KG_KL,
     MCA_WQ_COMPLIANCE_POINTS, MCA_WQ_MARGIN_POINTS, MCA_WQ_DISINFECTION_POINTS,
-    ADWG_GUIDELINES,
+    ADWG_GUIDELINES, MANGANESE_OXIDATION_STEPS, MANGANESE_TARGET_LADDER_UG_L,
+    MANGANESE_DEFAULT_TARGET_UG_L, MANGANESE_ULTRA_LOW_UG_L, MANGANESE_COATED_MEDIA,
     SOURCE_WATER_QUALITY_PARAMS,
 )
 
 
 # ─── Feasibility Screening ────────────────────────────────────────────────────────
+
+# Densadeg and Actiflo are effective for algae up to this count; above it DAF is required.
+HIGH_RATE_CLARIFIER_ALGAE_LIMIT = 200_000    # cells/mL
+
+
+# Fraction of each parameter removed by each step, applied in series. Screening estimates.
+REMOVAL_EFFICACY = {
+    # Each entry: {param: fractional removal achievable}
+    "screening": {"turbidity_ntu": 0.05, "algal_cells_ml": 0.10},
+    "coagulation_flocculation": {"turbidity_ntu": 0.60, "toc_mg_l": 0.25, "colour_hu": 0.50, "algal_cells_ml": 0.50},
+    "daf": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+    "sedimentation": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.50, "toc_mg_l": 0.15},
+    # Algae removal level with DAF inside the 200,000 cells/mL range; better on turbidity
+    "densadeg": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+    "actiflo": {"turbidity_ntu": 0.93, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+    # DAF followed by its own filter bed, in one cell: the two removals in series
+    "daff": {"turbidity_ntu": 0.97, "algal_cells_ml": 0.985, "toc_mg_l": 0.28, "manganese_mg_l": 0.55},
+    "rapid_gravity_filtration": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.90, "toc_mg_l": 0.10, "manganese_mg_l": 0.55, "iron_mg_l": 0.80},
+    "slow_sand_filtration": {"turbidity_ntu": 0.85, "algal_cells_ml": 0.95, "toc_mg_l": 0.30},
+    "mf_uf": {"turbidity_ntu": 0.9995, "algal_cells_ml": 0.9995, "toc_mg_l": 0.05},
+    "nf": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.70, "hardness_mg_l": 0.80, "toc_mg_l": 0.90, "colour_hu": 0.95},
+    "ro": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.97, "hardness_mg_l": 0.97, "toc_mg_l": 0.97, "colour_hu": 0.99},
+    "ozonation": {"toc_mg_l": 0.10, "colour_hu": 0.40, "algal_cells_ml": 0.30},
+    "bac": {"toc_mg_l": 0.40, "colour_hu": 0.30},
+    "gac": {"toc_mg_l": 0.50, "colour_hu": 0.50},
+    "aop": {"toc_mg_l": 0.60, "colour_hu": 0.60},
+    "pre_filter_chlorination": {
+        # Free Cl₂ dosed ahead of filters oxidises residual Mn²⁺ → MnO₂(s)
+        # MnO₂ is then captured in the filter bed
+        # Effective for residual Mn after KMnO₄ pre-ox or where pH is already elevated
+        # Engineering basis: ~60-75% of residual Mn removed per filter pass with Cl₂ pre-dosing
+        # Risk: chlorine ahead of filters can limit BAC performance — not used with biofiltration
+        "manganese_mg_l": 0.65,
+        "iron_mg_l": 0.60,
+    },
+    "chlorination": {},  # disinfection, not removal
+    "chloramination": {},
+    "uv_disinfection": {},
+    "sludge_thickening": {},
+    "actiflo_carb": {
+        "turbidity_ntu": 0.93, "algal_cells_ml": 0.95, "toc_mg_l": 0.50,
+        "colour_hu": 0.70, "iron_mg_l": 0.90, "manganese_mg_l": 0.70,
+    },  # Paper: 85-99% algae; PAC removes 98-99% geosmin, 86-89% MIB, 92-99% cyanotoxins
+    "kmno4_pre_oxidation": {
+        # KMnO₄ oxidises dissolved Mn²⁺→MnO₂(s), removed by subsequent coag+clarification+filtration
+        # Combined removal across full train (KMnO₄ + coag + RGF): ~95%
+        # Note: KMnO₄ efficacy alone is ~80%; the remaining MnO₂(s) is captured in filtration
+        # Taking a high raw manganese down to a tight treated target needs ~96%: achievable with an optimised dose
+        "manganese_mg_l": 0.88,  # 88% assigned here; RGF adds further capture
+        "iron_mg_l": 0.75,
+        "algal_cells_ml": 0.20,
+    },
+    "polydadmac": {
+        # Coagulant aid — synergistic with FeCl₃, not standalone
+        # Incremental removal over primary coagulant already counted
+        "turbidity_ntu": 0.10,
+        "algal_cells_ml": 0.10,
+        "colour_hu": 0.10,
+    },
+    "greensand_filtration": {
+        # MnO₂-coated greensand media — catalytic oxidation of Mn²⁺ → MnO₂
+        # Requires either: (a) continuous KMnO₄ feed to regenerate media,
+        #                  (b) chlorination ahead of filter (Cl₂ regenerates MnO₂)
+        # Typical Mn removal: 90-95% in a dedicated greensand filter
+        # Also effective for Fe²⁺ oxidation and removal
+        # At large plants a high-rate clarifier with pre-filter Cl₂ is often preferred to dedicated greensand filters
+        "manganese_mg_l": 0.92,
+        "iron_mg_l": 0.90,
+        "turbidity_ntu": 0.20,  # some turbidity capture but not primary purpose
+    },
+    "chemical_softening": {"hardness_mg_l": 0.75, "alkalinity_mg_l": 0.83, "tds_mg_l": 0.20, "iron_mg_l": 0.85, "manganese_mg_l": 0.85, "toc_mg_l": 0.15},
+    "brine_management": {},
+}
+
+# Fraction of iron removed by each step, applied in series.
+IRON_REMOVAL = {
+    "coagulation_flocculation": 0.70,
+    "sedimentation": 0.50,
+    "densadeg": 0.50,
+    "actiflo": 0.50,
+    "daff": 0.90,
+    "rapid_gravity_filtration": 0.90,
+    "mf_uf": 0.95,
+    "ro": 0.99,
+}
+
+# Specific energy of each step, kWh per ML treated: low, typical and high.
+TECH_ENERGY_KWH_ML = {
+    "screening": {"low": 2, "typical": 5, "high": 15},
+    "coagulation_flocculation": {"low": 5, "typical": 10, "high": 25},
+    "daf": {"low": 30, "typical": 55, "high": 90},
+    "sedimentation": {"low": 5, "typical": 10, "high": 25},
+    "densadeg": {"low": 15, "typical": 30, "high": 50},     # reactor turbine, sludge recirculation, scraper
+    "actiflo": {"low": 25, "typical": 45, "high": 80},      # mixers and microsand recirculation
+    "daff": {"low": 40, "typical": 75, "high": 130},        # DAF recycle and saturation plus filter washing
+    "rapid_gravity_filtration": {"low": 10, "typical": 20, "high": 40},
+    "slow_sand_filtration": {"low": 2, "typical": 5, "high": 12},
+    "mf_uf": {"low": 40, "typical": 70, "high": 120},
+    "nf": {"low": 150, "typical": 300, "high": 500},
+    "ro": {"low": 800, "typical": 1500, "high": 3000},
+    "ozonation": {"low": 20, "typical": 40, "high": 80},
+    "bac": {"low": 5, "typical": 10, "high": 25},
+    "gac": {"low": 5, "typical": 10, "high": 20},
+    "aop": {"low": 30, "typical": 70, "high": 150},
+    "chlorination": {"low": 2, "typical": 5, "high": 10},
+    "chloramination": {"low": 2, "typical": 5, "high": 10},
+    "uv_disinfection": {"low": 10, "typical": 25, "high": 60},
+    "sludge_thickening": {"low": 5, "typical": 15, "high": 40},
+    "actiflo_carb": {"low": 45, "typical": 75, "high": 120},   # microsand pump + PAC mixing
+    "chemical_softening": {"low": 20, "typical": 40, "high": 70},
+    "brine_management": {"low": 30, "typical": 80, "high": 200},
+}
+
 
 def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_water: dict, selected_technologies: list) -> dict:
     """
@@ -50,8 +164,23 @@ def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_wate
 
         if tech_key == "daf" and algae < 1000:
             flags.append("DAF provides greatest benefit for high-algae source waters")
+        if tech_key == "daff":
+            if algae < 1000:
+                flags.append("DAFF provides greatest benefit for high-algae source waters")
+            if "rapid_gravity_filtration" in selected_technologies:
+                flags.append("DAFF is its own filter: the separate rapid gravity filters are a second filtration stage")
+            if "daf" in selected_technologies:
+                flags.append("DAFF is its own flotation step: the separate DAF is a second flotation stage")
+            if turbidity > 50:
+                flags.append("High turbidity loads the DAFF filter directly: nothing sits between flotation and the bed")
 
         # Actiflo Carb is not suitable for softening — CaCO3 precipitation fouls microsand
+        if tech_key == "actiflo" and "chemical_softening" in selected_technologies:
+            feasible = False
+            flags.append(
+                "⛔ Actiflo is not suitable for use with lime softening. CaCO₃ precipitation fouls the "
+                "microsand recycling system (hydrocyclone). Use Densadeg, which can run in softening mode."
+            )
         if tech_key == "actiflo_carb" and "chemical_softening" in selected_technologies:
             feasible = False
             flags.append(
@@ -63,7 +192,7 @@ def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_wate
         # Hard performance limit for high-rate ballasted clarifiers (Densadeg / Actiflo)
         # Above 200,000 cells/mL the ballast recirculation system is overwhelmed.
         # sedimentation archetype_C maps to this technology when it is intensified clarification
-        if tech_key in ("sedimentation", "actiflo_carb") and algae > 200_000:
+        if tech_key in ("sedimentation", "actiflo_carb", "densadeg", "actiflo") and algae > HIGH_RATE_CLARIFIER_ALGAE_LIMIT:
             feasible = False
             flags.append(
                 f"⛔ Algal cell count {algae:,.0f} cells/mL exceeds the upper performance limit "
@@ -105,91 +234,120 @@ def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_wate
 
 # ─── Water Quality Performance ────────────────────────────────────────────────────
 
-def assess_treatment_performance(source_water: dict, selected_technologies: list) -> dict:
+def manganese_ladder(predicted_mg_l: float, selected_technologies: list, target_ug_l: float = None) -> dict:
+    """
+    Where predicted treated manganese sits on the target ladder, against the target chosen.
+
+    The lowest rung (0.4 ug/L) is below what this screening model can resolve and below routine
+    laboratory detection: it is shown as met only where the prediction is at or below it and the
+    train has a manganese oxidation step, and always carries the note that it must be confirmed
+    by low-level analysis (ICP-MS) on the plant.
+    """
+    predicted = max(0.0, float(predicted_mg_l)) * 1000.0
+    oxidised = [t for t in selected_technologies if t in MANGANESE_OXIDATION_STEPS]
+    target = float(target_ug_l) if target_ug_l else MANGANESE_DEFAULT_TARGET_UG_L
+    rungs = []
+    for limit, key, label in MANGANESE_TARGET_LADDER_UG_L:
+        met = predicted <= limit + 1e-9
+        if limit <= MANGANESE_ULTRA_LOW_UG_L:
+            met = met and bool(oxidised)
+        rungs.append({"limit_ug_l": limit, "key": key, "label": label, "met": met,
+                      "is_target": abs(limit - target) < 1e-9})
+    met_rungs = [r for r in rungs if r["met"]]
+    missed = [r for r in rungs if not r["met"]]
+    target_label = next((r["label"] for r in rungs if r["is_target"]), f"{target:g} ug/L")
+    return {"predicted_ug_l": round(predicted, 2), "target_ug_l": target, "target_label": target_label,
+            "meets_target": predicted <= target + 1e-9 and (target > MANGANESE_ULTRA_LOW_UG_L or bool(oxidised)),
+            "lowest_rung_met": met_rungs[-1] if met_rungs else None,
+            "next_rung": missed[0] if missed else None,
+            "oxidation_steps": oxidised, "rungs": rungs,
+            "note": ("Predicted from fixed removal fractions: indicative only. Targets of 10 ug/L and below depend on "
+                     "oxidising dissolved manganese ahead of the filters, and 0.4 ug/L can only be confirmed by "
+                     "low-level analysis (ICP-MS) on the plant.")}
+
+
+def manganese_removal(raw_total_mg_l: float, raw_soluble_mg_l, fraction_model_mg_l: float,
+                      particle_fraction_remaining: float, selected_technologies: list,
+                      operating: dict = None) -> dict:
+    """
+    Treated manganese, by the mechanism the train provides.
+
+    coated media   Free chlorine ahead of granular filters (no biological filter): the oxide-coated
+                   media holds a floor (MANGANESE_COATED_MEDIA) whatever the raw load. Where the
+                   operating minimums are given and one is below its limit, the mode is upset and
+                   the fixed-fraction estimate applies instead.
+    fixed fraction Otherwise the removal fractions of the steps in the train. Where the dissolved
+                   share of the raw manganese is given, those fractions apply to the dissolved part
+                   and the particulate part is removed with the turbidity.
+
+    operating: {"prefilter_ph_min", "filtered_free_chlorine_min_mg_l", "ebct_min"}, each optional.
+    """
+    cm = MANGANESE_COATED_MEDIA
+    total = max(0.0, float(raw_total_mg_l or 0.0))
+    split = raw_soluble_mg_l is not None and raw_soluble_mg_l >= 0
+    soluble = min(total, float(raw_soluble_mg_l)) if split else total
+    particulate = total - soluble
+    fraction_left = (fraction_model_mg_l / total) if total > 0 else 0.0
+    fixed = soluble * fraction_left + particulate * min(fraction_left, max(0.0, particle_fraction_remaining))
+    out = {"mode": "fixed fractions", "raw_total_ug_l": round(total * 1000, 2), "raw_soluble_ug_l": round(soluble * 1000, 2),
+           "soluble_measured": split, "floor_ug_l": None, "conditions": [], "conditions_checked": False,
+           "failed": [], "treated_mg_l": fixed, "fixed_fraction_ug_l": round(fixed * 1000, 2),
+           "note": ("Dissolved manganese by the removal fractions of the steps in the train"
+                    + ("; particulate manganese removed with the turbidity." if split and particulate > 0 else
+                       ". The dissolved share of the raw manganese is not given, so all of it is taken as dissolved."))}
+    filters = [t for t in selected_technologies if t in ("rapid_gravity_filtration", "daff")]
+    coated = "pre_filter_chlorination" in selected_technologies and filters and "bac" not in selected_technologies
+    if not coated:
+        return out
+    op = operating or {}
+    checks = [("filtered water free chlorine, minimum", op.get("filtered_free_chlorine_min_mg_l"), cm["min_free_chlorine_mg_l"], "mg/L"),
+              ("pH ahead of the filters, minimum", op.get("prefilter_ph_min"), cm["min_prefilter_ph"], ""),
+              ("contact time in the media", op.get("ebct_min"), cm["min_ebct_min"], "min")]
+    given = [c for c in checks if c[1] not in (None, 0, 0.0)]
+    failed = [f"{name} {value:g}{' ' + unit if unit else ''} against {limit:g}" for name, value, limit, unit in given if value < limit]
+    out["conditions"] = [f"{name} at or above {limit:g}{' ' + unit if unit else ''}" for name, _v, limit, unit in checks]
+    out["conditions_checked"] = len(given) == len(checks)
+    out["failed"] = failed
+    out["floor_ug_l"] = cm["floor_ug_l"]
+    if failed:
+        out["mode"] = "coated media, upset"
+        out["note"] = ("Oxide-coated media with free chlorine ahead of the filters, but stressed: " + "; ".join(failed)
+                       + ". The floor is not held, and the fixed-fraction estimate applies. Control chlorine and pH "
+                         "on their brief minimums, not their daily averages.")
+        return out
+    out["mode"] = "coated media"
+    out["treated_mg_l"] = min(fixed, total, cm["floor_ug_l"] / 1000.0)
+    out["note"] = (f"Oxide-coated media with free chlorine ahead of the filters holds about {cm['floor_ug_l']:g} ug/L whatever "
+                   "the raw load, provided: " + "; ".join(out["conditions"]) + ". "
+                   + ("These are met on the values given." if out["conditions_checked"] else
+                      "Not all of these were given, so they are assumed met: confirm them, on their brief minimums "
+                      "and not their daily averages.")
+                   + " New media takes weeks to months to build its coating.")
+    return out
+
+
+def assess_treatment_performance(source_water: dict, selected_technologies: list,
+                                 manganese_target_ug_l: float = None, manganese_operating: dict = None) -> dict:
     """
     Estimate treated water quality and ADWG compliance likelihood
     for the selected treatment train.
     """
     # Working estimate of removal efficiencies per parameter
-    removal_efficacy = {
-        # Each entry: {param: fractional removal achievable}
-        "screening": {"turbidity_ntu": 0.05, "algal_cells_ml": 0.10},
-        "coagulation_flocculation": {"turbidity_ntu": 0.60, "toc_mg_l": 0.25, "colour_hu": 0.50, "algal_cells_ml": 0.50},
-        "daf": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
-        "sedimentation": {"turbidity_ntu": 0.70, "algal_cells_ml": 0.50, "toc_mg_l": 0.15},
-        "rapid_gravity_filtration": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.90, "toc_mg_l": 0.10, "manganese_mg_l": 0.55, "iron_mg_l": 0.80},
-        "slow_sand_filtration": {"turbidity_ntu": 0.85, "algal_cells_ml": 0.95, "toc_mg_l": 0.30},
-        "mf_uf": {"turbidity_ntu": 0.9995, "algal_cells_ml": 0.9995, "toc_mg_l": 0.05},
-        "nf": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.70, "hardness_mg_l": 0.80, "toc_mg_l": 0.90, "colour_hu": 0.95},
-        "ro": {"turbidity_ntu": 0.9999, "tds_mg_l": 0.97, "hardness_mg_l": 0.97, "toc_mg_l": 0.97, "colour_hu": 0.99},
-        "ozonation": {"toc_mg_l": 0.10, "colour_hu": 0.40, "algal_cells_ml": 0.30},
-        "bac": {"toc_mg_l": 0.40, "colour_hu": 0.30},
-        "gac": {"toc_mg_l": 0.50, "colour_hu": 0.50},
-        "aop": {"toc_mg_l": 0.60, "colour_hu": 0.60},
-        "pre_filter_chlorination": {
-            # Free Cl₂ dosed ahead of filters oxidises residual Mn²⁺ → MnO₂(s)
-            # MnO₂ is then captured in the filter bed
-            # Effective for residual Mn after KMnO₄ pre-ox or where pH is already elevated
-            # Engineering basis: ~60-75% of residual Mn removed per filter pass with Cl₂ pre-dosing
-            # Risk: chlorine ahead of filters can limit BAC performance — not used with biofiltration
-            "manganese_mg_l": 0.65,
-            "iron_mg_l": 0.60,
-        },
-        "chlorination": {},  # disinfection, not removal
-        "chloramination": {},
-        "uv_disinfection": {},
-        "sludge_thickening": {},
-        "actiflo_carb": {
-            "turbidity_ntu": 0.93, "algal_cells_ml": 0.95, "toc_mg_l": 0.50,
-            "colour_hu": 0.70, "iron_mg_l": 0.90, "manganese_mg_l": 0.70,
-        },  # Paper: 85-99% algae; PAC removes 98-99% geosmin, 86-89% MIB, 92-99% cyanotoxins
-        "kmno4_pre_oxidation": {
-            # KMnO₄ oxidises dissolved Mn²⁺→MnO₂(s), removed by subsequent coag+clarification+filtration
-            # Combined removal across full train (KMnO₄ + coag + RGF): ~95%
-            # Note: KMnO₄ efficacy alone is ~80%; the remaining MnO₂(s) is captured in filtration
-            # Prospect: 0.83 mg/L raw → 0.03 mg/L spec requires ~96% — achievable with optimised dose
-            "manganese_mg_l": 0.88,  # 88% assigned here; RGF adds further capture
-            "iron_mg_l": 0.75,
-            "algal_cells_ml": 0.20,
-        },
-        "polydadmac": {
-            # Coagulant aid — synergistic with FeCl₃, not standalone
-            # Incremental removal over primary coagulant already counted
-            "turbidity_ntu": 0.10,
-            "algal_cells_ml": 0.10,
-            "colour_hu": 0.10,
-        },
-        "greensand_filtration": {
-            # MnO₂-coated greensand media — catalytic oxidation of Mn²⁺ → MnO₂
-            # Requires either: (a) continuous KMnO₄ feed to regenerate media,
-            #                  (b) chlorination ahead of filter (Cl₂ regenerates MnO₂)
-            # Typical Mn removal: 90-95% in a dedicated greensand filter
-            # Also effective for Fe²⁺ oxidation and removal
-            # Prospect: not selected (Densadeg + pre-filter Cl₂ preferred at 750 MLD)
-            "manganese_mg_l": 0.92,
-            "iron_mg_l": 0.90,
-            "turbidity_ntu": 0.20,  # some turbidity capture but not primary purpose
-        },
-        "chemical_softening": {"hardness_mg_l": 0.75, "alkalinity_mg_l": 0.83, "tds_mg_l": 0.20, "iron_mg_l": 0.85, "manganese_mg_l": 0.85, "toc_mg_l": 0.15},
-        "brine_management": {},
-    }
+    removal_efficacy = REMOVAL_EFFICACY
 
-    iron_removal = {
-        "coagulation_flocculation": 0.70,
-        "sedimentation": 0.50,
-        "rapid_gravity_filtration": 0.90,
-        "mf_uf": 0.95,
-        "ro": 0.99,
-    }
+    iron_removal = IRON_REMOVAL
 
     # Combine removals (series)
     predicted = dict(source_water)
 
+    filtered_turbidity = None           # turbidity leaving the granular filters, for the filtration credit
     for tech_key in selected_technologies:
         eff = removal_efficacy.get(tech_key, {})
         for param, removal in eff.items():
             if param in predicted:
                 predicted[param] = predicted[param] * (1 - removal)
+        if tech_key in ("rapid_gravity_filtration", "daff") and "turbidity_ntu" in predicted:
+            filtered_turbidity = predicted["turbidity_ntu"]
 
         fe_rem = iron_removal.get(tech_key, 0)
         if fe_rem:
@@ -202,10 +360,10 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
     colour_raw = source_water.get("colour_hu", 10)
     colour_current = predicted.get("colour_hu", colour_raw)
     coag_in_train = any(t in selected_technologies for t in
-                        ("coagulation_flocculation", "daf", "sedimentation", "actiflo_carb"))
+                        ("coagulation_flocculation", "daf", "daff", "sedimentation", "actiflo_carb", "densadeg", "actiflo"))
     if coag_in_train and colour_raw > 0:
         # Target removal efficiency based on raw colour load:
-        # >120 HU: 88% removal achievable with enhanced coagulation (Prospect target)
+        # >120 HU: 88% removal achievable with enhanced coagulation (planning value)
         # 60-120 HU: 80% removal
         # 20-60 HU:  70% removal
         # <20 HU:    50% removal (already applied in main loop)
@@ -263,6 +421,30 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
             predicted["manganese_mg_l"] = mn_current * (1 - 0.30)  # reduced credit
         # (full credit already applied in main loop via removal_efficacy)
 
+    # 3. Mechanism: oxide-coated media holds a floor; particulate manganese goes with the turbidity.
+    predicted.pop("manganese_soluble_mg_l", None)
+    mn_removal = None
+    if "manganese_mg_l" in source_water:
+        _turb_raw = source_water.get("turbidity_ntu") or 0.0
+        _particles_left = (predicted.get("turbidity_ntu", _turb_raw) / _turb_raw) if _turb_raw > 0 else 1.0
+        mn_removal = manganese_removal(source_water.get("manganese_mg_l"), source_water.get("manganese_soluble_mg_l"),
+                                       predicted.get("manganese_mg_l", 0.0), _particles_left,
+                                       selected_technologies, manganese_operating)
+        predicted["manganese_mg_l"] = mn_removal.pop("treated_mg_l")
+        # Dissolved raw water manganese is always asked for: it is the load on the oxidation step,
+        # and a total taken as all dissolved overstates the result where much of it is particulate.
+        mn_removal["dissolved_share_needed"] = (not mn_removal["soluble_measured"]
+                                                and (source_water.get("manganese_mg_l") or 0.0) > 0)
+        if mn_removal["dissolved_share_needed"]:
+            mn_removal["data_request"] = (
+                f"Dissolved raw water manganese was not entered, so the total of {mn_removal['raw_total_ug_l']:g} ug/L "
+                "is taken as all dissolved. "
+                + ("The coated media floor does not depend on the split, but the dissolved part is the load the media "
+                   "and the chlorine must carry. " if mn_removal["mode"] == "coated media" else
+                   "Particulate manganese is removed with the turbidity, so the treated value of "
+                   f"{predicted['manganese_mg_l'] * 1000:.1f} ug/L is overstated by however much of the total is particulate. ")
+                + "Enter dissolved manganese (from a filtered sample) on the source water page.")
+
     # ── End Mn adjustments ────────────────────────────────────────────────────
 
     # Disinfection: UV and Cl effectively remove microbial risk (track as qualitative)
@@ -284,6 +466,40 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
                     "compliant": compliant,
                     "type": guideline["type"],
                 }
+                if guideline.get("aesthetic_limit") is not None:
+                    compliance[param]["aesthetic_guideline"] = guideline["aesthetic_limit"]
+                    compliance[param]["aesthetic_compliant"] = val <= guideline["aesthetic_limit"]
+
+    # Manganese: the aesthetic guideline is tighter than the health guideline, and filters
+    # only remove manganese that has been oxidised first.
+    advisories = []
+    mn = compliance.get("manganese_mg_l")
+    if mn and not mn.get("aesthetic_compliant", True):
+        oxidised = [t for t in selected_technologies if t in MANGANESE_OXIDATION_STEPS]
+        text = (f"Treated manganese is predicted at {mn['predicted']:.2f} mg/L: "
+                + ("above the health guideline of 0.1 mg/L. " if not mn["compliant"] else
+                   "inside the health guideline of 0.1 mg/L but above the aesthetic guideline of 0.05 mg/L "
+                   "(ADWG, 2025), so discoloured water is likely. "))
+        text += ("The train has no manganese oxidation step: add permanganate pre-oxidation or chlorine ahead "
+                 "of the filters, since filters remove only oxidised manganese." if not oxidised else
+                 mn_removal["note"] if mn_removal and mn_removal["mode"] == "coated media, upset" else
+                 "Review the oxidant dose and contact time of the manganese oxidation step.")
+        if mn_removal and mn_removal.get("data_request"):
+            text += " " + mn_removal["data_request"]
+        advisories.append(text)
+
+    # The operational ladder below the guideline values, and the target chosen on it.
+    mn_ladder = None
+    if "manganese_mg_l" in predicted:
+        mn_ladder = manganese_ladder(predicted["manganese_mg_l"], selected_technologies, manganese_target_ug_l)
+        if (not mn_ladder["meets_target"] and mn_ladder["target_ug_l"] < 50.0
+                and (not mn or mn.get("aesthetic_compliant", True))):
+            text = (f"Treated manganese is predicted at {mn_ladder['predicted_ug_l']:g} ug/L, above the target of "
+                    f"{mn_ladder['target_ug_l']:g} ug/L ({mn_ladder['target_label'].lower()}). ")
+            text += ("The train has no manganese oxidation step: add permanganate pre-oxidation or chlorine ahead "
+                     "of the filters, since filters remove only oxidised manganese." if not mn_ladder["oxidation_steps"] else
+                     "Review the oxidant dose, contact time and filter media condition of the manganese oxidation step.")
+            advisories.append(text)
 
     # ── CCPP calculation ───────────────────────────────────────────────────────
     # Calcium Carbonate Precipitation Potential (concept-stage LSI approximation)
@@ -297,7 +513,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         pred_alk = max(pred_alk, 30.0)  # recarbonation restores alkalinity to ≥30 mg/L
     elif "chlorination" in selected_technologies or "uv_disinfection" in selected_technologies:
         # Full treatment train — post-clarification lime dosing for pH stability is standard.
-        # Prospect PPTP: 5 mg/L Ca(OH)₂ post-clarification to adjust pH 6.5→8.0 range.
+        # Planning value: about 5 mg/L Ca(OH)₂ after clarification lifts pH from about 6.5 towards 8.0.
         # Assume pH raised to 7.8 minimum in operational plant.
         pred_ph = max(pred_ph, 7.8)
     if pred_hard > 0 and pred_alk > 0:
@@ -329,6 +545,10 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         "disinfection_technologies": disinfection_technologies,
         "overall_compliant": all(v["compliant"] for v in compliance.values()),
         "ccpp": ccpp_result,
+        "filtered_turbidity_ntu": None if filtered_turbidity is None else round(filtered_turbidity, 3),
+        "advisories": advisories,
+        "manganese_ladder": mn_ladder,
+        "manganese_removal": mn_removal,
     }
 
 
@@ -341,28 +561,7 @@ def calculate_energy(plant_type: str, flow_ML_d: float, selected_technologies: l
     Returns annual energy and cost at low/typical/high.
     """
     # Per-technology specific energy (kWh/ML)
-    tech_energy_kWh_ML = {
-        "screening": {"low": 2, "typical": 5, "high": 15},
-        "coagulation_flocculation": {"low": 5, "typical": 10, "high": 25},
-        "daf": {"low": 30, "typical": 55, "high": 90},
-        "sedimentation": {"low": 5, "typical": 10, "high": 25},
-        "rapid_gravity_filtration": {"low": 10, "typical": 20, "high": 40},
-        "slow_sand_filtration": {"low": 2, "typical": 5, "high": 12},
-        "mf_uf": {"low": 40, "typical": 70, "high": 120},
-        "nf": {"low": 150, "typical": 300, "high": 500},
-        "ro": {"low": 800, "typical": 1500, "high": 3000},
-        "ozonation": {"low": 20, "typical": 40, "high": 80},
-        "bac": {"low": 5, "typical": 10, "high": 25},
-        "gac": {"low": 5, "typical": 10, "high": 20},
-        "aop": {"low": 30, "typical": 70, "high": 150},
-        "chlorination": {"low": 2, "typical": 5, "high": 10},
-        "chloramination": {"low": 2, "typical": 5, "high": 10},
-        "uv_disinfection": {"low": 10, "typical": 25, "high": 60},
-        "sludge_thickening": {"low": 5, "typical": 15, "high": 40},
-        "actiflo_carb": {"low": 45, "typical": 75, "high": 120},   # microsand pump + PAC mixing
-        "chemical_softening": {"low": 20, "typical": 40, "high": 70},
-        "brine_management": {"low": 30, "typical": 80, "high": 200},
-    }
+    tech_energy_kWh_ML = TECH_ENERGY_KWH_ML
 
     totals = {"low": 0.0, "typical": 0.0, "high": 0.0}
     breakdown = {}
@@ -397,6 +596,9 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
         "coagulation_flocculation": [coagulant, "polymer"],
         "daf": [coagulant, "polymer"],
         "sedimentation": [],
+        "densadeg": [coagulant, "polymer"],
+        "actiflo": [coagulant, "polymer"],
+        "daff": [coagulant, "polymer"],
         "rapid_gravity_filtration": [],
         "slow_sand_filtration": [],
         "mf_uf": ["caustic_soda"],  # cleaning
@@ -436,12 +638,17 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
                     dose_typical = min(chem["high"], dose_typical * 1.3)
                 if chem_key == "alum" and toc > 8:
                     dose_typical = min(chem["high"], dose_typical * 1.2)
+                # PACl (as Al₂O₃) follows the same turbidity and organics steps as alum
+                if chem_key == "pacl" and turbidity > 20:
+                    dose_typical = min(chem["high"], dose_typical * 1.3)
+                if chem_key == "pacl" and toc > 8:
+                    dose_typical = min(chem["high"], dose_typical * 1.2)
                 # Ferric chloride — higher dose than alum; scales more steeply with turbidity
                 if chem_key == "ferric_chloride":
                     # Ferric dose scales with design turbidity (use P99 where available)
                     design_turb = source_water.get("turbidity_p99_ntu", turbidity * 3)
                     if design_turb > 200:
-                        dose_typical = min(chem["high"], chem["typical"] * 2.2)   # ~44 mg/L at 268 NTU
+                        dose_typical = min(chem["high"], chem["typical"] * 2.2)   # ~44 mg/L at very high design turbidity
                     elif design_turb > 50:
                         dose_typical = min(chem["high"], chem["typical"] * 1.6)
                     elif turbidity > 20:
@@ -464,7 +671,7 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
                     dose_typical = min(chem["high"], max(chem["low"],
                                        round(stoich_dose * 1.3, 1)))
 
-                # PolyDADMAC dose as 8% of FeCl₃ dose (Prospect: 7–9%)
+                # PolyDADMAC dose as 8% of FeCl₃ dose (planning range 7–9%)
                 if chem_key == "polydadmac":
                     design_turb = source_water.get("turbidity_p99_ntu", turbidity * 3)
                     if design_turb > 200:
@@ -747,6 +954,7 @@ def assess_environmental(flow_ML_d: float, selected_technologies: list,
     # Chemical carbon proxies (kg CO2-e per kg chemical)
     chem_emission_factors = {
         "alum": 0.37,
+        "pacl": 2.2,            # per kg Al₂O₃: the alum factor on an equal aluminium basis (alum is 17% Al₂O₃)
         "ferric_chloride": 0.84,
         "polymer": 3.0,
         "lime": 0.75,
@@ -771,7 +979,7 @@ def assess_environmental(flow_ML_d: float, selected_technologies: list,
 
     # Residuals generation
     residuals_flags = []
-    if "coagulation_flocculation" in selected_technologies or "sedimentation" in selected_technologies:
+    if any(t in selected_technologies for t in ("coagulation_flocculation", "sedimentation", "densadeg", "actiflo")):
         residuals_flags.append("Coagulation sludge requiring thickening and dewatering for disposal")
     if any(t in selected_technologies for t in ["mf_uf", "nf", "ro"]):
         residuals_flags.append("Membrane backwash/cleaning waste requiring treatment or disposal")
@@ -840,7 +1048,7 @@ def assess_regulatory_compliance(selected_technologies: list, treatment_performa
         "overall_compliant": overall_compliant,
         "issues": issues,
         "regulatory_notes": regulatory_notes,
-        "framework": "Australian Drinking Water Guidelines (ADWG 2011, updated 2022)",
+        "framework": "Australian Drinking Water Guidelines (ADWG 2011, updated 2025)",
     }
 
 
@@ -955,7 +1163,9 @@ def run_full_analysis(inputs: dict) -> dict:
     )
 
     # 2. Treatment Performance & Water Quality
-    results["treatment_performance"] = assess_treatment_performance(source_water, selected_technologies)
+    results["treatment_performance"] = assess_treatment_performance(
+        source_water, selected_technologies, manganese_target_ug_l=inputs.get("manganese_target_ug_l"),
+        manganese_operating=inputs.get("manganese_operating"))
 
     # 3. Energy
     results["energy"] = calculate_energy(plant_type, flow_ML_d, selected_technologies, electricity_cost)
@@ -989,6 +1199,43 @@ def run_full_analysis(inputs: dict) -> dict:
         selected_technologies, results["treatment_performance"], plant_type
     )
 
+    # 10a. Health-based targets: log reduction for the train, where the ADWG source category is given
+    results["lrv"] = None
+    _cat = inputs.get("adwg_source_category")
+    if _cat in (1, 2, 3, 4):
+        from .reasoning.lrv import calculate_lrv, ADWG_SOURCE_CATEGORY_LRV, lrv_summary
+        _lrv = calculate_lrv(list(selected_technologies), dict(ADWG_SOURCE_CATEGORY_LRV[_cat]), framework="adwg",
+                             filter_monitoring=inputs.get("filter_turbidity_monitoring", "individual_online"))
+        results["lrv"] = lrv_summary(_lrv, _cat)
+        if results["lrv"]["shortfalls"]:
+            results["regulatory"]["overall_compliant"] = False
+            results["regulatory"].setdefault("issues", []).extend(results["lrv"]["shortfalls"])
+            results["risk"].setdefault("water_quality_risk_flags", []).extend(results["lrv"]["shortfalls"])
+        from .reasoning.lrv import filtration_credit_condition
+        _cond = filtration_credit_condition(
+            list(selected_technologies), dict(ADWG_SOURCE_CATEGORY_LRV[_cat]),
+            inputs.get("filter_turbidity_monitoring", "individual_online"),
+            results["treatment_performance"].get("filtered_turbidity_ntu"), _cat)
+        results["lrv"]["condition"] = _cond
+        if _cond:
+            results["regulatory"].setdefault("issues", []).append(_cond["message"])
+            results["risk"].setdefault("water_quality_risk_flags", []).append(_cond["message"])
+
+    for _note in results["treatment_performance"].get("advisories", []):
+        results["regulatory"].setdefault("issues", []).append(_note)
+        results["risk"].setdefault("water_quality_risk_flags", []).append(_note)
+
+    # 10b. Filter capacity: can the filters carry the solids at the flow required?
+    try:
+        from .filter_capacity import assess_filter_capacity
+        results["filter_capacity"] = assess_filter_capacity(inputs, results)
+    except Exception as e:                                   # the check must never stop the analysis
+        results["filter_capacity"] = None
+        results["filter_capacity_error"] = str(e)
+    _cap = results.get("filter_capacity")
+    if _cap and _cap.get("status") == "output limited":
+        results["risk"].setdefault("water_quality_risk_flags", []).append(_cap["summary"])
+
     # 11. MCA Score
     results["mca"] = calculate_mca_score(
         results["treatment_performance"],
@@ -999,6 +1246,18 @@ def run_full_analysis(inputs: dict) -> dict:
         results["regulatory"],
         mca_weights,
     )
+
+    # 11a. A train that cannot deliver the flow is not scored as if it could: the score is
+    #      scaled by the share of the required flow the filters can deliver.
+    results["mca"]["score_before_capacity"] = results["mca"]["total_score"]
+    results["mca"]["demand_met_pct"] = 100.0
+    if _cap and _cap.get("status") == "output limited":
+        _met = float(_cap.get("demand_met_pct") or 0.0)
+        results["mca"]["demand_met_pct"] = _met
+        results["mca"]["total_score"] = round(results["mca"]["total_score"] * _met / 100.0, 1)
+        results["mca"]["capacity_note"] = (
+            f"Score scaled to {_met:.0f}% of {results['mca']['score_before_capacity']:.1f}: the filters deliver "
+            f"{_cap['net_output_ML_d']:,.0f} of the {_cap['demand_ML_d']:,.0f} ML/d required.")
 
     # 12. Unpriced quantities (capital scope and annual operating quantities)
     from .quantities import build_quantities

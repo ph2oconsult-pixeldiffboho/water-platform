@@ -395,7 +395,7 @@ if __name__ == "__main__":
     results = run_recovery_comparison(configs, ds_total_tpd=220,
                                        tn_mainstream_kg_d=17_675)
 
-    print("ETP NUTRIENT RECOVERY SCREENING — 220 tDS/d")
+    print("Plant A NUTRIENT RECOVERY SCREENING — 220 tDS/d")
     print("="*72)
     print(f"\n{'Config':16} {'NH4-N':>8} {'TP':>7} {'Struvite':>10} "
           f"{'AS t/yr':>9} {'Max rev':>12} {'TN base':>8} {'TN best':>8}")

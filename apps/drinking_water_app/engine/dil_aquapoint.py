@@ -59,8 +59,10 @@ DR_NOT_READY  = "Not Decision-Ready"
 _ARCHETYPE_LABELS = {
     "A": "Direct Filtration",
     "B": "Conventional (Coag-Sed-Filt)",
-    "C": "Compact Clarification",
+    "C": "Densadeg Clarification",
+    "J": "Actiflo Clarification",
     "D": "DAF + Filtration",
+    "K": "DAFF (Flotation over Filtration)",
     "E": "Conventional + GAC/BAC",
     "F": "Softening",
     "G": "Ozone + Biological Filtration",

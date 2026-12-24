@@ -1333,7 +1333,7 @@ SOLIDSTREAM_VENDOR_CLAIMS = [
         "config": "SolidStream",
         "verdict": "SUPPORTED",
         "evidence": "Antwerp Schijnpoort 2025 operational (45 tDS/day); "
-                    "Munich Amperverband demonstrated; Melbourne ETP minimum guarantee.",
+                    "Munich Amperverband demonstrated; Plant A minimum guarantee.",
         "condition": None,
         "site_sensitivity": "Feedstock-dependent. 38% DS achieved from 20–22% DS conventional digestate. "
                             "Lower VS% feeds may achieve lower cake DS.",
@@ -1344,7 +1344,7 @@ SOLIDSTREAM_VENDOR_CLAIMS = [
         "pathway": "thp_incineration",
         "config": "SolidStream",
         "verdict": "CONDITIONAL",
-        "evidence": "Melbourne ETP memo: +22.7% (65%VS) and +22.6% (72%VS). "
+        "evidence": "Vendor memo: +22.7% (65%VS) and +22.6% (72%VS). "
                     "Consistent with post-digestion THP literature.",
         "condition": "Conditional on: (a) hot centrate recycled to digesters as specified; "
                      "(b) minimum 15d HRT maintained in existing digesters; "
@@ -1358,7 +1358,7 @@ SOLIDSTREAM_VENDOR_CLAIMS = [
         "pathway": "thp_incineration",
         "config": "SolidStream",
         "verdict": "SUPPORTED",
-        "evidence": "Melbourne ETP memo: -67% (Scenario 1), -72% (Scenario 2). "
+        "evidence": "Vendor memo: -67% (Scenario 1), -72% (Scenario 2). "
                     "Mechanistically sound: drier cake + lower volume = less water to evaporate.",
         "condition": "Only relevant when thermal drying is applied after SolidStream. "
                      "If drying is eliminated entirely (pathway to direct land application), "
@@ -1373,9 +1373,9 @@ SOLIDSTREAM_VENDOR_CLAIMS = [
         "verdict": "SUPPORTED",
         "evidence": "THP operates at 145–165°C / 6 bar for 40 minutes — well above EPA Part 503 "
                     "Class A time/temperature requirements. Antwerp and Munich confirmed. "
-                    "Source: Cambi Melbourne memo p.4.",
+                    "Source: Cambi conceptual design memo p.4.",
         "condition": "Requires validated time/temperature monitoring and EPA/EPA Victoria "
-                     "regulatory acceptance. Melbourne memo notes 3-year stockpiling for EPA Victoria "
+                     "regulatory acceptance. Vendor memo notes 3-year stockpiling for EPA Victoria "
                      "pathogen criteria is eliminated with SolidStream.",
         "site_sensitivity": "Jurisdiction-specific regulatory acceptance required. "
                             "Not automatically Class A in all jurisdictions without process validation.",
@@ -1386,12 +1386,12 @@ SOLIDSTREAM_VENDOR_CLAIMS = [
         "pathway": "thp_incineration",
         "config": "SolidStream",
         "verdict": "SUPPORTED",
-        "evidence": "Melbourne ETP memo: -50.6% (Scenario 1, 65%VS), -56.5% (Scenario 2, 72%VS). "
+        "evidence": "Vendor memo: -50.6% (Scenario 1, 65%VS), -56.5% (Scenario 2, 72%VS). "
                     "Consistent with Munich Amperverband: 60% reduction in biosolids volume.",
         "condition": "Reduction is combination of (a) higher VS destruction and "
                      "(b) higher cake DS%. Both effects scale with feedstock VS%.",
         "site_sensitivity": "Higher VS% feed → larger volume reduction. "
-                            "Melbourne Scenario 2 (72%VS) achieves larger reduction than Scenario 1 (65%VS).",
+                            "Scenario 2 (72%VS) achieves larger reduction than Scenario 1 (65%VS).",
     },
     {
         "claim_id": "SS06",
@@ -1399,7 +1399,7 @@ SOLIDSTREAM_VENDOR_CLAIMS = [
         "pathway": "thp_incineration",
         "config": "SolidStream",
         "verdict": "CONDITIONAL",
-        "evidence": "Melbourne ETP memo: 70.3% (Sc1), 70.4% (Sc2) vs 57.5% conventional. "
+        "evidence": "Vendor memo: 70.3% (Sc1), 70.4% (Sc2) vs 57.5% conventional. "
                     "Consistent with published THP literature range 65–75% VSR.",
         "condition": "Conditional on: (a) minimum 15d HRT; (b) hot centrate recycle; "
                      "(c) municipal mixed sludge feedstock. Industrial sludge may differ.",
@@ -1412,13 +1412,13 @@ SOLIDSTREAM_VENDOR_CLAIMS = [
         "pathway": "thp_incineration",
         "config": "SolidStream",
         "verdict": "SUPPORTED",
-        "evidence": "Melbourne ETP memo explicitly states: SolidStream 'does not give reduction in "
+        "evidence": "Vendor memo explicitly states: SolidStream 'does not give reduction in "
                     "the needed digestion volume compared to Conventional Digestion.' "
                     "HRT in existing digesters: 13.4–13.6d (vs 18.1–18.3d conventional) "
                     "because hot centrate recycle reduces hydraulic load.",
         "condition": "Minimum 15d HRT required for SolidStream. If existing digester HRT "
                      "is below 15d at design load, additional volume is required. "
-                     "Melbourne ETP: 64,000m³ existing adequate for 50,000 tDS/y at 4%DS.",
+                     "Plant A: 64,000m³ existing adequate for 50,000 tDS/y at 4%DS.",
         "site_sensitivity": "At higher DS% feed or higher throughput, HRT may fall below 15d "
                             "and additional digesters would be needed.",
     },
@@ -1439,6 +1439,6 @@ SOLIDSTREAM_NOTE = (
     "Key distinction from pre-digestion THP: no digester volume reduction; "
     "primary benefit is dewatering performance and hygienisation. "
     "Biogas uplift (~23%) is lower than pre-digestion THP (~40-50%). "
-    "Source: Cambi Melbourne ETP memo 20.05.2026; Antwerp Schijnpoort 2025 operational."
+    "Source: Cambi conceptual design memo (2026); Antwerp Schijnpoort 2025 operational."
 )
 

@@ -877,7 +877,7 @@ if __name__ == "__main__":
     ]
     results = run_cnp_comparison(inp, configs)
 
-    print("ETP 220 tDS/d — C-N-P FATE ANALYSIS")
+    print("Plant A 220 tDS/d — C-N-P FATE ANALYSIS")
     print("="*72)
     print(f"  C in: {results[0].c_in:,.0f} kg/d | N in: {results[0].n_in:,.0f} kg/d | P in: {results[0].p_in:,.0f} kg/d")
     print()

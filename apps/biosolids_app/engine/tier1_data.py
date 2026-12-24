@@ -551,7 +551,7 @@ def _pathway_nutrient(configs, result) -> PathwayResult:
         trade_offs          = (
             "Higher centrate N requires investment in struvite crystallisation and/or "
             "PN/A reactor. Capital cost is additional to digestion configuration. "
-            "Nutrient recovery revenue (~$2.7–3.2M/yr at ETP scale) partially offsets "
+            "Nutrient recovery revenue (~$2.7–3.2M/yr at Plant A scale) partially offsets "
             "digestion OPEX savings. Full nutrient fate modelling required (BioPoint V2)."
         ),
         critical_assumption = (
@@ -1085,7 +1085,7 @@ def narrative_next_steps(d: Tier1ReportData, reg_key: str) -> List[str]:
         "independent engineer verification."
     )
     steps.append(
-        "Assess sidestream NH4-N impact on ETP liquid treatment train — the increase "
+        "Assess sidestream NH4-N impact on Plant A liquid treatment train — the increase "
         "from 3,164 to 4,645 kg NH4-N/day (SolidStream) requires assessment against "
         "TKN licence headroom and biological nutrient removal capacity."
     )

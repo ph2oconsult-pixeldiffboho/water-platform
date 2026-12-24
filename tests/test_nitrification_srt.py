@@ -16,7 +16,7 @@ Cases:
   6. MABR + BNR sizing model reports it for suspended growth, biofilm not credited
   7. Main stress engine raises the domain and failure mode only below the margin
   8. Scenario adapter carries aerobic sludge age and temperature through
-  9. Rosedale train — inDENSE without MABR vs the MABR hybrid
+  9. Reference train — inDENSE without MABR vs the MABR hybrid
 """
 from __future__ import annotations
 import math
@@ -85,7 +85,7 @@ def test_status_bands():
 
 
 def test_aerobic_srt_from_inventory():
-    # Rosedale train, DuPont sheet: 6,052 m³ at 5,023 mg/L, 3,432 kg/d leaving, 3,619 m³ aerobic
+    # Reference train, DuPont sheet: 6,052 m³ at 5,023 mg/L, 3,432 kg/d leaving, 3,619 m³ aerobic
     aer = aerobic_srt_from_inventory(6052.0, 5023.0, 3431.9, aerobic_volume_m3=3619.0)
     assert _close(aer, 5.3)                                      # DuPont reports 5.3 d aerobic
     assert _close(aerobic_srt_from_inventory(6052.0, 5023.0, 3431.9, aerobic_fraction=0.598), 5.3)
@@ -158,7 +158,7 @@ def test_adapter_carries_the_check_through():
     r, perf, _ = _run("bnr", {"srt_days": 8.9, "mlss_mg_l": 5000}, 15.0)
 
     class _Scenario:   # minimal stand-in for a saved scenario
-        scenario_name = "Rosedale BNR"; treatment_pathway = None
+        scenario_name = "Reference BNR"; treatment_pathway = None
         domain_inputs = {"design_flow_mld": 22.0, "influent_bod_mg_l": 343.6, "influent_tkn_mg_l": 70.4,
                          "influent_nh4_mg_l": 51.2, "influent_temperature_celsius": 15.0,
                          "effluent_nh4_mg_l": 1.0, "effluent_tn_mg_l": 12.0}
@@ -175,7 +175,7 @@ def test_adapter_carries_the_check_through():
     assert nitrification_check(wp).status == NIT_MARGINAL
 
 
-def _rosedale(mlss, mabr):
+def _reference_train(mlss, mabr):
     kw = dict(average_flow_mld=22.0, current_load=WPLoad(bod_kg_d=7559.9, nh4_kg_d=1126.4),
               nh4_target_mg_l=1.0, temperature_c=15.0, reactor_volume_m3=6052.0, aerobic_volume_m3=3619.0,
               mlss_mgL=mlss, sludge_kgds_day=3431.9)
@@ -187,15 +187,15 @@ def _rosedale(mlss, mabr):
     return WaterPointInput(**kw)
 
 
-def test_rosedale_indense_only_versus_mabr():
+def test_reference_train_indense_only_versus_mabr():
     # inDENSE without MABR at 4,500 mg/L: aerobic sludge age 4.7 d < 5.2 d minimum
-    wp = _rosedale(4500.0, mabr=False)
+    wp = _reference_train(4500.0, mabr=False)
     c = nitrification_check(wp)
     assert _close(c.aerobic_srt_days, 4.7) and c.status == NIT_INSUFFICIENT and c.safety_factor < 1.0
     assert analyse(wp).system_stress.state == "Failure Risk"
     # MABR hybrid at 5,000 mg/L: suspended growth alone at ~1.0, so it depends on the biofilm —
     # reported as a failure mode and an action, not as a stress-state change
-    wp = _rosedale(5000.0, mabr=True)
+    wp = _reference_train(5000.0, mabr=True)
     m = calculate_mabr_stress(wp)
     assert m.nit_checked and _close(m.nit_aerobic_srt_days, 5.3) and _close(m.nit_safety_factor, 1.01)
     assert m.state == "Tightening"                               # membrane at 80%, unchanged

@@ -188,7 +188,9 @@ ARCHETYPE_RESIDUALS = {
     "A": ["filter_backwash"],
     "B": ["clarifier_sludge", "filter_backwash"],
     "C": ["clarifier_sludge", "filter_backwash"],
+    "J": ["clarifier_sludge", "filter_backwash"],
     "D": ["daf_float", "filter_backwash"],
+    "K": ["daf_float", "filter_backwash"],
     "E": ["clarifier_sludge", "filter_backwash", "spent_gac_bac"],
     "F": ["lime_sludge", "filter_backwash"],
     "G": ["clarifier_sludge", "filter_backwash", "spent_gac_bac"],
@@ -264,6 +266,13 @@ def _apply_problem_transfer_test(inputs: SourceWaterInputs,
             "Avoid float recycle to inlet without assessment."
         )
 
+    if ("clarifier_sludge" in stream_keys and "daf_float" not in stream_keys and inputs.cyanobacteria_confirmed):
+        flags.append(
+            "⚠ PROBLEM TRANSFER — CYANOTOXINS IN SLUDGE: clarifier sludge will contain the "
+            "cyanobacterial cells and associated intracellular toxins. Sludge recirculation, "
+            "thickening and supernatant return must account for cell damage and toxin release."
+        )
+
     if "membrane_concentrate_ro" in stream_keys and inputs.tds_median_mg_l > 1000:
         flags.append(
             "⚠ CONCENTRATE DISPOSAL: RO concentrate contains all rejected dissolved solids at "
@@ -325,6 +334,10 @@ def assess_archetype_residuals(archetype_key: str, inputs: SourceWaterInputs,
     if contaminant_modules:
         for module in contaminant_modules:
             for stream in CONTAMINANT_MODULE_RESIDUALS.get(module, []):
+                # A settling clarifier removes algal cells in its sludge: it has no float,
+                # so the algae and cyanotoxin modules add no stream to it.
+                if stream == "daf_float" and module in ("algae", "cyanotoxins") and "clarifier_sludge" in streams:
+                    continue
                 if stream not in streams:
                     streams.append(stream)
 

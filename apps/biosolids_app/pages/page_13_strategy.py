@@ -8,7 +8,7 @@ the regret crossover it drives, optionality / reversibility / complexity, the
 nitrogen strategy, the Commit / Preserve / Monitor capital allocation, and the
 constraint-migration ladder. Reads biopoint_v2_spine straight through - no PDF.
 
-Prototype scope: runs against the calibrated plant presets (ETP / Mangere /
+Prototype scope: runs against the calibrated plant presets (Plant A / Mangere /
 generic). Wiring the entered Tier-1 inputs through (including phosphorus and a
 plant biogas yield, which the V1 data model does not yet capture) is the next
 step and also fixes the download-report bridge.
@@ -61,7 +61,7 @@ def _build_quartet(plant):
 
 def _plant_options():
     return {
-        "ETP (220 tDS/d, calibrated)":     S.ETP,
+        "Plant A (220 tDS/d, calibrated)":     S.ETP,
         "Mangere (124 tDS/d, calibrated)": S.MANGERE,
         "Generic demonstrator":            S.GENERIC,
     }

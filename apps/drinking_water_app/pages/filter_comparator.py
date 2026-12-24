@@ -65,6 +65,18 @@ def _coag_precip(coagulant):
     return {"alum": 1}, "alum coagulation"
 
 
+def _feed_loading_basis():
+    """Callback: on the direct filtration basis, feed the solids applied into the coagulation feed TSS."""
+    ss = st.session_state
+    if not ss.get("fc_fwd_df"):
+        return
+    from ..filter_comparator.engine.solids_forward import applied_solids_mgL
+    v = applied_solids_mgL(ss.get("fc_fwd_lturb", 1.0), ss.get("fc_fwd_lcol", 10.0), ss.get("fc_fwd_lmet", 1.0),
+                           ss.get("fc_fwd_coag", "alum"), ss.get("fc_fwd_lpol", 0.0))
+    for dk in ("D1", "D2"):
+        ss["fc_tss_coag_%s" % dk] = min(500.0, max(0.1, round(v, 1)))
+
+
 def _soft_precip(mg_removal):
     """Softening precipitate composition implied by the route.
 
@@ -485,19 +497,29 @@ def render():
         "the bed and reports when the run ends and why (terminal headloss or "
         "breakthrough). The capture and deposit settings are illustrative "
         "defaults. Uncalibrated, the headloss rise is indicative only: fit the "
-        "surface resistance to headloss-versus-time data before using these run "
-        "lengths for design. Shown on screen only; it is not in the PDF report.")
+        "deposit density, the surface share and the surface resistance to the "
+        "whole headloss-versus-time curve before using these run lengths for "
+        "design. Shown on screen only; it is not in the PDF report.")
     if st.checkbox("Show forward run length", value=False, key="fc_fwd_on"):
         from ..filter_comparator.engine.solids_forward import (
-            assess_solids_forward, mints_tien_forward, DEFAULTS as _FWD)
+            assess_solids_forward, mints_tien_forward, DEFAULTS as _FWD,
+            applied_solids_mgL, direct_filtration_params, hydroxide_fraction, DEPOSIT_DENSITY_FACTOR,
+            DIRECT_FILTRATION_PARAMS, COAGULANT_LABELS)
         from ..filter_comparator.engine.calculations import effective_k_multiplier
         with st.expander("Model settings (defaults are placeholders)"):
             fc1, fc2, fc3 = st.columns(3)
             with fc1:
-                f_rho = st.number_input("Deposit dry density (kg/m³)", min_value=1.0, max_value=500.0,
-                                        value=float(_FWD["rho_d_kg_m3"]), step=5.0, key="fc_fwd_rho")
-                f_m = st.number_input("Headloss exponent m", min_value=1.0, max_value=6.0,
-                                      value=float(_FWD["m_exponent"]), step=0.25, key="fc_fwd_m")
+                f_rho = st.number_input("Deposit dry density (kg/m³)", min_value=0.5, max_value=500.0,
+                                        value=float(_FWD["rho_d_kg_m3"]), step=1.0, key="fc_fwd_rho",
+                                        help="Low for hydroxide floc. The most uncertain input: fit it to the shape "
+                                             "of the headloss curve.")
+                f_m = st.number_input("Headloss calibration exponent m", min_value=0.25, max_value=6.0,
+                                      value=float(_FWD["m_exponent"]), step=0.25, key="fc_fwd_m",
+                                      help="Exponent on the Kozeny porosity ratio. 1 is plain Kozeny, which "
+                                           "under-predicts headloss; 3 is a starting value.")
+                f_scale = st.number_input("Clean-bed headloss scale factor", min_value=0.1, max_value=3.0,
+                                          value=float(_FWD["clean_bed_scale"]), step=0.05, key="fc_fwd_scale",
+                                          help="1 unless fitted to the measured clean-bed headloss.")
             with fc2:
                 f_ce = st.number_input("Filtered solids limit (mg/L)", min_value=0.01, max_value=5.0,
                                        value=float(_FWD["effluent_limit_mgL"]), step=0.05, key="fc_fwd_ce")
@@ -510,16 +532,81 @@ def render():
                                           value=0.0, step=1.0, key="fc_fwd_alpha",
                                           help="Calibration term. Zero switches the surface deposit off. "
                                                "Fit to measured headloss against time.")
+                f_k = st.number_input("Floc compactness K", min_value=0.1, max_value=5.0,
+                                      value=float(_FWD["compactness"]), step=0.05, key="fc_fwd_k",
+                                      help="Multiplies the deposit density and divides the surface resistance. "
+                                           "Above 1, headloss builds more slowly. 1 unless a plant calibration "
+                                           "gives it from coagulation pH, dose and season.")
+                f_lam = st.number_input("Capture multiplier", min_value=0.1, max_value=5.0,
+                                        value=float(_FWD["lambda_multiplier"]), step=0.05, key="fc_fwd_lam",
+                                        help="Multiplies every layer's initial filter coefficient. 1 unless calibrated.")
+        with st.expander("Coagulant and direct filtration (planning values)"):
+            _ckeys = list(COAGULANT_LABELS.keys())
+            dc1, dc2 = st.columns(2)
+            with dc1:
+                f_coag = st.selectbox(
+                    "Coagulant for the forward model", _ckeys, index=0,
+                    format_func=lambda k: "%s (deposit density ×%.1f)" % (COAGULANT_LABELS[k], DEPOSIT_DENSITY_FACTOR[k]),
+                    key="fc_fwd_coag", on_change=_feed_loading_basis,
+                    help="Scales the deposit density at the coagulation operating point, relative to alum, and "
+                         "the surface resistance the other way. "
+                         "Planning values from side-by-side direct filtration trials; polymer and "
+                         "flocculation conditions move them as much as the coagulant does.")
+                f_df = st.checkbox(
+                    "Direct filtration basis", value=False, key="fc_fwd_df", on_change=_feed_loading_basis,
+                    help="At the coagulation operating point: feeds the solids applied alongside into the "
+                         "feed TSS of both designs, and replaces the deposit settings above with the direct "
+                         "filtration planning set (deposit density %.0f kg/m³, exponent %.0f, surface share "
+                         "%.1f, pore fill 0.20 for anthracite and 0.15 for sand, and a surface resistance "
+                         "that follows the coagulant hydroxide: turbidity and colour fill the bed but add "
+                         "no surface headloss)."
+                         % (DIRECT_FILTRATION_PARAMS["rho_d_kg_m3"], DIRECT_FILTRATION_PARAMS["m_exponent"],
+                            DIRECT_FILTRATION_PARAMS["surface_share"]))
+            with dc2:
+                st.caption("Solids applied in direct filtration, on the loading basis. With the direct "
+                           "filtration basis ticked this becomes the coagulation feed TSS of both designs.")
+                l_turb = st.number_input("Raw turbidity (NTU)", min_value=0.0, max_value=100.0, value=1.0,
+                                         step=0.1, key="fc_fwd_lturb", on_change=_feed_loading_basis)
+                l_col = st.number_input("Raw colour (Hazen)", min_value=0.0, max_value=200.0, value=10.0,
+                                        step=1.0, key="fc_fwd_lcol", on_change=_feed_loading_basis)
+                l_met = st.number_input("Coagulant dose (mg/L as Al or Fe)", min_value=0.0, max_value=50.0,
+                                        value=1.0, step=0.1, key="fc_fwd_lmet", on_change=_feed_loading_basis)
+                l_pol = st.number_input("Polymer dose (mg/L)", min_value=0.0, max_value=5.0, value=0.0,
+                                        step=0.05, key="fc_fwd_lpol", on_change=_feed_loading_basis)
+                st.markdown("**Solids applied: %.1f mg/L**"
+                            % applied_solids_mgL(l_turb, l_col, l_met, f_coag, l_pol))
+            f_hyd = hydroxide_fraction(l_turb, l_col, l_met, f_coag, l_pol)
+            def _coag_over_for(filt_):
+                top = (filt_.get("mediaLayers") or [{}])[0].get("d_mm")
+                o = direct_filtration_params(f_coag, f_hyd, top, l_col) if f_df else {}
+                o["compactness"] = f_k * DEPOSIT_DENSITY_FACTOR[f_coag]
+                return o
+            coag_over = _coag_over_for({})
+            st.caption("Deposit density used at the coagulation operating point: %.1f kg/m³. "
+                       "Lime softening rows use the entered settings."
+                       % (coag_over.get("rho_d_kg_m3", f_rho) * coag_over["compactness"]))
+            if f_df:
+                if l_col < 15.0:
+                    st.caption("Raw colour below 15 Hazen lowers the surface resistance (limed, low-colour upland "
+                               "water gave much longer runs). Raw river water of low colour did not follow this: "
+                               "for such water, enter 15 Hazen or more to stay on the conservative side.")
+                st.caption("Hydroxide is %.0f%% of the solids applied; surface resistance used %.1f ×10⁹ m/kg. "
+                           "Share held at the surface, from each design's top layer grain size: %s."
+                           % (100 * f_hyd, coag_over["alpha_surface_m_per_kg"] / coag_over["compactness"] / 1e9,
+                              ", ".join("%s %.2f" % (names[dk], _coag_over_for(store["filters"][dk])["surface_share"])
+                                        for dk in ("D1", "D2"))))
         fwd_params = {"rho_d_kg_m3": f_rho, "m_exponent": f_m, "effluent_limit_mgL": f_ce,
                       "run_cap_h": f_cap, "surface_share": f_share,
-                      "alpha_surface_m_per_kg": f_alpha * 1e9}
+                      "alpha_surface_m_per_kg": f_alpha * 1e9, "clean_bed_scale": f_scale,
+                      "compactness": f_k, "lambda_multiplier": f_lam}
         rows = []
         try:
             for mk, mlabel in (("coag", "Coagulation"), ("soft", "Lime softening")):
                 for dk in ("D1", "D2"):
                     md = modes[mk][dk]
                     filt = store["filters"][dk]
-                    res = assess_solids_forward(filt, flow, md["tss"], params=fwd_params)
+                    _p = dict(fwd_params, **_coag_over_for(filt)) if mk == "coag" else fwd_params
+                    res = assess_solids_forward(filt, flow, md["tss"], params=_p)
                     kmult = effective_k_multiplier(md.get("precip"))["multiplier"]
                     for mode_key in ("N", "N-1"):
                         r = res["modes"].get(mode_key, {})

@@ -74,30 +74,64 @@ ARCHETYPES = {
         "footprint_class": "high",
     },
     "C": {
-        "label": "Intensified Clarification + Filtration (Densadeg / Actiflo)",
+        "label": "Densadeg Clarification + Filtration",
         "philosophy": (
-            "Higher-rate clarification using ballasted or lamella systems (Densadeg, Actiflo, "
-            "lamella settlers) followed by granular filtration. Smaller footprint than conventional "
-            "sedimentation with comparable solids removal. "
-            "Ballasted clarifiers can operate in COAGULATION mode (FeCl3/alum for turbidity/NOM) "
-            "or SOFTENING mode (lime/soda ash for hardness/CaCO3 removal) — or combined. "
-            "In softening mode, the dense CaCO3 precipitate improves ballast performance."
+            "High-rate clarification in a Densadeg: rapid mix, a reactor with internal sludge "
+            "recirculation, and lamella settling with an integral thickener, followed by granular "
+            "filtration. Much smaller than conventional sedimentation, with thick sludge. "
+            "Runs in COAGULATION mode (ferric, alum or PACl for turbidity and NOM) or SOFTENING "
+            "mode (lime and soda ash), where the dense CaCO3 precipitate improves settling."
         ),
         "strengths": [
-            "Reduced footprint vs. conventional sedimentation",
-            "Higher hydraulic loading rates (Densadeg: 20-40 m/h vs 2-4 m/h conventional)",
-            "Faster response to load changes (ballasted systems)",
-            "Dual-mode: coagulation OR softening in same unit — Densadeg/Actiflo",
-            "In softening mode: dense CaCO3 precipitate improves settling efficiency",
-            "Suitable for retrofit and capacity upgrade",
+            "Small footprint: 20-40 m/h against 2-4 m/h for conventional sedimentation",
+            "Handles high turbidity",
+            "Effective for algae up to about 200,000 cells/mL",
+            "Thick sludge from the integral thickener (2-5% solids)",
+            "Coagulation or softening in the same unit",
+            "Outdoor installation: no building over the clarifier",
         ],
         "weaknesses": [
-            "Higher capital cost per unit area than horizontal flow clarifiers",
-            "More mechanical complexity (recirculation, ballast recovery)",
-            "Ballasted systems may underperform in very cold water (<5°C)",
-            "Less effective for algae than DAF at high cell counts (>200,000 cells/mL)",
+            "Needs polymer: carryover can shorten filter runs",
+            "Needs a sludge inventory, so start-up and response are slower than ballasted clarification",
+            "More mechanical equipment than horizontal flow clarifiers",
+            "Sludge recirculation should be checked for cell damage where cyanobacteria are present",
+            "Not for algae above 200,000 cells/mL",
         ],
-        "residuals": "Clarifier sludge + filter backwash — comparable to conventional",
+        "residuals": "Thickened clarifier sludge + filter backwash",
+        "lrv_profile": {
+            "protozoa": (2.0, 3.0),
+            "bacteria": (2.0, 3.0),
+            "virus": (1.0, 2.5),
+        },
+        "operability": "Moderate-high — mechanical systems require more maintenance",
+        "energy_class": "moderate",
+        "chemical_class": "moderate",
+        "footprint_class": "moderate",
+    },
+    "J": {
+        "label": "Actiflo Clarification + Filtration",
+        "philosophy": (
+            "Ballasted clarification in an Actiflo: floc is weighted with recirculated microsand and "
+            "settled through lamella at very high rates, followed by granular filtration. The "
+            "smallest clarifier footprint, the widest raw water range and the fastest response to "
+            "change. Coagulation mode only: not suitable for softening."
+        ),
+        "strengths": [
+            "Smallest footprint: 40-80 m/h",
+            "Handles very high turbidity and rapid changes in raw water",
+            "Effective for algae up to about 200,000 cells/mL",
+            "Starts and responds in minutes",
+            "Outdoor installation: no building over the clarifier",
+        ],
+        "weaknesses": [
+            "Needs polymer: carryover can shorten filter runs",
+            "Thin sludge (under 1% solids) needs more thickening",
+            "Microsand loss and hydrocyclone wear",
+            "Hydrocyclone shear on the sludge stream should be checked where cyanobacteria are present",
+            "Not suitable for softening: CaCO3 fouls the microsand recycle",
+            "Not for algae above 200,000 cells/mL",
+        ],
+        "residuals": "Dilute clarifier sludge from the hydrocyclones + filter backwash",
         "lrv_profile": {
             "protozoa": (2.0, 3.0),
             "bacteria": (2.0, 3.0),
@@ -120,14 +154,53 @@ ARCHETYPES = {
             "Effective NOM skimming in many source waters",
             "Lower clarifier footprint than conventional sedimentation",
             "Captures low-density particles that sink poorly in conventional clarifiers",
+            "Often needs no polymer",
+            "No upper algal cell limit: the option above 200,000 cells/mL",
         ],
         "weaknesses": [
+            "Must be housed: a building over the cells keeps wind and rain off the float",
+            "Lower loading rate (10-20 m/h) than Densadeg or Actiflo",
             "Higher energy than gravity sedimentation",
             "Float handling requires attention (concentrated sludge/float)",
             "Performance sensitive to coagulation conditions",
             "Not always superior for mineral / high-density solids",
         ],
         "residuals": "DAF float (concentrated, low volume) + filter backwash",
+        "lrv_profile": {
+            "protozoa": (2.0, 3.0),
+            "bacteria": (2.0, 3.0),
+            "virus": (1.0, 2.0),
+        },
+        "operability": "Moderate — pressurisation system, float removal",
+        "energy_class": "moderate",
+        "chemical_class": "moderate",
+        "footprint_class": "moderate",
+    },
+    "K": {
+        "label": "DAFF (Flotation over Filtration)",
+        "philosophy": (
+            "Dissolved air flotation and granular filtration in one cell: the flotation zone sits "
+            "above the filter bed, so one structure is both the clarifier and the filter. The same "
+            "flotation process as DAF, for the same waters, with no separate filters."
+        ),
+        "strengths": [
+            "Same algal and cyanobacterial removal as DAF, with no upper algal cell limit",
+            "One structure: no separate DAF cells, settled water channels or filter block",
+            "Least concrete and smallest plan area of the flotation options",
+            "No intermediate hydraulic step between clarification and filtration",
+            "Often needs no polymer",
+        ],
+        "weaknesses": [
+            "Must be housed, and the building covers the whole filter floor",
+            "The filter sets the loading rate (10-15 m/h): flotation cannot run at high-rate DAF loadings",
+            "Flotation and filtration are coupled: a backwash takes that cell's flotation offline, "
+            "and a flotation fault takes its filter offline",
+            "The recycle flow (about 10%) passes through the filter as well",
+            "Float is usually removed by flooding: a thin, high-volume waste stream",
+            "Nothing sits between flotation and the bed, so turbidity events load the filter directly",
+            "Needs open gravity filter cells with depth above the media: not for pressure filters",
+        ],
+        "residuals": "DAF float (flooded off, dilute) + filter backwash",
         "lrv_profile": {
             "protozoa": (2.0, 3.0),
             "bacteria": (2.0, 3.0),
@@ -313,6 +386,9 @@ class ArchetypeSelectionResult:
     # True when no source constraint selects the archetype, so the conventional
     # baseline is only a placeholder and the highest scorer decides.
     recommendation_is_default: bool = False
+    # Where more than one archetype answers the governing constraint equally, the
+    # candidates among which the highest scorer is preferred.
+    recommendation_candidates: list = field(default_factory=list)
     recommendation_rationale: str = ""
     requires_advanced_treatment: bool = False
     requires_membrane: bool = False
@@ -369,70 +445,77 @@ def _evaluate_archetype_B(inputs: SourceWaterInputs, classification: Classificat
     return aa
 
 
-def _evaluate_archetype_C(inputs: SourceWaterInputs, classification: ClassificationResult) -> ArchetypeAssessment:
-    aa = ArchetypeAssessment(key="C", label=ARCHETYPES["C"]["label"],
-                             archetype_data=ARCHETYPES["C"])
-    incl = []
-    flags = []
+HIGH_RATE_CLARIFIER_ALGAE_LIMIT = 200_000   # cells/mL: Densadeg and Actiflo are effective up to this count
 
-    if inputs.land_constrained:
-        incl.append(
-            "Land constraint identified: intensified clarification provides comparable "
-            "solids removal to conventional sedimentation in a significantly smaller footprint."
-        )
-    if inputs.is_retrofit:
-        incl.append(
-            "Retrofit context: ballasted or lamella clarification can often be inserted "
-            "into existing civil structures to increase hydraulic capacity."
-        )
-    # Hard cell count limit for high-rate ballasted clarifiers (Densadeg / Actiflo)
-    # Above 200,000 cells/mL the ballast/floc system is overwhelmed.
-    # This is a technology performance exclusion, not a preference.
-    BALLASTED_CELL_LIMIT = 200_000  # cells/mL
 
-    if inputs.algal_cells_per_ml > 0 and inputs.algal_cells_per_ml > BALLASTED_CELL_LIMIT:
+def within_high_rate_algae_range(inputs: SourceWaterInputs) -> bool:
+    """True where the algal cell count is inside the range of Densadeg and Actiflo (or not measured)."""
+    return not (inputs.algal_cells_per_ml > HIGH_RATE_CLARIFIER_ALGAE_LIMIT)
+
+
+def _evaluate_high_rate_clarifier(key: str, inputs: SourceWaterInputs) -> ArchetypeAssessment:
+    aa = ArchetypeAssessment(key=key, label=ARCHETYPES[key]["label"], archetype_data=ARCHETYPES[key])
+    name = "Densadeg" if key == "C" else "Actiflo"
+    incl, flags = [], []
+
+    if not within_high_rate_algae_range(inputs):
         aa.exclusion_reasons = [
-            f"EXCLUDED: Algal cell count {inputs.algal_cells_per_ml:,.0f} cells/mL exceeds "
-            f"the upper performance limit for high-rate ballasted clarifiers "
-            f"(Densadeg / Actiflo upper limit: {BALLASTED_CELL_LIMIT:,} cells/mL). "
-            "At this loading the ballast recirculation system is overwhelmed, floc structure "
-            "is disrupted, and algal carry-through into filtration is unacceptable. "
-            "DAF (Archetype D) is the appropriate clarification technology above this threshold."
+            f"EXCLUDED: Algal cell count {inputs.algal_cells_per_ml:,.0f} cells/mL exceeds the range of "
+            f"{name} ({HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} cells/mL). "
+            "Flotation (DAF, Archetype D, or DAFF, Archetype K) is the clarification technology above this count."
         ]
         aa.viable = False
         aa.inclusion_rationale = []
         aa.flags = []
         return aa
 
-    # Softening mode — Densadeg/Actiflo is well-suited to lime softening
-    # Dense CaCO3 precipitate improves ballast performance vs coagulation floc
-    if inputs.hardness_median_mg_l > 200:
+    if key == "J" and inputs.hardness_median_mg_l > 300:
+        aa.exclusion_reasons = [
+            f"EXCLUDED: Hardness {inputs.hardness_median_mg_l:.0f} mg/L CaCO₃ points to softening, and Actiflo "
+            "is not suitable for it: CaCO₃ fouls the microsand recycle. Densadeg (Archetype C) can soften."
+        ]
+        aa.viable = False
+        aa.inclusion_rationale = []
+        aa.flags = []
+        return aa
+
+    if inputs.land_constrained:
+        incl.append(f"Land constraint identified: {name} gives the solids removal of conventional "
+                    "sedimentation in a much smaller footprint, with no building.")
+    if inputs.is_retrofit:
+        incl.append(f"Retrofit context: {name} can often be fitted into existing civil structures "
+                    "to raise hydraulic capacity.")
+    if key == "C" and inputs.hardness_median_mg_l > 200:
         incl.append(
-            f"Source hardness {inputs.hardness_median_mg_l:.0f} mg/L CaCO₃ is elevated. "
-            "Densadeg / Actiflo can operate in SOFTENING MODE with lime/soda ash as the primary "
-            "chemical — the dense CaCO₃ precipitate improves ballast efficiency relative to "
-            "coagulation floc. This makes ballasted clarification particularly effective for "
-            "combined softening + clarification in a single compact unit."
-        )
-
-    if inputs.algae_risk in ["high", "confirmed_bloom"]:
-        flags.append(
-            "Intensified clarification (Densadeg / Actiflo) performance degrades above "
-            "200,000 cells/mL in coagulation mode. In softening mode, algal removal "
-            "is secondary — DAF should be considered upstream for cell removal. "
-            "Enter algal_cells_per_ml if cell count data is available."
-        )
-
+            f"Source hardness {inputs.hardness_median_mg_l:.0f} mg/L CaCO₃ is elevated. Densadeg can run in "
+            "SOFTENING MODE with lime and soda ash: the dense CaCO₃ precipitate improves settling, giving "
+            "softening and clarification in one compact unit.")
+    if inputs.algae_risk in ["moderate", "high", "confirmed_bloom"] or inputs.cyanobacteria_confirmed:
+        if inputs.algal_cells_per_ml > 0:
+            incl.append(f"Algae at {inputs.algal_cells_per_ml:,.0f} cells/mL is inside the range of {name} "
+                        f"(up to {HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} cells/mL): it is assessed level with DAF on algae.")
+        else:
+            flags.append(f"{name} is effective for algae up to {HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} cells/mL and is "
+                         "assessed level with DAF here. Enter the peak algal cell count to confirm the source is in range.")
+        if inputs.cyanobacteria_confirmed:
+            flags.append(("Check the sludge recirculation" if key == "C" else "Check hydrocyclone shear on the sludge stream")
+                         + " for cyanobacterial cell damage and toxin release into the recycle.")
+    flags.append(f"{name} needs polymer: confirm the dose and its carryover to the filters by jar and pilot testing.")
     if not incl:
-        incl.append(
-            "Intensified clarification (Densadeg / Actiflo) is a viable option offering "
-            "reduced footprint. Can operate in coagulation mode, softening mode, or combined. "
-            "Most advantageous where land is constrained or hydraulic capacity is the primary driver."
-        )
-
+        incl.append(f"{name} is a viable clarification option with a small footprint and no building. "
+                    + ("Runs in coagulation or softening mode." if key == "C" else
+                       "Widest raw water range and fastest response of the clarifiers."))
     aa.inclusion_rationale = incl
     aa.flags = flags
     return aa
+
+
+def _evaluate_archetype_C(inputs: SourceWaterInputs, classification: ClassificationResult) -> ArchetypeAssessment:
+    return _evaluate_high_rate_clarifier("C", inputs)
+
+
+def _evaluate_archetype_J(inputs: SourceWaterInputs, classification: ClassificationResult) -> ArchetypeAssessment:
+    return _evaluate_high_rate_clarifier("J", inputs)
 
 
 def _evaluate_archetype_D(inputs: SourceWaterInputs, classification: ClassificationResult) -> ArchetypeAssessment:
@@ -497,6 +580,33 @@ def _evaluate_archetype_D(inputs: SourceWaterInputs, classification: Classificat
     aa.flags = flags
     aa.exclusion_reasons = excl
     aa.viable = len(excl) == 0
+    return aa
+
+
+def _evaluate_archetype_K(inputs: SourceWaterInputs, classification: ClassificationResult) -> ArchetypeAssessment:
+    """DAFF: the DAF assessment, with the points that follow from flotation sitting over the filter."""
+    d = _evaluate_archetype_D(inputs, classification)
+    aa = ArchetypeAssessment(key="K", label=ARCHETYPES["K"]["label"], archetype_data=ARCHETYPES["K"])
+    import re
+    swap = lambda s: re.sub(r"\bDAF\b", "DAFF", s.replace(
+        "DAF is a viable clarification option.", "DAF is a viable option where a new filter block is being built."))
+    incl = [swap(s) for s in d.inclusion_rationale]
+    flags = [swap(s) for s in d.flags]
+    incl.append("DAFF does the work of DAF and the filters in one structure: no separate DAF cells or filter block.")
+    from .scorer import daf_solids_load
+    if daf_solids_load(inputs) != "normal":
+        flags.append("Nothing sits between flotation and the filter bed in a DAFF cell: turbidity events "
+                     "load the filter directly and shorten runs. DAF ahead of separate filters has more buffer.")
+    if inputs.is_retrofit:
+        flags.append("Retrofit: DAFF can only be fitted into open gravity filter cells with enough depth above "
+                     "the media for the flotation zone. It cannot use pressure filters, so with those it is a "
+                     "new-plant option.")
+    flags.append("DAFF couples flotation to filtration: confirm the filter rate, the recycle through the bed "
+                 "and float removal by flooding at pilot scale.")
+    aa.inclusion_rationale = incl
+    aa.flags = flags
+    aa.exclusion_reasons = list(d.exclusion_reasons)
+    aa.viable = d.viable
     return aa
 
 
@@ -777,6 +887,8 @@ def run_archetype_selection(inputs: SourceWaterInputs,
         "G": _evaluate_archetype_G,
         "H": _evaluate_archetype_H,
         "I": _evaluate_archetype_I,
+        "J": _evaluate_archetype_J,
+        "K": _evaluate_archetype_K,
     }
 
     for key, fn in assessors.items():
@@ -821,12 +933,26 @@ def run_archetype_selection(inputs: SourceWaterInputs,
             )
     elif classification.primary_constraint == "algae_cyanobact":
         result.primary_recommendation = "D"
-        result.recommendation_rationale = (
-            "DAF-led treatment is the preferred primary archetype where algae and "
-            "cyanobacteria are the dominant source water challenge. "
-            "DAF provides superior removal of low-density algal cells and associated NOM "
-            "compared to conventional sedimentation."
-        )
+        if within_high_rate_algae_range(inputs):
+            # Inside 200,000 cells/mL, DAF, DAFF, Densadeg and Actiflo all answer the algae
+            # constraint: the highest scorer among them is preferred.
+            result.recommendation_candidates = [k for k in ("D", "K", "C", "J")
+                                                if k in [a.key for a in result.viable_archetypes]]
+            result.recommendation_rationale = (
+                "Algae and cyanobacteria are the dominant source water challenge. Within "
+                f"{HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} cells/mL, DAF, DAFF, Densadeg and Actiflo all remove the cells "
+                "effectively, where conventional sedimentation does not, so the choice among them rests on "
+                "footprint, the flotation building, polymer use, sludge and response to turbidity."
+            )
+        else:
+            # Above the range only flotation remains: DAF ahead of filters, or DAFF.
+            result.recommendation_candidates = [k for k in ("D", "K")
+                                                if k in [a.key for a in result.viable_archetypes]]
+            result.recommendation_rationale = (
+                "Flotation is the preferred clarification: algae and cyanobacteria are the "
+                f"dominant source water challenge and the cell count is above the {HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} "
+                "cells/mL range of Densadeg and Actiflo. DAF ahead of filters and DAFF both apply."
+            )
     elif classification.primary_constraint == "nom_dbp":
         result.primary_recommendation = "E"
         result.recommendation_rationale = (
@@ -891,6 +1017,7 @@ def run_archetype_selection(inputs: SourceWaterInputs,
             )
     elif inputs.land_constrained or inputs.is_retrofit:
         result.primary_recommendation = "C"
+        result.recommendation_candidates = [k for k in ("C", "J") if k in [a.key for a in result.viable_archetypes]]
         result.recommendation_rationale = (
             "Intensified clarification suits the retrofit or land-constrained context, "
             "providing comparable solids removal to conventional sedimentation in a "

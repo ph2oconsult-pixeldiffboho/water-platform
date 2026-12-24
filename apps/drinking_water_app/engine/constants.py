@@ -66,6 +66,17 @@ TECHNOLOGIES = {
         "applicable_plants": ["conventional"],
         "description": "Dual or multimedia depth filtration; primary suspended solids barrier",
     },
+    "daff": {
+        "label": "DAFF (Dissolved Air Flotation over Filtration)",
+        "category": "Filtration",
+        "applicable_plants": ["conventional"],
+        "description": (
+            "Flotation and filtration in one cell: the flotation zone sits above the filter bed, so the "
+            "unit is both the clarifier and the filter. Same algae removal as DAF with no upper cell "
+            "limit, in one structure with no separate filters. The filter sets the loading rate "
+            "(10-15 m/h). Must be housed. Needs open gravity filter cells: not for pressure filters."
+        ),
+    },
     "slow_sand_filtration": {
         "label": "Slow Sand Filtration",
         "category": "Filtration",
@@ -172,7 +183,7 @@ TECHNOLOGIES = {
             "subsequent coagulation and sedimentation/filtration. Also provides "
             "limited cyanobacterial pre-treatment. Does NOT produce bromate "
             "(safe with high-bromide source waters). "
-            "Prospect PPTP: 1–2 mg/L Normal range, 2 mg/L Design Envelope."
+            "Planning dose: 1–2 mg/L in normal operation, 2 mg/L at the design limit."
         ),
     },
     "polydadmac": {
@@ -183,7 +194,7 @@ TECHNOLOGIES = {
             "Cationic polymer used as secondary coagulant in combination with "
             "ferric chloride or alum. Improves floc structure, density, and "
             "settling rate. Particularly effective in ballasted clarification "
-            "(Densadeg/Actiflo). Prospect PPTP: 1.5–2.0 mg/L; ratio to FeCl₃ ~7–9%. "
+            "(Densadeg/Actiflo). Planning dose: 1.5–2.0 mg/L; ratio to FeCl₃ ~7–9%. "
             "Not a standalone coagulant — always supplementary to primary coagulant."
         ),
     },
@@ -202,6 +213,28 @@ TECHNOLOGIES = {
             "pre-contact tank. Removes algae, cyanobacteria, cyanotoxins, geosmin, MIB, and NOM "
             "in a single compact unit. Performance equivalent to or exceeding DAF for algae removal. "
             "NOT suitable for softening — CaCO₃ precipitation fouls microsand recycling system."
+        ),
+    },
+    "densadeg": {
+        "label": "Densadeg® (Lamella Clarification with Sludge Recirculation)",
+        "category": "Primary Treatment",
+        "applicable_plants": ["conventional", "membrane"],
+        "description": (
+            "High-rate clarifier: rapid mix, a reactor with internal sludge recirculation, and lamella "
+            "settling with an integral thickener. Compact, produces thick sludge and handles high "
+            "turbidity. Effective for algae up to about 200,000 cells/mL. Needs polymer. "
+            "Can run in softening mode. Outdoor installation."
+        ),
+    },
+    "actiflo": {
+        "label": "Actiflo® (Microsand Ballasted Clarification)",
+        "category": "Primary Treatment",
+        "applicable_plants": ["conventional", "membrane"],
+        "description": (
+            "Ballasted flocculation: floc is weighted with recirculated microsand and settled through "
+            "lamella at very high rates. Smallest footprint, widest raw water range and fastest "
+            "response of the clarifiers. Effective for algae up to about 200,000 cells/mL. Needs "
+            "polymer. Thin sludge. NOT suitable for softening. Outdoor installation."
         ),
     },
     "chemical_softening": {
@@ -286,6 +319,38 @@ SOURCE_WATER_QUALITY_PARAMS = {
     },
 }
 
+# Steps that oxidise dissolved manganese so that filters can remove it
+MANGANESE_OXIDATION_STEPS = ("kmno4_pre_oxidation", "pre_filter_chlorination", "greensand_filtration",
+                             "ozonation", "chemical_softening")
+
+# Treated water manganese targets, in µg/L, from the guideline values down to the operational
+# targets utilities set at the plant. The two guideline rungs are ADWG (fact sheet endorsed 2025).
+# The operational rungs are planning values from utility practice: manganese that passes the plant
+# accumulates in the network over years and is released as discoloured water, and UK utility
+# experience links complaint rates to how consistently treated water is held at very low levels.
+MANGANESE_TARGET_LADDER_UG_L = [
+    (100.0, "health", "Health guideline (ADWG)"),
+    (50.0, "aesthetic", "Aesthetic guideline at the customer's tap (ADWG)"),
+    (20.0, "operational", "Operational target at the plant"),
+    (10.0, "deposition", "Control of deposition and biofilm in the network"),
+    (0.4, "complaints", "Minimising discoloured water complaints"),
+]
+MANGANESE_DEFAULT_TARGET_UG_L = 50.0
+# Manganese removal on oxide-coated filter media with free chlorine ahead of the filters.
+# Granular media that sees free chlorine and dissolved manganese builds a manganese oxide coating,
+# which adsorbs dissolved manganese and is regenerated by the chlorine. In its stable mode this
+# holds treated manganese at a low floor whatever the raw load; it does not remove a fixed
+# fraction. It is upset when the coating is not regenerated or the kinetics slow: by low free
+# chlorine through the filter, low pH ahead of it, or too little contact time. The stress acts
+# through the brief minimum of chlorine and pH, not their daily average. Planning values.
+MANGANESE_COATED_MEDIA = {
+    "floor_ug_l": 1.0,                   # treated manganese held in the stable mode (routine reporting limit)
+    "min_free_chlorine_mg_l": 0.25,      # filtered water free chlorine, minimum
+    "min_prefilter_ph": 6.9,             # pH ahead of the filters, minimum
+    "min_ebct_min": 5.5,                 # empty bed contact time in the coated media
+}
+MANGANESE_ULTRA_LOW_UG_L = 0.4
+
 # ─── ADWG Drinking Water Guidelines (Australia) ─────────────────────────────────
 ADWG_GUIDELINES = {
     "turbidity_ntu": {"limit": 1.0, "unit": "NTU", "type": "aesthetic"},
@@ -293,7 +358,8 @@ ADWG_GUIDELINES = {
     "tds_mg_l": {"limit": 600, "unit": "mg/L", "type": "aesthetic"},
     "hardness_mg_l": {"limit": 200, "unit": "mg/L CaCO₃", "type": "aesthetic"},
     "iron_mg_l": {"limit": 0.3, "unit": "mg/L", "type": "aesthetic"},
-    "manganese_mg_l": {"limit": 0.1, "unit": "mg/L", "type": "health"},
+    # ADWG manganese fact sheet (endorsed 2025): health 0.1 mg/L; aesthetic 0.05 mg/L at the customer's tap
+    "manganese_mg_l": {"limit": 0.1, "unit": "mg/L", "type": "health", "aesthetic_limit": 0.05},
     "colour_hu": {"limit": 15, "unit": "HU", "type": "aesthetic"},
     "ph": {"limit_low": 6.5, "limit_high": 8.5, "unit": "-", "type": "health"},
     "chlorine_mg_l": {"limit": 5.0, "unit": "mg/L", "type": "health"},
@@ -343,11 +409,20 @@ CHEMICAL_DOSES_mg_L = {
         "unit_cost_AUD_kg": 0.18,       # per kg commercial product (liquid)
         "unit_cost_AUD_kg_pure": 0.37,  # per kg pure Al₂(SO₄)₃ (= 0.18/0.49)
     },
+    "pacl": {
+        # Dose is expressed as Al₂O₃, the basis PACl is sold and dosed on.
+        "label": "Polyaluminium Chloride (PACl, as Al₂O₃)",
+        "low": 1, "typical": 5, "high": 15,
+        "concentration_pct": 23,        # PAC-23: 23% Al₂O₃ by weight in the liquid product
+        "density_t_m3": 1.34,
+        "unit_cost_AUD_kg": 0.60,       # per kg commercial product; placeholder, used only when costs are on
+        "unit_cost_AUD_kg_pure": 2.61,  # per kg Al₂O₃ (= 0.60/0.23)
+    },
     "ferric_chloride": {
         "label": "Ferric Chloride (FeCl₃)",
         "low": 5, "typical": 20, "high": 60,
-        "concentration_pct": 42,        # 42% FeCl₃ solution — Prospect doc, industry standard
-        "density_t_m3": 1.49,           # density at 42% — matches Prospect doc exactly
+        "concentration_pct": 42,        # 42% FeCl₃ solution: industry standard
+        "density_t_m3": 1.49,           # density at 42%
         "unit_cost_AUD_kg": 0.21,       # per kg commercial product (42% solution)
         "unit_cost_AUD_kg_pure": 0.50,  # per kg pure FeCl₃ (= 0.21/0.42)
     },
@@ -434,7 +509,7 @@ CHEMICAL_DOSES_mg_L = {
     "kmno4": {
         "label": "Potassium Permanganate (KMnO₄)",
         "low": 0.5, "typical": 1.5, "high": 4.0,
-        # Prospect PPTP: 1 mg/L Normal Design Range, 2 mg/L Design Envelope (500–750 MLD)
+        # Planning value: 1 mg/L in normal operation, 2 mg/L at the design limit
         # Engineering basis: 1 mg/L oxidises ~0.35 mg/L Mn; practical dose 1–3 mg/L
         # Over-dose risk: pink water (permanganate pass-through) — dose carefully
         "concentration_pct": 97,        # crystal KMnO₄ — 97% purity
@@ -445,7 +520,7 @@ CHEMICAL_DOSES_mg_L = {
     "polydadmac": {
         "label": "PolyDADMAC (Coagulant Aid — LT610 equivalent)",
         "low": 0.5, "typical": 1.5, "high": 3.0,
-        # Prospect PPTP: 1.5–2.0 mg/L active; ratio to FeCl₃ ~7–9%
+        # Planning value: 1.5–2.0 mg/L active; ratio to FeCl₃ ~7–9%
         "concentration_pct": 26,
         "density_t_m3": 1.10,
         "unit_cost_AUD_kg": 1.20,
@@ -481,6 +556,9 @@ CAPEX_REFERENCE_AUD_ML_d = {
     "uv_disinfection": {"low": 100_000, "typical": 300_000, "high": 700_000},
     "sludge_thickening": {"low": 100_000, "typical": 300_000, "high": 700_000},
     "actiflo_carb": {"low": 500_000, "typical": 1_100_000, "high": 2_200_000},
+    "densadeg": {"low": 450_000, "typical": 900_000, "high": 1_800_000},      # placeholder, used only when costs are on
+    "daff": {"low": 550_000, "typical": 1_100_000, "high": 2_100_000},        # placeholder, used only when costs are on
+    "actiflo": {"low": 450_000, "typical": 950_000, "high": 1_900_000},       # placeholder, used only when costs are on
     "chemical_softening": {"low": 400_000, "typical": 900_000, "high": 1_800_000},
     "greensand_filtration": {
         "label": "Greensand Filtration (Mn/Fe removal)",
@@ -535,6 +613,9 @@ TECHNOLOGY_RISK = {
     "screening": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "coagulation_flocculation": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "daf": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
+    "densadeg": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
+    "daff": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
+    "actiflo": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
     "sedimentation": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "rapid_gravity_filtration": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "slow_sand_filtration": {"implementation": "Low", "operational": "Medium", "regulatory": "Low"},

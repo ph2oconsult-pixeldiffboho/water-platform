@@ -42,6 +42,7 @@ def render():
         "🧠 Decision Intelligence",
         "🔬 Engineering Notes",
         "📐 Engineering Notes II",
+        "✅ Basis of Calculation",
     ])
 
     # ══ TAB 1 — GETTING STARTED ════════════════════════════════════════════════
@@ -190,7 +191,24 @@ Each module includes CAPEX, OPEX, energy, chemical, risk, and environmental sub-
                  "Pressurised recycle flotation for removal of algal cells, NOM, and low-density particles. "
                  "Preferred over conventional sedimentation for algae-dominated or NOM-rich source waters. "
                  "LRV credit: 1.5–2.0 log protozoa (validated). "
-                 "Energy: 45–90 kWh/ML. Higher than sedimentation but more compact footprint."),
+                 "Energy: 45–90 kWh/ML. Higher than sedimentation but more compact footprint. "
+                 "Must be housed: the building is measured in the bill of quantities and counts against DAF on footprint. "
+                 "No upper algal cell limit."),
+                ("DAFF (flotation over filtration)", "daff",
+                 "Flotation and filtration in one cell: the flotation zone sits above the filter bed, so the unit is "
+                 "both clarifier and filter. The same algae removal as DAF with no upper cell limit, in one structure "
+                 "with no separate filters. The filter sets the loading rate, and flotation and filtration are coupled: "
+                 "a backwash takes that cell's flotation offline. Must be housed. Needs open gravity filter cells, "
+                 "so it cannot be retrofitted to pressure filters. Takes the conventional filtration credit once."),
+                ("Densadeg", "densadeg",
+                 "High-rate clarifier: rapid mix, a reactor with internal sludge recirculation, and lamella settling "
+                 "with an integral thickener. Small footprint, thick sludge, handles high turbidity, and can soften. "
+                 "Assessed level with DAF on algae up to 200,000 cells/mL; not used above it. Needs polymer. No building."),
+                ("Actiflo", "actiflo",
+                 "Ballasted clarification: floc weighted with recirculated microsand and settled through lamella at "
+                 "very high rates. Smallest footprint, widest raw water range and fastest response. Assessed level "
+                 "with DAF on algae up to 200,000 cells/mL; not used above it. Needs polymer, produces thin sludge, "
+                 "and is not suitable for softening. No building."),
                 ("Sedimentation", "sedimentation",
                  "Conventional horizontal flow clarification. Robust for turbidity-dominated sources. "
                  "Less effective than DAF for algal cells (40–70% vs 85–95% cell removal during blooms). "
@@ -505,13 +523,15 @@ that mirrors the way an experienced water treatment engineer frames a treatment 
              "alkalinity <40 mg/L, pH min <6.5, dissolved Fe >0.5 mg/L (GW), dissolved Mn >0.1 mg/L (GW)."),
             ("Gate 3 — Contaminant Module Triggers", "contaminants.py",
              "Activates contaminant-specific modules: arsenic (>7 μg/L), PFAS (detected), "
-             "taste and odour (MIB/geosmin flag), cyanotoxins (confirmed cyanobacteria or toxin detection), "
+             "taste and odour (MIB/geosmin flag; shown as a contingency where cyanobacteria are confirmed and it is "
+             "not ticked), cyanotoxins (confirmed cyanobacteria or toxin detection), "
              "algae (high risk), iron/manganese (Fe >0.3 or Mn >0.1 mg/L). "
              "Each module provides a preferred pathway, critical preconditions, and residuals implications."),
             ("Gate 4 — Archetype Selection", "archetypes.py",
-             "Selects the preferred treatment philosophy from 9 archetypes (A–I) based on the primary constraint. "
+             "Selects the preferred treatment philosophy from 11 archetypes (A–K) based on the primary constraint. "
              "The primary constraint drives the recommendation — not just the highest-scoring archetype. "
-             "Hardness → softening (F); algae → DAF (D); hardness → NOT DAF; NOM/DBP → enhanced coag (E); "
+             "Hardness → softening (F); algae → the highest scorer of DAF (D), DAFF (K), Densadeg (C) and Actiflo (J) "
+             "up to 200,000 cells/mL, and DAF or DAFF above it; hardness → NOT DAF; NOM/DBP → enhanced coag (E); "
              "Fe/Mn groundwater → conventional with oxidation (B), not DAF. "
              "Archetypes that fail Tier 1 (LRV deficit, no disinfection) are excluded from recommendation."),
             ("Gate 5 — Residuals and Problem Transfer", "residuals.py",
@@ -536,6 +556,13 @@ It maintains a pathogen barrier accounting ledger for each archetype.
 - Default barrier sets defined for each archetype in `ARCHETYPE_DEFAULT_BARRIERS`
 - Credits are summed across barriers — but coagulation contributes 0 (enabler only)
 - Tier 1 of the scoring framework gates on LRV deficit — an archetype with a protozoan LRV gap fails Tier 1 unconditionally
+
+**ADWG health-based targets basis.** Where the ADWG source water category (1 to 4) is entered on the
+project setup page, the required log reductions are those of the category, and filtration, membranes,
+chlorine and UV take single published credits in place of the ranges above. Filtration is credited
+once, with the coagulation and clarification ahead of it, and the credit depends on filtered water at
+or below 0.2 NTU: where the predicted filtered turbidity is higher, the result says the credit is
+conditional. Enter the category wherever it is known.
 
 **Key engineering constraints hardcoded:**
 - Archetype F (softening) has no UV in the default barrier set — Tier 1 protozoan barrier check fails without UV
@@ -785,7 +812,9 @@ than intact cells. This is not a minor operational consideration — it is a pub
 - 2,000–20,000 cells/mL: suspend pre-oxidation; manage off-take depth; verify cell removal efficiency
 - >20,000 cells/mL (WHO Alert Level 3): consider source suspension if alternative available; notify regulator
 
-**Rule 2: DAF is preferred over conventional sedimentation for algal cell removal.**
+**Rule 2: Flotation or high-rate clarification is preferred over conventional sedimentation for algal cell removal.**
+Up to 200,000 cells/mL, DAF, DAFF, Densadeg and Actiflo are assessed level on algae and the choice rests on
+footprint, the flotation building, polymer, sludge and response to turbidity. Above it, only DAF and DAFF remain.
 DAF achieves 85–95% algal cell removal when well-coagulated.
 Conventional horizontal flow sedimentation achieves 40–70% during bloom conditions.
 The difference is not operational performance — it is physics. Algal cells float.
@@ -993,6 +1022,21 @@ whenever sludge production increases or lagoon capacity is limited.
 **Regulatory reference:** ADWG 2022 (National Health and Medical Research Council / NRMMC)
 **Engineering references:** WHO GDWQ 4th Edition; NHMRC/NRMMC Australian Drinking Water Guidelines; AWWA MOP series; WRc/UKWIR membrane and coagulation guidance
 """)
+
+    # ══ TAB 10 — BASIS OF CALCULATION ══════════════════════════════════════════
+    with tabs[9]:
+        # Shown from the documents themselves, so this tab cannot fall behind them. The values
+        # register is generated from the engine and the worked example by running it.
+        from ..engine.basis_register import BASIS_PATH, REGISTER_PATH
+        st.caption("What AquaPoint calculates, with what equations and values, and how far each result can be "
+                   "trusted. The values register and the worked example are generated from the engine.")
+        if BASIS_PATH.exists():
+            st.markdown(BASIS_PATH.read_text())
+        else:
+            st.warning("The basis of calculation document was not found in this installation.")
+        if REGISTER_PATH.exists():
+            with st.expander("Values register: every value the engine uses, with its source"):
+                st.markdown(REGISTER_PATH.read_text())
 
     # ── Navigation ──────────────────────────────────────────────────────────────
     st.markdown("<br>", unsafe_allow_html=True)
