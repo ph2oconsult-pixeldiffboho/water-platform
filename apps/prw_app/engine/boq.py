@@ -82,7 +82,7 @@ class ReuseBasis:
             ro_flux_lmh=self.ro_flux_lmh, ro_recovery=self.ro_recovery,
             rgf_rate_m_h=self.filtration_rate_m_h,
             ozone_dose_mg_l=max(self.ozone_min_dose_mg_l, self.ozone_per_doc * doc_med),
-            gac_ebct_min=self.carbon_ebct_min, bac_ebct_min=self.carbon_ebct_min,
+            gac_ebct_min=self.carbon_ebct_min, bac_ebct_min=self.carbon_ebct_min, carbon_ebct_all_in_service=False,
         )
 
 

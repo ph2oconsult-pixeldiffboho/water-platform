@@ -83,8 +83,9 @@ class DWBasis:
     greensand_bed_m: float = 0.75
     greensand_max_vessel_dia_m: float = 3.5
     # activated carbon
-    gac_ebct_min: float = 10.0
+    gac_ebct_min: float = 15.0                    # empty bed contact time with all contactors in service
     bac_ebct_min: float = 15.0
+    carbon_ebct_all_in_service: bool = True       # False: the contact time is held with one contactor out of service
     carbon_loading_m_h: float = 10.0
     carbon_bulk_density_kg_m3: float = 450.0
     carbon_box_freeboard_m: float = 2.0           # above the bed, for expansion and water
@@ -164,8 +165,10 @@ class DWBasis:
             f"{self.rgf_run_hours:g} h for annual washwater.",
             f"Slow sand filters: {self.ssf_rate_m_h:g} m/h, {self.ssf_sand_m:g} m sand. Greensand pressure filters: "
             f"{self.greensand_rate_m_h:g} m/h, {self.greensand_bed_m:g} m bed, vessels up to {self.greensand_max_vessel_dia_m:g} m diameter.",
-            f"Activated carbon: empty bed contact time {self.gac_ebct_min:g} min (GAC) and {self.bac_ebct_min:g} min (BAC) at "
-            f"{self.carbon_loading_m_h:g} m/h, with one contactor out of service; bulk density {self.carbon_bulk_density_kg_m3:g} kg/m³.",
+            f"Activated carbon: empty bed contact time {self.gac_ebct_min:g} min (GAC) and {self.bac_ebct_min:g} min (BAC) with "
+            + ("all contactors in service" if self.carbon_ebct_all_in_service else "one contactor out of service")
+            + f"; bed area for {self.carbon_loading_m_h:g} m/h with one contactor out of service; bulk density "
+            f"{self.carbon_bulk_density_kg_m3:g} kg/m³.",
             f"MF/UF: {self.uf_flux_lmh:g} L/m²·h at {self.uf_recovery:.0%} recovery with one train out of service. "
             f"NF: {self.nf_flux_lmh:g} L/m²·h, {self.nf_recovery:.0%} recovery, {self.nf_feed_bar:g} bar. "
             f"RO: {self.ro_flux_lmh:g} L/m²·h, {self.ro_recovery:.0%} recovery, feed pressure = concentrate osmotic pressure "
@@ -655,11 +658,17 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             ebct = b.gac_ebct_min if t == "gac" else b.bac_ebct_min
             name = "GAC contactors" if t == "gac" else "BAC contactors"
             area_req = qh / b.carbon_loading_m_h
-            depth = b.carbon_loading_m_h * ebct / 60.0
             n = _n_with_one_out(area_req, b.rgf_max_cell_m2, 3)
             cell = area_req / (n - 1)
-            add("B", f"{name}: bed area installed", n * cell, "m²",
-                f"{L}; {n} contactors of {cell:.0f} m²; {ebct:g} min contact at {b.carbon_loading_m_h:g} m/h with one out of service")
+            if b.carbon_ebct_all_in_service:                 # the contact time is met with every contactor running
+                depth = ebct / 60.0 * qh / (n * cell)
+                ebct_out = depth / b.carbon_loading_m_h * 60.0
+                how = (f"{ebct:g} min contact with all {n} in service, {ebct_out:.1f} min with one out; "
+                       f"{b.carbon_loading_m_h:g} m/h with one out of service")
+            else:
+                depth = b.carbon_loading_m_h * ebct / 60.0
+                how = f"{ebct:g} min contact at {b.carbon_loading_m_h:g} m/h with one out of service"
+            add("B", f"{name}: bed area installed", n * cell, "m²", f"{L}; {n} contactors of {cell:.0f} m²; {how}")
             rect(f"{name}", n, cell, depth + b.carbon_box_freeboard_m, L, "contactors", lw=2.0, extra=f"{depth:.2f} m bed")
             vol = n * cell * depth
             add("C", f"{name}: granular activated carbon, first fill", vol, "m³",

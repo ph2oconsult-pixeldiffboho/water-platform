@@ -166,6 +166,23 @@ def test_sections_follow_wall_height_and_the_user_can_enter_them():
     assert any(i.description.startswith("Piling, ground improvement and anti-flotation") for i in auto.section("G"))
 
 
+def test_carbon_contact_time_is_fifteen_minutes_with_all_contactors_in_service():
+    b = DWBasis()
+    assert b.gac_ebct_min == 15.0 and b.bac_ebct_min == 15.0 and b.carbon_ebct_all_in_service
+    for tech, name in (("gac", "GAC contactors"), ("bac", "BAC contactors")):
+        inputs, res, boq = _case(techs=["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", tech, "chlorination"], flow=60.0, pf=1.0)
+        area = boq.find(f"{name}: bed area installed", "B")
+        vol = _q(boq, f"{name}: granular activated carbon, first fill", "C")
+        qh = 60.0 * 1000.0 / 24.0
+        assert abs(vol / qh * 60.0 - 15.0) < 0.01                                     # bed volume over flow, every contactor running
+        n = int(re.search(r"(\d+) contactors", area.basis).group(1))
+        assert n >= 3 and f"15 min contact with all {n} in service" in area.basis
+        with_one_out = float(re.search(r"([\d.]+) min with one out", area.basis).group(1))
+        assert abs(with_one_out - 15.0 * (n - 1) / n) < 0.06 and with_one_out >= 10.0   # never below ten minutes with a contactor out
+    held = build_dw_boq(inputs, res, basis=DWBasis(carbon_ebct_all_in_service=False))
+    assert _q(held, "BAC contactors: granular activated carbon, first fill", "C") > vol
+
+
 def test_residuals_units_follow_the_clarifier():
     from apps.drinking_water_app.engine import run_full_analysis
     def build(clar):
