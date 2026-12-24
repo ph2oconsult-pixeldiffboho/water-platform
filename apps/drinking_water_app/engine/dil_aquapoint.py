@@ -62,6 +62,7 @@ _ARCHETYPE_LABELS = {
     "C": "Densadeg Clarification",
     "J": "Actiflo Clarification",
     "D": "DAF + Filtration",
+    "K": "DAFF (Flotation over Filtration)",
     "E": "Conventional + GAC/BAC",
     "F": "Softening",
     "G": "Ozone + Biological Filtration",

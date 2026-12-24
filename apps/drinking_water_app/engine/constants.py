@@ -66,6 +66,17 @@ TECHNOLOGIES = {
         "applicable_plants": ["conventional"],
         "description": "Dual or multimedia depth filtration; primary suspended solids barrier",
     },
+    "daff": {
+        "label": "DAFF (Dissolved Air Flotation over Filtration)",
+        "category": "Filtration",
+        "applicable_plants": ["conventional"],
+        "description": (
+            "Flotation and filtration in one cell: the flotation zone sits above the filter bed, so the "
+            "unit is both the clarifier and the filter. Same algae removal as DAF with no upper cell "
+            "limit, in one structure with no separate filters. The filter sets the loading rate "
+            "(10-15 m/h). Must be housed. Needs open gravity filter cells: not for pressure filters."
+        ),
+    },
     "slow_sand_filtration": {
         "label": "Slow Sand Filtration",
         "category": "Filtration",
@@ -513,6 +524,7 @@ CAPEX_REFERENCE_AUD_ML_d = {
     "sludge_thickening": {"low": 100_000, "typical": 300_000, "high": 700_000},
     "actiflo_carb": {"low": 500_000, "typical": 1_100_000, "high": 2_200_000},
     "densadeg": {"low": 450_000, "typical": 900_000, "high": 1_800_000},      # placeholder, used only when costs are on
+    "daff": {"low": 550_000, "typical": 1_100_000, "high": 2_100_000},        # placeholder, used only when costs are on
     "actiflo": {"low": 450_000, "typical": 950_000, "high": 1_900_000},       # placeholder, used only when costs are on
     "chemical_softening": {"low": 400_000, "typical": 900_000, "high": 1_800_000},
     "greensand_filtration": {
@@ -569,6 +581,7 @@ TECHNOLOGY_RISK = {
     "coagulation_flocculation": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "daf": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
     "densadeg": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
+    "daff": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
     "actiflo": {"implementation": "Medium", "operational": "Medium", "regulatory": "Low"},
     "sedimentation": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},
     "rapid_gravity_filtration": {"implementation": "Low", "operational": "Low", "regulatory": "Low"},

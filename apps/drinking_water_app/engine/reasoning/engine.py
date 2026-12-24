@@ -418,7 +418,8 @@ def run_reasoning_engine(inputs: SourceWaterInputs) -> AquaPointReasoningOutput:
             "B": ["D", "J", "C", "E"],
             "C": ["J", "D", "B"],
             "J": ["C", "D", "B"],
-            "D": ["J", "C", "B", "E"],
+            "D": ["K", "J", "C", "B", "E"],
+            "K": ["D", "J", "C", "B", "E"],
             "F": ["H", "B"],            # softening fails → membrane or conventional
             "G": ["E", "B"],            # ozone+BAC fails → enhanced coag → conventional
             "H": ["G", "B"],

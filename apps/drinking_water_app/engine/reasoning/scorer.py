@@ -97,6 +97,7 @@ VARIABILITY_ROBUSTNESS = {
     "C": 7,   # Densadeg — comparable, needs its sludge inventory
     "J": 7,   # Actiflo — held level with Densadeg until the two are separated on evidence
     "D": 8,   # DAF — robust for algae/NOM but higher energy
+    "K": 8,   # DAFF — the DAF source fit applies
     "E": 7,   # Enhanced coagulation — good but chemical-dependent
     "F": 6,   # Softening — robust for hardness but less so for variability
     "G": 6,   # Ozone+BAC — relies on upstream treatment being adequate
@@ -111,6 +112,7 @@ EVENT_RESPONSE = {
     "C": 7,
     "J": 7,
     "D": 8,   # DAF responds well to algal events
+    "K": 8,   # DAFF — the DAF source fit applies, less one point off a normal solids load
     "E": 6,
     "F": 5,
     "G": 5,   # Ozone needs upstream clarification to function
@@ -125,6 +127,7 @@ BARRIER_REDUNDANCY = {
     "C": 7,
     "J": 7,
     "D": 8,   # DAF + filtration + disinfection
+    "K": 7,   # DAFF — flotation and filtration share a cell, so a fault in one takes out both
     "E": 7,
     "F": 5,   # Good hardness removal but fewer pathogen barriers
     "G": 8,   # Multiple barriers including advanced oxidation
@@ -134,17 +137,17 @@ BARRIER_REDUNDANCY = {
 
 # Capital cost relative scores (low CAPEX = high score)
 CAPEX_SCORES = {
-    "A": 9, "B": 5, "C": 6, "D": 6, "E": 5, "F": 4, "G": 5, "H": 4, "I": 6, "J": 6,
+    "A": 9, "B": 5, "C": 6, "D": 6, "E": 5, "F": 4, "G": 5, "H": 4, "I": 6, "J": 6, "K": 6,
 }
 
 # Expandability
 EXPANDABILITY_SCORES = {
-    "A": 7, "B": 5, "C": 8, "D": 7, "E": 6, "F": 4, "G": 7, "H": 6, "I": 5, "J": 8,
+    "A": 7, "B": 5, "C": 8, "D": 7, "E": 6, "F": 4, "G": 7, "H": 6, "I": 5, "J": 8, "K": 7,
 }
 
 # Delivery risk (technology maturity, supply chain)
 DELIVERY_RISK_SCORES = {
-    "A": 9, "B": 9, "C": 7, "D": 8, "E": 8, "F": 7, "G": 6, "H": 6, "I": 6, "J": 7,
+    "A": 9, "B": 9, "C": 7, "D": 8, "E": 8, "F": 7, "G": 6, "H": 6, "I": 6, "J": 7, "K": 7,
 }
 
 
@@ -174,6 +177,20 @@ DAF_FIT = {
 
 # DAF is housed in a building over the cells; Densadeg and Actiflo are not.
 DAF_BUILDING_FOOTPRINT_PENALTY = 1
+# DAFF is housed too, but one structure replaces the DAF cells and the filter block,
+# which offsets the building: it carries no footprint penalty.
+DAFF_COMBINED_STRUCTURE_CREDIT = 1
+# Nothing sits between flotation and the bed in a DAFF cell: off a normal solids load
+# its event response is one point below DAF's.
+DAFF_EVENT_PENALTY = 1
+
+
+def daff_source_fit(inputs: "SourceWaterInputs") -> tuple:
+    """(variability robustness, event response) for DAFF: DAF's fit, less the event penalty off a normal load."""
+    variability, event = daf_source_fit(inputs)
+    if daf_solids_load(inputs) != "normal":
+        event = max(1, event - DAFF_EVENT_PENALTY)
+    return variability, event
 
 # Densadeg (C) and Actiflo (J) score level with DAF on algae inside their range.
 HIGH_RATE_CLARIFIERS = ("C", "J")
@@ -290,6 +307,8 @@ def score_archetypes(
         s.event_response = EVENT_RESPONSE.get(key, 5)
         if key == "D":
             s.variability_robustness, s.event_response = daf_source_fit(inputs)
+        elif key == "K":
+            s.variability_robustness, s.event_response = daff_source_fit(inputs)
         elif key in HIGH_RATE_CLARIFIERS:
             s.variability_robustness, s.event_response = high_rate_clarifier_source_fit(key, inputs)
         s.barrier_redundancy = BARRIER_REDUNDANCY.get(key, 5)
@@ -309,6 +328,8 @@ def score_archetypes(
         s.footprint = FOOTPRINT_SCORES.get(arch_data.get("footprint_class", "moderate"), 5)
         if key == "D":
             s.footprint = max(1, s.footprint - DAF_BUILDING_FOOTPRINT_PENALTY)
+        elif key == "K":
+            s.footprint = max(1, s.footprint - DAF_BUILDING_FOOTPRINT_PENALTY + DAFF_COMBINED_STRUCTURE_CREDIT)
         residuals = residuals_assessments.get(key)
         s.residuals_burden = RESIDUALS_SCORES.get(
             residuals.complexity_rating if residuals else "moderate", 5

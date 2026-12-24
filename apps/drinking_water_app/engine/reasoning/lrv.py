@@ -68,6 +68,12 @@ LRV_BARRIER_CREDITS = {
         "bacteria":  (1.0, 1.5, "Indicative.", "indicative"),
         "virus":     (0.5, 1.0, "Limited. Viruses not effectively floated.", "indicative"),
     },
+    "daff": {
+        "protozoa":  (3.0, 4.5, "Flotation and filtration in one cell: the DAF and rapid gravity filtration "
+                                 "credits together. Conditional on filtered water turbidity and coagulation.", "validated"),
+        "bacteria":  (1.5, 3.0, "DAF and filtration credits together. Indicative.", "indicative"),
+        "virus":     (1.0, 2.0, "DAF and filtration credits together. Limited.", "indicative"),
+    },
     "lamella_clarification": {
         "protozoa":  (0.5, 1.5, "Similar performance to conventional sedimentation.", "indicative"),
         "bacteria":  (0.5, 1.0, "Indicative.", "indicative"),
@@ -320,7 +326,7 @@ def calculate_lrv(
             continue
         else:
             credits = LRV_BARRIER_CREDITS[barrier_key]
-        blrv = BarrierLRV(barrier_key=barrier_key, barrier_label=barrier_key.replace("_", " ").title())
+        blrv = BarrierLRV(barrier_key=barrier_key, barrier_label={"daff": "DAFF", "daf": "DAF"}.get(barrier_key, barrier_key.replace("_", " ").title()))
         for pathogen in PATHOGEN_CLASSES:
             if pathogen in credits:
                 low, high, note, val = credits[pathogen]
@@ -445,6 +451,7 @@ ARCHETYPE_DEFAULT_BARRIERS = {
           "chlorination", "uv_disinfection"],
     "D": ["coagulation_flocculation", "daf", "rapid_gravity_filtration",
           "chlorination", "uv_disinfection"],
+    "K": ["coagulation_flocculation", "daff", "chlorination", "uv_disinfection"],
     "E": ["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration",
           "chlorination", "uv_disinfection"],
     "F": ["coagulation_flocculation", "chemical_softening", "rapid_gravity_filtration",
@@ -498,6 +505,18 @@ def _adwg_barrier_credits(selected_barriers: list, filter_monitoring: str) -> di
             for t in barriers[:i]:
                 if t in ADWG_CLARIFIERS or t == "coagulation_flocculation":
                     out[t] = zero(absorbed)
+    if "daff" in barriers:
+        # Flotation over the filter bed is coagulation, clarification and filtration as one process.
+        i = barriers.index("daff")
+        out["daff"] = entry(ADWG_PROCESS_CREDITS["conventional_filtration"][mon],
+                            "Conventional filtration (coagulation, flotation and filtration in one DAFF cell); "
+                            f"{how}. ADWG health-based targets.")
+        for t in barriers[:i]:
+            if t == "coagulation_flocculation" and t not in out:
+                out[t] = zero("Credited with the filtration it serves, as one process.")
+        if "rapid_gravity_filtration" in barriers:
+            out["rapid_gravity_filtration"] = zero(
+                "A second filtration stage after DAFF: the conventional filtration credit is taken once.")
     if "mf_uf" in barriers:
         out["mf_uf"] = entry(ADWG_PROCESS_CREDITS["membrane_filtration"],
                              "Membrane filtration with daily integrity testing. ADWG health-based targets. "

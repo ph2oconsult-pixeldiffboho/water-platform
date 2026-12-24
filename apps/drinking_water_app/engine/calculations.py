@@ -54,6 +54,15 @@ def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_wate
 
         if tech_key == "daf" and algae < 1000:
             flags.append("DAF provides greatest benefit for high-algae source waters")
+        if tech_key == "daff":
+            if algae < 1000:
+                flags.append("DAFF provides greatest benefit for high-algae source waters")
+            if "rapid_gravity_filtration" in selected_technologies:
+                flags.append("DAFF is its own filter: the separate rapid gravity filters are a second filtration stage")
+            if "daf" in selected_technologies:
+                flags.append("DAFF is its own flotation step: the separate DAF is a second flotation stage")
+            if turbidity > 50:
+                flags.append("High turbidity loads the DAFF filter directly: nothing sits between flotation and the bed")
 
         # Actiflo Carb is not suitable for softening — CaCO3 precipitation fouls microsand
         if tech_key == "actiflo" and "chemical_softening" in selected_technologies:
@@ -130,6 +139,8 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         # Algae removal level with DAF inside the 200,000 cells/mL range; better on turbidity
         "densadeg": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
         "actiflo": {"turbidity_ntu": 0.93, "algal_cells_ml": 0.85, "toc_mg_l": 0.20},
+        # DAF followed by its own filter bed, in one cell: the two removals in series
+        "daff": {"turbidity_ntu": 0.97, "algal_cells_ml": 0.985, "toc_mg_l": 0.28, "manganese_mg_l": 0.55},
         "rapid_gravity_filtration": {"turbidity_ntu": 0.90, "algal_cells_ml": 0.90, "toc_mg_l": 0.10, "manganese_mg_l": 0.55, "iron_mg_l": 0.80},
         "slow_sand_filtration": {"turbidity_ntu": 0.85, "algal_cells_ml": 0.95, "toc_mg_l": 0.30},
         "mf_uf": {"turbidity_ntu": 0.9995, "algal_cells_ml": 0.9995, "toc_mg_l": 0.05},
@@ -192,6 +203,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         "sedimentation": 0.50,
         "densadeg": 0.50,
         "actiflo": 0.50,
+        "daff": 0.90,
         "rapid_gravity_filtration": 0.90,
         "mf_uf": 0.95,
         "ro": 0.99,
@@ -217,7 +229,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
     colour_raw = source_water.get("colour_hu", 10)
     colour_current = predicted.get("colour_hu", colour_raw)
     coag_in_train = any(t in selected_technologies for t in
-                        ("coagulation_flocculation", "daf", "sedimentation", "actiflo_carb", "densadeg", "actiflo"))
+                        ("coagulation_flocculation", "daf", "daff", "sedimentation", "actiflo_carb", "densadeg", "actiflo"))
     if coag_in_train and colour_raw > 0:
         # Target removal efficiency based on raw colour load:
         # >120 HU: 88% removal achievable with enhanced coagulation (Prospect target)
@@ -363,6 +375,7 @@ def calculate_energy(plant_type: str, flow_ML_d: float, selected_technologies: l
         "sedimentation": {"low": 5, "typical": 10, "high": 25},
         "densadeg": {"low": 15, "typical": 30, "high": 50},     # reactor turbine, sludge recirculation, scraper
         "actiflo": {"low": 25, "typical": 45, "high": 80},      # mixers and microsand recirculation
+        "daff": {"low": 40, "typical": 75, "high": 130},        # DAF recycle and saturation plus filter washing
         "rapid_gravity_filtration": {"low": 10, "typical": 20, "high": 40},
         "slow_sand_filtration": {"low": 2, "typical": 5, "high": 12},
         "mf_uf": {"low": 40, "typical": 70, "high": 120},
@@ -416,6 +429,7 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
         "sedimentation": [],
         "densadeg": [coagulant, "polymer"],
         "actiflo": [coagulant, "polymer"],
+        "daff": [coagulant, "polymer"],
         "rapid_gravity_filtration": [],
         "slow_sand_filtration": [],
         "mf_uf": ["caustic_soda"],  # cleaning

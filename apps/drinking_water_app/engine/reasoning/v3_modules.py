@@ -252,6 +252,7 @@ def run_simplification_challenge(
         "C": "Coagulation + Densadeg clarification + filtration + UV + Cl2 Ct + Chloramination",
         "J": "Coagulation + Actiflo clarification + filtration + UV + Cl2 Ct + Chloramination",
         "D": "Coagulation + DAF + filtration + UV + Cl2 Ct + Chloramination",
+        "K": "Coagulation + DAFF (flotation over filtration) + UV + Cl2 Ct + Chloramination",
         "E": "Coagulation + sedimentation + filtration + ozone + BAC + UV + Cl2 Ct + Chloramination",
         "F": "Coagulation + softening + recarbonation + filtration + UV + Cl2 Ct + Chloramination",
         "G": "Coagulation + sedimentation + filtration + ozone + BAC + UV + Cl2 Ct + Chloramination",
@@ -735,7 +736,7 @@ def build_residuals_penalty_profile(
     streams.append(_calc_stream_penalty(backwash))
 
     # ── Clarifier/DAF sludge ──────────────────────────────────────────────────
-    if archetype_key in ["B", "C", "J", "D", "E", "F", "G", "I"]:
+    if archetype_key in ["B", "C", "J", "D", "K", "E", "F", "G", "I"]:
         sludge = ResidualStreamPenalty(stream_name="Clarifier sludge / DAF float")
         sludge.classified_solid = 0
         sludge.dewaterability = 1

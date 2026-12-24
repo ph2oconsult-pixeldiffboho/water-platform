@@ -176,6 +176,41 @@ ARCHETYPES = {
         "chemical_class": "moderate",
         "footprint_class": "moderate",
     },
+    "K": {
+        "label": "DAFF (Flotation over Filtration)",
+        "philosophy": (
+            "Dissolved air flotation and granular filtration in one cell: the flotation zone sits "
+            "above the filter bed, so one structure is both the clarifier and the filter. The same "
+            "flotation process as DAF, for the same waters, with no separate filters."
+        ),
+        "strengths": [
+            "Same algal and cyanobacterial removal as DAF, with no upper algal cell limit",
+            "One structure: no separate DAF cells, settled water channels or filter block",
+            "Least concrete and smallest plan area of the flotation options",
+            "No intermediate hydraulic step between clarification and filtration",
+            "Often needs no polymer",
+        ],
+        "weaknesses": [
+            "Must be housed, and the building covers the whole filter floor",
+            "The filter sets the loading rate (10-15 m/h): flotation cannot run at high-rate DAF loadings",
+            "Flotation and filtration are coupled: a backwash takes that cell's flotation offline, "
+            "and a flotation fault takes its filter offline",
+            "The recycle flow (about 10%) passes through the filter as well",
+            "Float is usually removed by flooding: a thin, high-volume waste stream",
+            "Nothing sits between flotation and the bed, so turbidity events load the filter directly",
+            "Needs open gravity filter cells with depth above the media: not for pressure filters",
+        ],
+        "residuals": "DAF float (flooded off, dilute) + filter backwash",
+        "lrv_profile": {
+            "protozoa": (2.0, 3.0),
+            "bacteria": (2.0, 3.0),
+            "virus": (1.0, 2.0),
+        },
+        "operability": "Moderate — pressurisation system, float removal",
+        "energy_class": "moderate",
+        "chemical_class": "moderate",
+        "footprint_class": "moderate",
+    },
     "E": {
         "label": "Enhanced Coagulation + Biofiltration",
         "philosophy": (
@@ -427,7 +462,7 @@ def _evaluate_high_rate_clarifier(key: str, inputs: SourceWaterInputs) -> Archet
         aa.exclusion_reasons = [
             f"EXCLUDED: Algal cell count {inputs.algal_cells_per_ml:,.0f} cells/mL exceeds the range of "
             f"{name} ({HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} cells/mL). "
-            "DAF (Archetype D) is the clarification technology above this count."
+            "Flotation (DAF, Archetype D, or DAFF, Archetype K) is the clarification technology above this count."
         ]
         aa.viable = False
         aa.inclusion_rationale = []
@@ -545,6 +580,33 @@ def _evaluate_archetype_D(inputs: SourceWaterInputs, classification: Classificat
     aa.flags = flags
     aa.exclusion_reasons = excl
     aa.viable = len(excl) == 0
+    return aa
+
+
+def _evaluate_archetype_K(inputs: SourceWaterInputs, classification: ClassificationResult) -> ArchetypeAssessment:
+    """DAFF: the DAF assessment, with the points that follow from flotation sitting over the filter."""
+    d = _evaluate_archetype_D(inputs, classification)
+    aa = ArchetypeAssessment(key="K", label=ARCHETYPES["K"]["label"], archetype_data=ARCHETYPES["K"])
+    import re
+    swap = lambda s: re.sub(r"\bDAF\b", "DAFF", s.replace(
+        "DAF is a viable clarification option.", "DAF is a viable option where a new filter block is being built."))
+    incl = [swap(s) for s in d.inclusion_rationale]
+    flags = [swap(s) for s in d.flags]
+    incl.append("DAFF does the work of DAF and the filters in one structure: no separate DAF cells or filter block.")
+    from .scorer import daf_solids_load
+    if daf_solids_load(inputs) != "normal":
+        flags.append("Nothing sits between flotation and the filter bed in a DAFF cell: turbidity events "
+                     "load the filter directly and shorten runs. DAF ahead of separate filters has more buffer.")
+    if inputs.is_retrofit:
+        flags.append("Retrofit: DAFF can only be fitted into open gravity filter cells with enough depth above "
+                     "the media for the flotation zone. It cannot use pressure filters, so with those it is a "
+                     "new-plant option.")
+    flags.append("DAFF couples flotation to filtration: confirm the filter rate, the recycle through the bed "
+                 "and float removal by flooding at pilot scale.")
+    aa.inclusion_rationale = incl
+    aa.flags = flags
+    aa.exclusion_reasons = list(d.exclusion_reasons)
+    aa.viable = d.viable
     return aa
 
 
@@ -826,6 +888,7 @@ def run_archetype_selection(inputs: SourceWaterInputs,
         "H": _evaluate_archetype_H,
         "I": _evaluate_archetype_I,
         "J": _evaluate_archetype_J,
+        "K": _evaluate_archetype_K,
     }
 
     for key, fn in assessors.items():
@@ -871,21 +934,24 @@ def run_archetype_selection(inputs: SourceWaterInputs,
     elif classification.primary_constraint == "algae_cyanobact":
         result.primary_recommendation = "D"
         if within_high_rate_algae_range(inputs):
-            # Inside 200,000 cells/mL, DAF, Densadeg and Actiflo all answer the algae
+            # Inside 200,000 cells/mL, DAF, DAFF, Densadeg and Actiflo all answer the algae
             # constraint: the highest scorer among them is preferred.
-            result.recommendation_candidates = [k for k in ("D", "C", "J")
+            result.recommendation_candidates = [k for k in ("D", "K", "C", "J")
                                                 if k in [a.key for a in result.viable_archetypes]]
             result.recommendation_rationale = (
                 "Algae and cyanobacteria are the dominant source water challenge. Within "
-                f"{HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} cells/mL, DAF, Densadeg and Actiflo all remove the cells "
+                f"{HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} cells/mL, DAF, DAFF, Densadeg and Actiflo all remove the cells "
                 "effectively, where conventional sedimentation does not, so the choice among them rests on "
-                "footprint, the DAF building, polymer use, sludge and response to turbidity."
+                "footprint, the flotation building, polymer use, sludge and response to turbidity."
             )
         else:
+            # Above the range only flotation remains: DAF ahead of filters, or DAFF.
+            result.recommendation_candidates = [k for k in ("D", "K")
+                                                if k in [a.key for a in result.viable_archetypes]]
             result.recommendation_rationale = (
-                "DAF-led treatment is the preferred primary archetype: algae and cyanobacteria are the "
+                "Flotation is the preferred clarification: algae and cyanobacteria are the "
                 f"dominant source water challenge and the cell count is above the {HIGH_RATE_CLARIFIER_ALGAE_LIMIT:,} "
-                "cells/mL range of Densadeg and Actiflo."
+                "cells/mL range of Densadeg and Actiflo. DAF ahead of filters and DAFF both apply."
             )
     elif classification.primary_constraint == "nom_dbp":
         result.primary_recommendation = "E"

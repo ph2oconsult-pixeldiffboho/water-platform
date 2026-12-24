@@ -75,7 +75,7 @@ def main():
         (ROOT / "tests/test_aquapoint_capacity_hbt.py",
          "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits (9 tests)", False),
         (ROOT / "tests/test_aquapoint_clarifier_options.py",
-         "AquaPoint clarifiers: Densadeg and Actiflo separate, level with DAF on algae to 200,000 cells/mL, DAF building (7 tests)", False),
+         "AquaPoint clarifiers: Densadeg and Actiflo separate, level with DAF on algae to 200,000 cells/mL, DAF building, DAFF as a fourth option (9 tests)", False),
         (ROOT / "tests/test_biopoint_no_prices.py",
          "BioPoint decisions rest on quantities only: no result depends on a price input (11 tests)", False),
         (ROOT / "tests/test_biopoint_boq.py",

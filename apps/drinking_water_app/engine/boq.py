@@ -56,6 +56,8 @@ class DWBasis:
     densadeg_swd_m: float = 6.0
     daf_building_area_factor: float = 1.4         # building floor area over DAF cell plan area
     daf_building_eaves_m: float = 7.0
+    daff_rate_m_h: float = 10.0                   # on flow including recycle, with one cell out of service
+    daff_box_depth_m: float = 5.5                 # underdrain to top of wall: filter box plus the flotation zone
     actiflo_rise_m_h: float = 40.0
     actiflo_detention_min: float = 10.0
     actiflo_swd_m: float = 6.0
@@ -144,6 +146,8 @@ class DWBasis:
             "substitute the supplier's rate if one is selected.",
             f"DAF: {self.daf_loading_m_h:g} m/h on flow including {self.daf_recycle_fraction:.0%} recycle, saturator at "
             f"{self.daf_saturator_kpa:g} kPa, housed in a building of {self.daf_building_area_factor:g} x the cell plan area. "
+            f"DAFF: {self.daff_rate_m_h:g} m/h through the bed on flow including recycle, with one cell out of service; "
+            f"cell {self.daff_box_depth_m:g} m deep; media and washing as the rapid gravity filters; housed as DAF. "
             f"Densadeg: {self.densadeg_rise_m_h:g} m/h over the lamella, {self.densadeg_detention_min:g} min detention. "
             f"Ballasted clarification: {self.actiflo_rise_m_h:g} m/h rise, "
             f"{self.actiflo_detention_min:g} min total detention.",
@@ -189,7 +193,7 @@ EXCLUSIONS = [
     "Cable, cable ladder and conduit, earthing, lightning protection, lighting and small power installation",
     "High-voltage supply, network connection and supply authority works",
     "Control software, configuration, telemetry and integration with existing systems",
-    "Buildings other than a DAF building: filter gallery, membrane hall, chemical building, ozone and UV rooms, control room, laboratory, amenities",
+    "Buildings other than a DAF or DAFF building: filter gallery, membrane hall, chemical building, ozone and UV rooms, control room, laboratory, amenities",
     "Chemical bunding, delivery bays, safety showers and ventilation",
     "Walkways, handrails, covers, launders, weirs, baffles and access platforms",
     "Final disposal of sludge, brine and other residuals",
@@ -408,6 +412,64 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             boq.process_assumptions.append(
                 "DAF is housed in a building. Its floor, roof, cladding and frame are measured; "
                 "foundations, lighting and fit-out are not.")
+
+        elif t == "daff":
+            # Flotation over filtration: the cell is the clarifier and the filter, sized by the filter rate.
+            q_tot = qh * (1.0 + b.daf_recycle_fraction)
+            area_req = q_tot / b.daff_rate_m_h
+            n = _n_with_one_out(area_req, b.rgf_max_cell_m2, b.rgf_min_filters)
+            cell = area_req / (n - 1)
+            add("B", "DAFF cells: flotation and filtering area installed", n * cell, "m²",
+                f"{L}; {n} cells of {cell:.0f} m²; {b.daff_rate_m_h:g} m/h including {b.daf_recycle_fraction:.0%} recycle "
+                "with one cell out of service")
+            rect("DAFF cells (flotation zone over filter bed)", n, cell, b.daff_box_depth_m - cb.freeboard_m, L, "cells", lw=2.0)
+            add("C", "Filter underdrain floor (nozzles or blocks)", n * cell, "m²", L)
+            add("C", "Filter media: anthracite, first fill", n * cell * b.rgf_anthracite_m, "m³", f"{L}; {b.rgf_anthracite_m:g} m deep")
+            add("C", "Filter media: sand, first fill", n * cell * b.rgf_sand_m, "m³", f"{L}; {b.rgf_sand_m:g} m deep")
+            add("C", "Recycle nozzle headers", n, "No.", f"{L}; one per cell, above the bed")
+            add("C", "Float removal weirs and flushing channels", n, "No.", f"{L}; one per cell; float removed by flooding")
+            add("C", "Actuated cell valves", n * 8, "No.",
+                f"{L}; eight per cell: inlet, outlet, backwash, washwater outlet, air, filter-to-waste, recycle, float flush")
+            n_valves += n * 8
+            motor("Recycle pumps", 1, 1, _pump_kw(qh * b.daf_recycle_fraction, b.daf_saturator_kpa / 9.81, b.pump_efficiency), L,
+                  detail=f"{qh * b.daf_recycle_fraction:,.0f} m³/h at {b.daf_saturator_kpa:g} kPa")
+            add("C", "Air saturators", 2, "No.", f"{L}; 1 duty + 1 standby, {b.daf_saturator_kpa:g} kPa")
+            motor("Air compressors", 1, 1, 5.5 / b.motor_margin, L, vsd=False)
+            q_bw = cell * b.rgf_backwash_rate_m_h
+            motor("Backwash pumps", 1, 1, _pump_kw(q_bw, b.rgf_backwash_head_m, b.pump_efficiency), L,
+                  detail=f"{q_bw:,.0f} m³/h at {b.rgf_backwash_head_m:g} m", absorbed_avg=0.0)
+            air = cell * b.rgf_air_scour_m_h
+            motor("Air scour blowers", 1, 1, adiabatic_blower_kw(air, b.rgf_air_scour_kpa, b.blower_efficiency), L,
+                  vsd=False, detail=f"{air:,.0f} Nm³/h at {b.rgf_air_scour_kpa:g} kPa", absorbed_avg=0.0)
+            v_wash = q_bw * b.rgf_backwash_minutes / 60.0
+            rect("Backwash water tank", 1, 2.0 * v_wash / 4.0, 4.0, L, "tank", extra="two washes")
+            rect("Washwater recovery tank", 1, 2.0 * v_wash / 4.0, 4.0, L, "tank", extra="two washes; also receives flooded float")
+            motor("Washwater return pumps", 1, 1, _pump_kw(max(v_wash / 4.0, 5.0), 10.0, b.pump_efficiency), L,
+                  detail="one wash returned over 4 h at 10 m", absorbed_avg=0.0)
+            washwater_m3_d += n * 24.0 / b.rgf_run_hours * v_wash
+            instruments += [("Filtered water turbidity meters", n, "one per cell"),
+                            ("Cell level transmitters", n, "one per cell"),
+                            ("Cell headloss transmitters", n, "one per cell"),
+                            ("Cell outlet flow meters", n, "one per cell"),
+                            ("Backwash flow meter", 1, "backwash main"),
+                            ("Recycle flow meter", 1, "recycle main")]
+            # DAFF is housed, and the building covers the whole filter floor.
+            cells_plan = n * cell
+            floor = cells_plan * b.daf_building_area_factor
+            side = math.sqrt(floor / 2.0)                       # 2:1 plan
+            perimeter = 2.0 * (2.0 * side + side)
+            add("E", "DAFF building: floor area", floor, "m²",
+                f"{L}; {b.daf_building_area_factor:g} x the cell plan area of {cells_plan:,.0f} m², for walkways and pipe gallery")
+            add("E", "DAFF building: roof", floor, "m²", "portal frame, insulated sheeting")
+            add("E", "DAFF building: wall cladding", perimeter * b.daf_building_eaves_m, "m²",
+                f"{b.daf_building_eaves_m:g} m eaves, {2 * side:.0f} m x {side:.0f} m plan")
+            add("E", "DAFF building: structural steel frame", floor * 0.045, "t", "45 kg per m² of floor")
+            add("C", "DAFF building ventilation system", 1, "No.", f"{L}; humid atmosphere over the cells")
+            add("C", "DAFF building overhead crane or monorail", 1, "No.", f"{L}; valve and nozzle maintenance")
+            boq.process_assumptions.append(
+                "DAFF is housed in a building over all the cells. Its floor, roof, cladding and frame are measured; "
+                "foundations, lighting and fit-out are not. The water used to flood the float off is not included "
+                "in the washwater volume.")
 
         elif t == "densadeg":
             area = qh / b.densadeg_rise_m_h
@@ -699,7 +761,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     if "soda_ash" in chems:
         soft_mg_l += b.soda_sludge_factor * float(chems["soda_ash"].get("dose_mg_L", 0) or 0)
     produces_sludge = any(t in techs for t in ("coagulation_flocculation", "daf", "sedimentation", "actiflo_carb",
-                                              "densadeg", "actiflo",
+                                              "densadeg", "actiflo", "daff",
                                               "rapid_gravity_filtration", "chemical_softening"))
     solids_kg_d = (solids_mg_l + soft_mg_l) * q_feed_avg if produces_sludge else 0.0   # mg/L × ML/d = kg/d
     cake_ds = b.softening_cake_ds_pct if soft_mg_l > solids_mg_l else b.cake_ds_pct

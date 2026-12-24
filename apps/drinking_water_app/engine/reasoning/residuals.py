@@ -190,6 +190,7 @@ ARCHETYPE_RESIDUALS = {
     "C": ["clarifier_sludge", "filter_backwash"],
     "J": ["clarifier_sludge", "filter_backwash"],
     "D": ["daf_float", "filter_backwash"],
+    "K": ["daf_float", "filter_backwash"],
     "E": ["clarifier_sludge", "filter_backwash", "spent_gac_bac"],
     "F": ["lime_sludge", "filter_backwash"],
     "G": ["clarifier_sludge", "filter_backwash", "spent_gac_bac"],

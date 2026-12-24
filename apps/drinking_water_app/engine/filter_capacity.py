@@ -28,13 +28,14 @@ from .solids import SolidsBasis, coagulation_solids_mg_l
 
 CLARIFIERS = ("sedimentation", "daf", "densadeg", "actiflo", "actiflo_carb", "chemical_softening")
 FILTER_KEY = "rapid_gravity_filtration"
+DAFF_KEY = "daff"            # flotation over the filter bed: the cell is clarifier and filter
 
 
 @dataclass
 class CapacityBasis:
     # share of the coagulation solids that passes each clarifier to the filters
     clarifier_carryover: Dict[str, float] = field(default_factory=lambda: {
-        "sedimentation": 0.10, "daf": 0.08, "densadeg": 0.08, "actiflo": 0.08, "actiflo_carb": 0.05,
+        "sedimentation": 0.10, "daf": 0.08, "daff": 0.08, "densadeg": 0.08, "actiflo": 0.08, "actiflo_carb": 0.05,
         "chemical_softening": 0.10})
     wash_minutes_offline: float = 30.0         # a filter is out of service this long per wash
     filters_per_wash_system: int = 12          # one wash at a time for each 12 filters
@@ -54,11 +55,13 @@ class CapacityBasis:
         ]
 
 
-def _filters_from_basis(flow_ml_d: float, peak_factor: float, dw_basis: Any, cb: CapacityBasis) -> Dict[str, Any]:
+def _filters_from_basis(flow_ml_d: float, peak_factor: float, dw_basis: Any, cb: CapacityBasis,
+                        daff: bool = False) -> Dict[str, Any]:
     """The filters the bill of quantities would build for this flow."""
     from .boq import _n_with_one_out
     qh = flow_ml_d * peak_factor * 1000.0 / 24.0
-    area_req = qh / dw_basis.rgf_rate_m_h
+    area_req = (qh * (1.0 + dw_basis.daf_recycle_fraction) / dw_basis.daff_rate_m_h if daff
+                else qh / dw_basis.rgf_rate_m_h)
     n = _n_with_one_out(area_req, dw_basis.rgf_max_cell_m2, dw_basis.rgf_min_filters)
     cell = area_req / (n - 1)
     return {
@@ -88,7 +91,9 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
                            basis: Optional[CapacityBasis] = None) -> Optional[Dict[str, Any]]:
     """None where the train has no granular filters. Otherwise the capacity result as a dict."""
     techs = list(inputs.get("selected_technologies") or [])
-    if FILTER_KEY not in techs:
+    # A DAFF cell is assessed as the filter where the train has no separate filters after it.
+    daff = DAFF_KEY in techs and FILTER_KEY not in techs
+    if FILTER_KEY not in techs and not daff:
         return None
     try:
         from ..filter_comparator.engine import solids_forward as S
@@ -105,13 +110,21 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
     chems = (results.get("chemical_use") or {}).get("chemicals", {})
     total, parts = coagulation_solids_mg_l(inputs.get("source_water") or {}, chems, SolidsBasis.from_dw_basis(dw_basis))
 
-    before = techs[:techs.index(FILTER_KEY)]
-    clarifier = next((t for t in reversed(before) if t in CLARIFIERS), None)
+    if daff:
+        clarifier = DAFF_KEY                                      # the flotation zone above the bed
+    else:
+        before = techs[:techs.index(FILTER_KEY)]
+        clarifier = next((t for t in reversed(before) if t in CLARIFIERS + (DAFF_KEY,)), None)
     share = cb.clarifier_carryover.get(clarifier, 1.0) if clarifier else 1.0
     to_filters = total * share
+    # In a DAFF cell the recycle passes through the bed as well: more flow, the same solids.
+    through = 1.0 + (dw_basis.daf_recycle_fraction if daff else 0.0)
 
     described = inputs.get("existing_filters")
-    f = dict(described, source="existing filters as described") if described else _filters_from_basis(flow, peak, dw_basis, cb)
+    f = (dict(described, source="existing filters as described") if described and not daff
+         else _filters_from_basis(flow, peak, dw_basis, cb, daff=daff))
+    if daff:
+        f["source"] = "DAFF cells sized by the bill of quantities"
     n, area = int(f["number"]), float(f["area_m2"])
     head = float(f.get("available_head_m") or cb.available_head_m)
     wash_h = cb.wash_minutes_offline / 60.0
@@ -130,12 +143,13 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
     if demand <= 0 or n <= 0 or area <= 0:
         out.update(status="not assessed", summary="Filter capacity not assessed: no flow or no filter area.")
         return out
-    rate = demand * 1000.0 / 24.0 / (n * area)
+    rate = demand * through * 1000.0 / 24.0 / (n * area)
     if to_filters <= 0.05:
         out.update(status="adequate", filtration_rate_m_h=round(rate, 2), run_h=None, net_output_ML_d=round(demand, 1),
                    demand_met_pct=100.0, summary="Negligible solids reach the filters.")
         return out
-    r = S.assess_solids_forward(_comparator_filter(f, cb), demand, to_filters, available_head=head)["modes"]["N"]
+    r = S.assess_solids_forward(_comparator_filter(f, cb), demand * through, to_filters / through,
+                                available_head=head)["modes"]["N"]
     if r.get("infeasible"):
         out.update(status="not assessed", filtration_rate_m_h=round(rate, 2),
                    summary="Filter capacity not assessed: " + str(r.get("reason", "the filter model could not run")) + ".")
@@ -143,13 +157,14 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
     run_h = float(r["run_h"])
     needed = n * 24.0 / (run_h + wash_h)
     washes = min(needed, wash_capacity)
-    gross = min(washes * run_h * rate * area / 1000.0, demand)
+    gross = min(washes * run_h * rate * area / 1000.0 / through, demand)
     net = gross - washes * wash_m3 / 1000.0
     washwater_pct = 100.0 * washes * wash_m3 / 1000.0 / gross if gross > 0 else 0.0
     limited = needed > wash_capacity + 1e-6
     met = max(0.0, min(100.0, 100.0 * net / demand))
     status = "output limited" if limited else ("washwater high" if washwater_pct > cb.washwater_high_pct else "adequate")
-    where = "direct filtration" if not clarifier else f"after {clarifier.replace('_', ' ')}"
+    where = ("direct filtration" if not clarifier else "below the flotation zone of the DAFF cell" if daff
+             else f"after {clarifier.replace('_', ' ')}")
     if limited:
         summary = (f"Filters limit output to about {net:,.0f} ML/d, {met:.0f}% of the {demand:,.0f} ML/d required. "
                    f"With {to_filters:.1f} mg/L of solids reaching the filters ({where}) runs last {run_h:.1f} hours, "

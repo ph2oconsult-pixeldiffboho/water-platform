@@ -26,6 +26,8 @@ ARCHETYPE_TECH_HINTS = {
           "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
     "D": ["screening", "coagulation_flocculation", "daf",
           "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
+    "K": ["screening", "coagulation_flocculation", "daff",
+          "uv_disinfection", "chlorination", "sludge_thickening"],
     "E": ["screening", "coagulation_flocculation", "sedimentation",
           "rapid_gravity_filtration", "bac", "uv_disinfection", "chlorination", "sludge_thickening"],
     "F": ["coagulation_flocculation", "chemical_softening", "sedimentation",
