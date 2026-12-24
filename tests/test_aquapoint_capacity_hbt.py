@@ -308,6 +308,58 @@ def test_manganese_target_ladder():
         assert not at.exception, (page, [str(e.value)[:300] for e in at.exception])
 
 
+def test_manganese_on_coated_media_holds_a_floor():
+    from apps.drinking_water_app.engine.constants import MANGANESE_COATED_MEDIA as CM
+    from apps.drinking_water_app.engine.calculations import assess_treatment_performance as perf
+    assert (CM["floor_ug_l"], CM["min_free_chlorine_mg_l"], CM["min_prefilter_ph"], CM["min_ebct_min"]) == (1.0, 0.25, 6.9, 5.5)
+    coated = ["coagulation_flocculation", "sedimentation", "pre_filter_chlorination", "rapid_gravity_filtration", "chlorination"]
+    plain = [x for x in coated if x != "pre_filter_chlorination"]
+    mn = lambda r: r["manganese_ladder"]["predicted_ug_l"]
+    # the floor does not move with the raw load; without chlorine ahead of the filters removal is a fraction
+    floors = [mn(perf(dict(POOR, manganese_mg_l=raw), coated)) for raw in (0.04, 0.11, 0.67, 1.4)]
+    assert floors == [1.0, 1.0, 1.0, 1.0]
+    fractions = [mn(perf(dict(POOR, manganese_mg_l=raw), plain)) for raw in (0.04, 0.11, 0.67, 1.4)]
+    assert fractions == sorted(fractions) and fractions[-1] > 100 * fractions[0] / 4 and fractions[0] > 10
+    assert mn(perf(dict(POOR, manganese_mg_l=0.0005), coated)) < 1.0             # never above what came in
+    r = perf(dict(POOR, manganese_mg_l=0.67), coated)
+    rem = r["manganese_removal"]
+    assert rem["mode"] == "coated media" and rem["conditions_checked"] is False and "assumed met" in rem["note"]
+    assert r["advisories"] == [] and r["manganese_ladder"]["lowest_rung_met"]["limit_ug_l"] == 10.0   # not 0.4
+    ok = perf(dict(POOR, manganese_mg_l=0.67), coated,
+              manganese_operating={"filtered_free_chlorine_min_mg_l": 0.4, "prefilter_ph_min": 7.1, "ebct_min": 7.0})
+    assert ok["manganese_removal"]["conditions_checked"] is True and mn(ok) == 1.0
+    # an operating minimum below its limit: upset, the floor is not held
+    for bad, word in (({"filtered_free_chlorine_min_mg_l": 0.05}, "free chlorine"), ({"prefilter_ph_min": 6.2}, "pH ahead"),
+                      ({"ebct_min": 3.0}, "contact time")):
+        up = perf(dict(POOR, manganese_mg_l=0.67), coated, manganese_operating=bad)
+        assert up["manganese_removal"]["mode"] == "coated media, upset" and word in up["manganese_removal"]["failed"][0]
+        assert mn(up) == up["manganese_removal"]["fixed_fraction_ug_l"] > 50
+        assert "brief minimums" in up["advisories"][0]
+    # a biological filter downstream rules the mechanism out
+    assert perf(dict(POOR, manganese_mg_l=0.67), coated[:4] + ["bac", "chlorination"])["manganese_removal"]["mode"] == "fixed fractions"
+    # dissolved share given: particulate manganese goes with the turbidity
+    all_dissolved = perf(dict(POOR, manganese_mg_l=0.67), plain)
+    mostly_particulate = perf(dict(POOR, manganese_mg_l=0.67, manganese_soluble_mg_l=0.08), plain)
+    assert mn(mostly_particulate) < 0.25 * mn(all_dissolved)
+    assert "manganese_soluble_mg_l" not in mostly_particulate["predicted_quality"]
+    assert "particulate manganese removed with the turbidity" in mostly_particulate["manganese_removal"]["note"]
+    assert "taken as dissolved" in all_dissolved["manganese_removal"]["note"]
+    assert mn(perf(dict(POOR, manganese_mg_l=0.67, manganese_soluble_mg_l=-1.0), plain)) == mn(all_dissolved)
+    # through the full analysis and the pages
+    full = _res(coated + ["sludge_thickening"], dict(POOR, manganese_mg_l=0.67), manganese_operating={"filtered_free_chlorine_min_mg_l": 0.1})
+    assert full["treatment_performance"]["manganese_removal"]["mode"] == "coated media, upset"
+    for page, text in (("page_01_project_setup.py", "manganese_operating"), ("page_02_source_water.py", "manganese_soluble_mg_l"),
+                       ("page_04_results.py", "manganese_removal"), ("page_05_report.py", "manganese_removal")):
+        assert text in (ROOT / "apps/drinking_water_app/pages" / page).read_text(), page
+    from streamlit.testing.v1 import AppTest
+    for page in ("project_setup", "source_water", "results", "report"):
+        at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+        at.session_state["ap_page"] = page
+        at.session_state["manganese_operating"] = {"filtered_free_chlorine_min_mg_l": 0.1, "prefilter_ph_min": 7.0, "ebct_min": 6.0}
+        at.run()
+        assert not at.exception, (page, [str(e.value)[:300] for e in at.exception])
+
+
 def test_taste_and_odour_is_a_contingency_where_cyanobacteria_are_confirmed():
     bloom = dict(source_type="reservoir", turbidity_median_ntu=3.0, turbidity_p95_ntu=6.0, turbidity_p99_ntu=10.0,
                  algae_risk="confirmed_bloom", cyanobacteria_confirmed=True, algal_cells_per_ml=50_000.0)

@@ -181,6 +181,14 @@ def render():
                 help="P95 or adverse design alkalinity. Leave 0 if not measured."
             )
             source_water["alkalinity_p95_mg_l"] = a_p95 if a_p95 > 0 else -1.0
+        mn_sol = st.number_input(
+            "Dissolved manganese (mg/L)", min_value=0.0, max_value=5.0,
+            value=float(source_water.get("manganese_soluble_mg_l", -1) if source_water.get("manganese_soluble_mg_l", -1) >= 0 else 0.0),
+            step=0.005, format="%.3f", key="sw_manganese_soluble",
+            help="The dissolved part of the manganese entered above. Particulate manganese is removed with the "
+                 "turbidity; dissolved manganese needs oxidation. Leave 0 if not measured: all of it is then "
+                 "taken as dissolved.")
+        source_water["manganese_soluble_mg_l"] = mn_sol if mn_sol > 0 else -1.0
     st.session_state["source_water"] = source_water
 
     # ── Source Water Summary & Risk Flags ─────────────────────────────────────────

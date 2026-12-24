@@ -48,6 +48,7 @@ def _calc_inputs() -> dict:
         "filter_turbidity_monitoring": st.session_state.get("filter_turbidity_monitoring", "individual_online"),
         "existing_filters":         st.session_state.get("existing_filters"),
         "manganese_target_ug_l":    st.session_state.get("manganese_target_ug_l"),
+        "manganese_operating":      st.session_state.get("manganese_operating"),
     }
 
 
@@ -99,6 +100,9 @@ def _render_manganese_ladder(results: dict) -> None:
         st.dataframe(pd.DataFrame([{"Target": r["label"] + (" (chosen)" if r["is_target"] else ""),
                                     "µg/L": r["limit_ug_l"], "Met": "Yes" if r["met"] else "No"}
                                    for r in lad["rungs"]]), use_container_width=True, hide_index=True)
+        _rem = (results.get("treatment_performance") or {}).get("manganese_removal")
+        if _rem:
+            st.caption(f"**How it is removed ({_rem['mode']}).** {_rem['note']}")
         st.caption(lad["note"])
 
 

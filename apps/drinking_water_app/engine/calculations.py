@@ -17,7 +17,7 @@ from .constants import (
     MCA_ENERGY_BEST_KWH_ML, MCA_ENERGY_WORST_KWH_ML, MCA_CO2_BEST_KG_KL, MCA_CO2_WORST_KG_KL,
     MCA_WQ_COMPLIANCE_POINTS, MCA_WQ_MARGIN_POINTS, MCA_WQ_DISINFECTION_POINTS,
     ADWG_GUIDELINES, MANGANESE_OXIDATION_STEPS, MANGANESE_TARGET_LADDER_UG_L,
-    MANGANESE_DEFAULT_TARGET_UG_L, MANGANESE_ULTRA_LOW_UG_L,
+    MANGANESE_DEFAULT_TARGET_UG_L, MANGANESE_ULTRA_LOW_UG_L, MANGANESE_COATED_MEDIA,
     SOURCE_WATER_QUALITY_PARAMS,
 )
 
@@ -157,8 +157,68 @@ def manganese_ladder(predicted_mg_l: float, selected_technologies: list, target_
                      "low-level analysis (ICP-MS) on the plant.")}
 
 
+def manganese_removal(raw_total_mg_l: float, raw_soluble_mg_l, fraction_model_mg_l: float,
+                      particle_fraction_remaining: float, selected_technologies: list,
+                      operating: dict = None) -> dict:
+    """
+    Treated manganese, by the mechanism the train provides.
+
+    coated media   Free chlorine ahead of granular filters (no biological filter): the oxide-coated
+                   media holds a floor (MANGANESE_COATED_MEDIA) whatever the raw load. Where the
+                   operating minimums are given and one is below its limit, the mode is upset and
+                   the fixed-fraction estimate applies instead.
+    fixed fraction Otherwise the removal fractions of the steps in the train. Where the dissolved
+                   share of the raw manganese is given, those fractions apply to the dissolved part
+                   and the particulate part is removed with the turbidity.
+
+    operating: {"prefilter_ph_min", "filtered_free_chlorine_min_mg_l", "ebct_min"}, each optional.
+    """
+    cm = MANGANESE_COATED_MEDIA
+    total = max(0.0, float(raw_total_mg_l or 0.0))
+    split = raw_soluble_mg_l is not None and raw_soluble_mg_l >= 0
+    soluble = min(total, float(raw_soluble_mg_l)) if split else total
+    particulate = total - soluble
+    fraction_left = (fraction_model_mg_l / total) if total > 0 else 0.0
+    fixed = soluble * fraction_left + particulate * min(fraction_left, max(0.0, particle_fraction_remaining))
+    out = {"mode": "fixed fractions", "raw_total_ug_l": round(total * 1000, 2), "raw_soluble_ug_l": round(soluble * 1000, 2),
+           "soluble_measured": split, "floor_ug_l": None, "conditions": [], "conditions_checked": False,
+           "failed": [], "treated_mg_l": fixed, "fixed_fraction_ug_l": round(fixed * 1000, 2),
+           "note": ("Dissolved manganese by the removal fractions of the steps in the train"
+                    + ("; particulate manganese removed with the turbidity." if split and particulate > 0 else
+                       ". The dissolved share of the raw manganese is not given, so all of it is taken as dissolved."))}
+    filters = [t for t in selected_technologies if t in ("rapid_gravity_filtration", "daff")]
+    coated = "pre_filter_chlorination" in selected_technologies and filters and "bac" not in selected_technologies
+    if not coated:
+        return out
+    op = operating or {}
+    checks = [("filtered water free chlorine, minimum", op.get("filtered_free_chlorine_min_mg_l"), cm["min_free_chlorine_mg_l"], "mg/L"),
+              ("pH ahead of the filters, minimum", op.get("prefilter_ph_min"), cm["min_prefilter_ph"], ""),
+              ("contact time in the media", op.get("ebct_min"), cm["min_ebct_min"], "min")]
+    given = [c for c in checks if c[1] not in (None, 0, 0.0)]
+    failed = [f"{name} {value:g}{' ' + unit if unit else ''} against {limit:g}" for name, value, limit, unit in given if value < limit]
+    out["conditions"] = [f"{name} at or above {limit:g}{' ' + unit if unit else ''}" for name, _v, limit, unit in checks]
+    out["conditions_checked"] = len(given) == len(checks)
+    out["failed"] = failed
+    out["floor_ug_l"] = cm["floor_ug_l"]
+    if failed:
+        out["mode"] = "coated media, upset"
+        out["note"] = ("Oxide-coated media with free chlorine ahead of the filters, but stressed: " + "; ".join(failed)
+                       + ". The floor is not held, and the fixed-fraction estimate applies. Control chlorine and pH "
+                         "on their brief minimums, not their daily averages.")
+        return out
+    out["mode"] = "coated media"
+    out["treated_mg_l"] = min(fixed, total, cm["floor_ug_l"] / 1000.0)
+    out["note"] = (f"Oxide-coated media with free chlorine ahead of the filters holds about {cm['floor_ug_l']:g} ug/L whatever "
+                   "the raw load, provided: " + "; ".join(out["conditions"]) + ". "
+                   + ("These are met on the values given." if out["conditions_checked"] else
+                      "Not all of these were given, so they are assumed met: confirm them, on their brief minimums "
+                      "and not their daily averages.")
+                   + " New media takes weeks to months to build its coating.")
+    return out
+
+
 def assess_treatment_performance(source_water: dict, selected_technologies: list,
-                                 manganese_target_ug_l: float = None) -> dict:
+                                 manganese_target_ug_l: float = None, manganese_operating: dict = None) -> dict:
     """
     Estimate treated water quality and ADWG compliance likelihood
     for the selected treatment train.
@@ -327,6 +387,17 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
             predicted["manganese_mg_l"] = mn_current * (1 - 0.30)  # reduced credit
         # (full credit already applied in main loop via removal_efficacy)
 
+    # 3. Mechanism: oxide-coated media holds a floor; particulate manganese goes with the turbidity.
+    predicted.pop("manganese_soluble_mg_l", None)
+    mn_removal = None
+    if "manganese_mg_l" in source_water:
+        _turb_raw = source_water.get("turbidity_ntu") or 0.0
+        _particles_left = (predicted.get("turbidity_ntu", _turb_raw) / _turb_raw) if _turb_raw > 0 else 1.0
+        mn_removal = manganese_removal(source_water.get("manganese_mg_l"), source_water.get("manganese_soluble_mg_l"),
+                                       predicted.get("manganese_mg_l", 0.0), _particles_left,
+                                       selected_technologies, manganese_operating)
+        predicted["manganese_mg_l"] = mn_removal.pop("treated_mg_l")
+
     # ── End Mn adjustments ────────────────────────────────────────────────────
 
     # Disinfection: UV and Cl effectively remove microbial risk (track as qualitative)
@@ -364,6 +435,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
                    "(ADWG, 2025), so discoloured water is likely. "))
         text += ("The train has no manganese oxidation step: add permanganate pre-oxidation or chlorine ahead "
                  "of the filters, since filters remove only oxidised manganese." if not oxidised else
+                 mn_removal["note"] if mn_removal and mn_removal["mode"] == "coated media, upset" else
                  "Review the oxidant dose and contact time of the manganese oxidation step.")
         advisories.append(text)
 
@@ -427,6 +499,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         "filtered_turbidity_ntu": None if filtered_turbidity is None else round(filtered_turbidity, 3),
         "advisories": advisories,
         "manganese_ladder": mn_ladder,
+        "manganese_removal": mn_removal,
     }
 
 
@@ -1066,7 +1139,8 @@ def run_full_analysis(inputs: dict) -> dict:
 
     # 2. Treatment Performance & Water Quality
     results["treatment_performance"] = assess_treatment_performance(
-        source_water, selected_technologies, manganese_target_ug_l=inputs.get("manganese_target_ug_l"))
+        source_water, selected_technologies, manganese_target_ug_l=inputs.get("manganese_target_ug_l"),
+        manganese_operating=inputs.get("manganese_operating"))
 
     # 3. Energy
     results["energy"] = calculate_energy(plant_type, flow_ML_d, selected_technologies, electricity_cost)

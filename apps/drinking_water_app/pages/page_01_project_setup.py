@@ -138,6 +138,22 @@ def render():
             format_func=lambda v: f"{v:g} µg/L: " + next(r[2] for r in MANGANESE_TARGET_LADDER_UG_L if r[0] == v),
             help="The guideline values, then the lower targets utilities set at the plant to limit deposition "
                  "in the network and discoloured water complaints.")
+        with st.expander("Manganese on coated filter media (optional: where chlorine is dosed ahead of the filters)"):
+            from ..engine.constants import MANGANESE_COATED_MEDIA as _CM
+            st.caption("Oxide-coated media holds a low manganese floor while these minimums are kept. Enter the "
+                       "brief minimums, not daily averages. Leave 0 where not known: they are then assumed met.")
+            _op = dict(st.session_state.get("manganese_operating") or {})
+            _c1, _c2, _c3 = st.columns(3)
+            _op["filtered_free_chlorine_min_mg_l"] = _c1.number_input(
+                f"Filtered water free chlorine, minimum (mg/L; limit {_CM['min_free_chlorine_mg_l']:g})", 0.0, 5.0,
+                float(_op.get("filtered_free_chlorine_min_mg_l") or 0.0), 0.05, key="mn_op_cl")
+            _op["prefilter_ph_min"] = _c2.number_input(
+                f"pH ahead of the filters, minimum (limit {_CM['min_prefilter_ph']:g})", 0.0, 14.0,
+                float(_op.get("prefilter_ph_min") or 0.0), 0.1, key="mn_op_ph")
+            _op["ebct_min"] = _c3.number_input(
+                f"Contact time in the media (min; limit {_CM['min_ebct_min']:g})", 0.0, 60.0,
+                float(_op.get("ebct_min") or 0.0), 0.5, key="mn_op_ebct")
+            st.session_state["manganese_operating"] = _op
 
         # ── Existing filters (optional) ───────────────────────────────────
         with st.expander("Existing filters (optional: for the filter capacity check)"):

@@ -104,6 +104,10 @@ def _build_report_text(inputs: dict, results: dict) -> str:
                      + (f"Lowest target met: {_low['limit_ug_l']:g} µg/L ({_low['label'].lower()}). " if _low else "No target met. ")
                      + _mn["note"])
         lines.append("")
+        _rem = (results.get("treatment_performance") or {}).get("manganese_removal")
+        if _rem:
+            lines.append(f"**Manganese removal ({_rem['mode']}):** {_rem['note']}")
+            lines.append("")
     _lrv = results.get("lrv")
     if _lrv:
         lines.append(f"**Health-based targets ({_lrv['category_label']}):** "
