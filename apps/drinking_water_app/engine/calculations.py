@@ -16,7 +16,8 @@ from .constants import (
     MCA_DEFAULT_WEIGHTS,
     MCA_ENERGY_BEST_KWH_ML, MCA_ENERGY_WORST_KWH_ML, MCA_CO2_BEST_KG_KL, MCA_CO2_WORST_KG_KL,
     MCA_WQ_COMPLIANCE_POINTS, MCA_WQ_MARGIN_POINTS, MCA_WQ_DISINFECTION_POINTS,
-    ADWG_GUIDELINES, MANGANESE_OXIDATION_STEPS,
+    ADWG_GUIDELINES, MANGANESE_OXIDATION_STEPS, MANGANESE_TARGET_LADDER_UG_L,
+    MANGANESE_DEFAULT_TARGET_UG_L, MANGANESE_ULTRA_LOW_UG_L,
     SOURCE_WATER_QUALITY_PARAMS,
 )
 
@@ -124,7 +125,40 @@ def screen_technology_feasibility(plant_type: str, flow_ML_d: float, source_wate
 
 # ─── Water Quality Performance ────────────────────────────────────────────────────
 
-def assess_treatment_performance(source_water: dict, selected_technologies: list) -> dict:
+def manganese_ladder(predicted_mg_l: float, selected_technologies: list, target_ug_l: float = None) -> dict:
+    """
+    Where predicted treated manganese sits on the target ladder, against the target chosen.
+
+    The lowest rung (0.4 ug/L) is below what this screening model can resolve and below routine
+    laboratory detection: it is shown as met only where the prediction is at or below it and the
+    train has a manganese oxidation step, and always carries the note that it must be confirmed
+    by low-level analysis (ICP-MS) on the plant.
+    """
+    predicted = max(0.0, float(predicted_mg_l)) * 1000.0
+    oxidised = [t for t in selected_technologies if t in MANGANESE_OXIDATION_STEPS]
+    target = float(target_ug_l) if target_ug_l else MANGANESE_DEFAULT_TARGET_UG_L
+    rungs = []
+    for limit, key, label in MANGANESE_TARGET_LADDER_UG_L:
+        met = predicted <= limit + 1e-9
+        if limit <= MANGANESE_ULTRA_LOW_UG_L:
+            met = met and bool(oxidised)
+        rungs.append({"limit_ug_l": limit, "key": key, "label": label, "met": met,
+                      "is_target": abs(limit - target) < 1e-9})
+    met_rungs = [r for r in rungs if r["met"]]
+    missed = [r for r in rungs if not r["met"]]
+    target_label = next((r["label"] for r in rungs if r["is_target"]), f"{target:g} ug/L")
+    return {"predicted_ug_l": round(predicted, 2), "target_ug_l": target, "target_label": target_label,
+            "meets_target": predicted <= target + 1e-9 and (target > MANGANESE_ULTRA_LOW_UG_L or bool(oxidised)),
+            "lowest_rung_met": met_rungs[-1] if met_rungs else None,
+            "next_rung": missed[0] if missed else None,
+            "oxidation_steps": oxidised, "rungs": rungs,
+            "note": ("Predicted from fixed removal fractions: indicative only. Targets of 10 ug/L and below depend on "
+                     "oxidising dissolved manganese ahead of the filters, and 0.4 ug/L can only be confirmed by "
+                     "low-level analysis (ICP-MS) on the plant.")}
+
+
+def assess_treatment_performance(source_water: dict, selected_technologies: list,
+                                 manganese_target_ug_l: float = None) -> dict:
     """
     Estimate treated water quality and ADWG compliance likelihood
     for the selected treatment train.
@@ -333,6 +367,19 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
                  "Review the oxidant dose and contact time of the manganese oxidation step.")
         advisories.append(text)
 
+    # The operational ladder below the guideline values, and the target chosen on it.
+    mn_ladder = None
+    if "manganese_mg_l" in predicted:
+        mn_ladder = manganese_ladder(predicted["manganese_mg_l"], selected_technologies, manganese_target_ug_l)
+        if (not mn_ladder["meets_target"] and mn_ladder["target_ug_l"] < 50.0
+                and (not mn or mn.get("aesthetic_compliant", True))):
+            text = (f"Treated manganese is predicted at {mn_ladder['predicted_ug_l']:g} ug/L, above the target of "
+                    f"{mn_ladder['target_ug_l']:g} ug/L ({mn_ladder['target_label'].lower()}). ")
+            text += ("The train has no manganese oxidation step: add permanganate pre-oxidation or chlorine ahead "
+                     "of the filters, since filters remove only oxidised manganese." if not mn_ladder["oxidation_steps"] else
+                     "Review the oxidant dose, contact time and filter media condition of the manganese oxidation step.")
+            advisories.append(text)
+
     # ── CCPP calculation ───────────────────────────────────────────────────────
     # Calcium Carbonate Precipitation Potential (concept-stage LSI approximation)
     # Uses predicted (post-treatment) hardness and alkalinity
@@ -379,6 +426,7 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
         "ccpp": ccpp_result,
         "filtered_turbidity_ntu": None if filtered_turbidity is None else round(filtered_turbidity, 3),
         "advisories": advisories,
+        "manganese_ladder": mn_ladder,
     }
 
 
@@ -1017,7 +1065,8 @@ def run_full_analysis(inputs: dict) -> dict:
     )
 
     # 2. Treatment Performance & Water Quality
-    results["treatment_performance"] = assess_treatment_performance(source_water, selected_technologies)
+    results["treatment_performance"] = assess_treatment_performance(
+        source_water, selected_technologies, manganese_target_ug_l=inputs.get("manganese_target_ug_l"))
 
     # 3. Energy
     results["energy"] = calculate_energy(plant_type, flow_ML_d, selected_technologies, electricity_cost)

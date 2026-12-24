@@ -47,6 +47,7 @@ def _calc_inputs() -> dict:
         "adwg_source_category":     st.session_state.get("adwg_source_category", 0),
         "filter_turbidity_monitoring": st.session_state.get("filter_turbidity_monitoring", "individual_online"),
         "existing_filters":         st.session_state.get("existing_filters"),
+        "manganese_target_ug_l":    st.session_state.get("manganese_target_ug_l"),
     }
 
 
@@ -78,12 +79,27 @@ def _render_capacity_and_lrv(results: dict) -> None:
             st.warning(lrv["condition"]["message"])
         for _note in (results.get("treatment_performance") or {}).get("advisories", []):
             st.warning(_note)
+        _render_manganese_ladder(results)
         with st.expander("Log reduction by barrier (ADWG health-based targets basis)"):
             rows = [{"Barrier": b["barrier"], "Protozoa": b["protozoa"][1], "Virus": b["virus"][1],
                      "Bacteria": b["bacteria"][1], "Basis": b["basis"]} for b in lrv["barriers"]]
             rows.append({"Barrier": "Total credited", **{p.title(): lrv["credited_high"][p] for p in ("protozoa", "virus", "bacteria")}, "Basis": ""})
             rows.append({"Barrier": "Required", **{p.title(): lrv["required"][p] for p in ("protozoa", "virus", "bacteria")}, "Basis": lrv["category_label"]})
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+
+def _render_manganese_ladder(results: dict) -> None:
+    """Treated manganese against the target ladder: guideline values, then operational targets."""
+    import pandas as pd
+    lad = (results.get("treatment_performance") or {}).get("manganese_ladder")
+    if not lad:
+        return
+    with st.expander(f"Manganese: predicted {lad['predicted_ug_l']:g} µg/L against a target of "
+                     f"{lad['target_ug_l']:g} µg/L ({'met' if lad['meets_target'] else 'not met'})"):
+        st.dataframe(pd.DataFrame([{"Target": r["label"] + (" (chosen)" if r["is_target"] else ""),
+                                    "µg/L": r["limit_ug_l"], "Met": "Yes" if r["met"] else "No"}
+                                   for r in lad["rungs"]]), use_container_width=True, hide_index=True)
+        st.caption(lad["note"])
 
 
 def _render_boq(results: dict, letters: tuple, key: str, downloads: bool = True) -> None:

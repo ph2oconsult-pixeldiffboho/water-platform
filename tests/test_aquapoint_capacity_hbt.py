@@ -272,6 +272,42 @@ def test_manganese_health_and_aesthetic_guidelines():
     assert _res(WITH_DAF, GOOD)["treatment_performance"]["advisories"] == []
 
 
+def test_manganese_target_ladder():
+    from apps.drinking_water_app.engine.constants import MANGANESE_TARGET_LADDER_UG_L
+    from apps.drinking_water_app.engine.calculations import manganese_ladder
+    assert [r[0] for r in MANGANESE_TARGET_LADDER_UG_L] == [100.0, 50.0, 20.0, 10.0, 0.4]
+    # default target is the aesthetic guideline: results as before
+    r = _res(WITH_DAF, POOR)
+    lad = r["treatment_performance"]["manganese_ladder"]
+    assert lad["target_ug_l"] == 50.0 and lad["meets_target"] is False
+    assert abs(lad["predicted_ug_l"] - 1000 * 0.15 * 0.45) < 0.01
+    assert [x["met"] for x in lad["rungs"]] == [True, False, False, False, False]
+    assert lad["lowest_rung_met"]["key"] == "health" and lad["next_rung"]["key"] == "aesthetic"
+    assert len(r["treatment_performance"]["advisories"]) == 1                    # the aesthetic advisory only
+    # a lower target chosen: inside the guidelines is no longer enough
+    mid = dict(POOR, manganese_mg_l=0.06)
+    assert _res(WITH_DAF, mid)["treatment_performance"]["advisories"] == []      # 27 ug/L: inside 50
+    low = _res(WITH_DAF, mid, manganese_target_ug_l=10.0)["treatment_performance"]
+    assert low["manganese_ladder"]["meets_target"] is False and low["manganese_ladder"]["target_label"].startswith("Control of deposition")
+    assert "above the target of 10 ug/L" in low["advisories"][0] and "no manganese oxidation step" in low["advisories"][0]
+    ox = _res(["kmno4_pre_oxidation"] + WITH_DAF, mid, manganese_target_ug_l=10.0)["treatment_performance"]
+    assert ox["manganese_ladder"]["meets_target"] is True and ox["advisories"] == []
+    # 0.4 ug/L is never shown as met without an oxidation step, however low the prediction
+    assert manganese_ladder(0.0002, ["rapid_gravity_filtration"], 0.4)["meets_target"] is False
+    assert manganese_ladder(0.0002, ["pre_filter_chlorination", "rapid_gravity_filtration"], 0.4)["meets_target"] is True
+    assert "ICP-MS" in lad["note"]
+    for page, text in (("page_01_project_setup.py", "manganese_target_ug_l"), ("page_04_results.py", "_render_manganese_ladder"),
+                       ("page_05_report.py", "manganese_ladder")):
+        assert text in (ROOT / "apps/drinking_water_app/pages" / page).read_text(), page
+    from streamlit.testing.v1 import AppTest
+    for page in ("project_setup", "results", "report"):
+        at = AppTest.from_file(str(ROOT / "tests" / "support" / "aquapoint_harness.py"), default_timeout=300)
+        at.session_state["ap_page"] = page
+        at.session_state["manganese_target_ug_l"] = 10.0
+        at.run()
+        assert not at.exception, (page, [str(e.value)[:300] for e in at.exception])
+
+
 def test_taste_and_odour_is_a_contingency_where_cyanobacteria_are_confirmed():
     bloom = dict(source_type="reservoir", turbidity_median_ntu=3.0, turbidity_p95_ntu=6.0, turbidity_p99_ntu=10.0,
                  algae_risk="confirmed_bloom", cyanobacteria_confirmed=True, algal_cells_per_ml=50_000.0)

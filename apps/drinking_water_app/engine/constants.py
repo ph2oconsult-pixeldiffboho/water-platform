@@ -323,6 +323,21 @@ SOURCE_WATER_QUALITY_PARAMS = {
 MANGANESE_OXIDATION_STEPS = ("kmno4_pre_oxidation", "pre_filter_chlorination", "greensand_filtration",
                              "ozonation", "chemical_softening")
 
+# Treated water manganese targets, in µg/L, from the guideline values down to the operational
+# targets utilities set at the plant. The two guideline rungs are ADWG (fact sheet endorsed 2025).
+# The operational rungs are planning values from utility practice: manganese that passes the plant
+# accumulates in the network over years and is released as discoloured water, and UK utility
+# experience links complaint rates to how consistently treated water is held at very low levels.
+MANGANESE_TARGET_LADDER_UG_L = [
+    (100.0, "health", "Health guideline (ADWG)"),
+    (50.0, "aesthetic", "Aesthetic guideline at the customer's tap (ADWG)"),
+    (20.0, "operational", "Operational target at the plant"),
+    (10.0, "deposition", "Control of deposition and biofilm in the network"),
+    (0.4, "complaints", "Minimising discoloured water complaints"),
+]
+MANGANESE_DEFAULT_TARGET_UG_L = 50.0
+MANGANESE_ULTRA_LOW_UG_L = 0.4
+
 # ─── ADWG Drinking Water Guidelines (Australia) ─────────────────────────────────
 ADWG_GUIDELINES = {
     "turbidity_ntu": {"limit": 1.0, "unit": "NTU", "type": "aesthetic"},

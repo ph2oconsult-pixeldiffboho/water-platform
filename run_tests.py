@@ -73,7 +73,7 @@ def main():
         (ROOT / "tests/test_primary_clarifier_decision.py",
          "WaterPoint decides on primary clarifiers: five conditions, user overrule, no credit without digestion (8 tests)", False),
         (ROOT / "tests/test_aquapoint_capacity_hbt.py",
-         "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits, credit and manganese conditions (12 tests)", False),
+         "AquaPoint: filter capacity check, PACl, ADWG source categories and process credits, credit and manganese conditions, manganese target ladder (13 tests)", False),
         (ROOT / "tests/test_aquapoint_clarifier_options.py",
          "AquaPoint clarifiers: Densadeg and Actiflo separate, level with DAF on algae to 200,000 cells/mL, DAF building, DAFF as a fourth option (9 tests)", False),
         (ROOT / "tests/test_biopoint_no_prices.py",

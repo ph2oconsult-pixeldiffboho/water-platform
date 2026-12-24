@@ -129,6 +129,15 @@ def render():
             format_func=lambda k: {"individual_online": "Each filter, online, ≤0.2 NTU for 95% of the time",
                                    "combined_or_grab": "Combined filtrate or grab samples"}[k],
             help="Filtration earns a higher protozoa credit where every filter is monitored continuously.")
+        from ..engine.constants import MANGANESE_TARGET_LADDER_UG_L, MANGANESE_DEFAULT_TARGET_UG_L
+        _mn_opts = [r[0] for r in MANGANESE_TARGET_LADDER_UG_L]
+        _mn_cur = st.session_state.get("manganese_target_ug_l") or MANGANESE_DEFAULT_TARGET_UG_L
+        st.session_state["manganese_target_ug_l"] = st.selectbox(
+            "Treated water manganese target", _mn_opts,
+            index=_mn_opts.index(_mn_cur if _mn_cur in _mn_opts else MANGANESE_DEFAULT_TARGET_UG_L),
+            format_func=lambda v: f"{v:g} µg/L: " + next(r[2] for r in MANGANESE_TARGET_LADDER_UG_L if r[0] == v),
+            help="The guideline values, then the lower targets utilities set at the plant to limit deposition "
+                 "in the network and discoloured water complaints.")
 
         # ── Existing filters (optional) ───────────────────────────────────
         with st.expander("Existing filters (optional: for the filter capacity check)"):
