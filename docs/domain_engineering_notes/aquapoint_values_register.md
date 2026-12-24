@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-429 values in 9 groups. The basis of calculation document explains how they are used.
+430 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 199 |
 | score | 89 |
-| standard | 98 |
+| standard | 99 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -321,8 +321,9 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: greensand_rate_m_h | 12 |  | standard sizing rule, editable |
 | Sizing: greensand_bed_m | 0.75 |  | standard sizing rule, editable |
 | Sizing: greensand_max_vessel_dia_m | 3.5 |  | standard sizing rule, editable |
-| Sizing: gac_ebct_min | 10 |  | standard sizing rule, editable |
+| Sizing: gac_ebct_min | 15 |  | standard sizing rule, editable |
 | Sizing: bac_ebct_min | 15 |  | standard sizing rule, editable |
+| Sizing: carbon_ebct_all_in_service | yes |  | standard sizing rule, editable |
 | Sizing: carbon_loading_m_h | 10 |  | standard sizing rule, editable |
 | Sizing: carbon_bulk_density_kg_m3 | 450 |  | standard sizing rule, editable |
 | Sizing: carbon_box_freeboard_m | 2 |  | standard sizing rule, editable |

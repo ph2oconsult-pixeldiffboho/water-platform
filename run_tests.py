@@ -63,7 +63,7 @@ def main():
         (ROOT / "tests/test_aquapoint_costs_off.py",
          "AquaPoint costs off: non-cost scoring, quantities, no currency on pages (9 tests)", False),
         (ROOT / "tests/test_aquapoint_boq.py",
-         "AquaPoint bill of quantities: unit sizing, residuals units from the selected system, electrical, civil, filter gallery and controls, allowances for work not measured, sections by wall height or as entered, exports (18 tests)", False),
+         "AquaPoint bill of quantities: unit sizing, residuals units from the selected system, electrical, civil, filter gallery and controls, allowances for work not measured, sections by wall height or as entered, carbon contact time, exports (19 tests)", False),
         (ROOT / "tests/test_biopoint_costs_off.py",
          "BioPoint costs off: non-cost ranking, quantities, no currency on pages or in reports (10 tests)", False),
         (ROOT / "tests/test_road_test_findings.py",
