@@ -69,7 +69,8 @@ def test_registered_as_an_aquapoint_page():
         return
     from apps.drinking_water_app.app import PAGES
     assert PAGES["pointmix"]["label"] == "PointMix" and callable(PAGES["pointmix"]["render"])
-    assert PAGES["pointmix"]["number"] == max(p["number"] for p in PAGES.values())
+    assert PAGES["pointmix"]["number"] == 12
+    assert PAGES["residuals_balance"]["number"] == max(p["number"] for p in PAGES.values())      # added after PointMix
     assert "filter_comparator" in PAGES
 
 
