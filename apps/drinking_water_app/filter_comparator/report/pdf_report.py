@@ -821,8 +821,10 @@ def _build_story(model, charts):
         "hydraulic feasibility; the size of the margin indicates hydraulic "
         "reserve."))
     c.append(_BODY(
-        "Clean-bed headloss is computed by the Kozeny-Carman equation with the "
-        "Cleasby-Logsdon uniformity-coefficient correction, at the %s degrees C "
+        "Clean-bed headloss is taken from the supplier's curve where the media "
+        "grade has one; otherwise it is computed by the Kozeny-Carman equation "
+        "for spheres of the effective size, with an empirical factor of 0.6 for "
+        "sand and no shape or uniformity multipliers, at the %s degrees C "
         "minimum design water temperature, with a sensitivity across the 15 to "
         "28 degrees C range expected for the source water. Solids-load headloss "
         "is computed by the Mints-Tien differential model; the effective "

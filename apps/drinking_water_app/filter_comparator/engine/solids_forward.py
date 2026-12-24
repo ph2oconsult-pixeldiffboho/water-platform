@@ -34,7 +34,7 @@ dose, season) act on a calibrated plant. The relationships themselves are plant-
 are not held here: pass K and the capture multiplier in from a calibration.
 
 The clean-bed gradient i0 of each layer is taken from the engine's own clean-bed
-calculation (same equation, uniformity correction and supplier curves), so the fixed
+calculation (same equation, media factor and supplier curves), so the fixed
 losses agree with the rest of the Filter Comparator.
 
 STATUS OF THE DEFAULTS. lambda0, f, rho_d and m are illustrative starting values, not
