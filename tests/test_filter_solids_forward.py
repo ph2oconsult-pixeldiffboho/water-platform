@@ -227,10 +227,10 @@ def test_surface_headloss_follows_the_hydroxide_share():
 def test_low_colour_water_lowers_the_surface_resistance():
     cf = S.direct_filtration_colour_factor
     assert cf() == cf(15) == cf(40) == 1.0
-    assert abs(cf(7.5) - 0.5 ** 1.75) < 1e-12 and 0.25 < cf(7) < 0.28 and cf(3) == cf(0) == 0.25
+    assert abs(cf(7.5) - 0.5 ** 1.6) < 1e-12 and cf(7) == cf(3) == cf(0) == 0.3 and 0.3 < cf(7.2) < 0.32
     base = S.direct_filtration_params("alum", 0.4, 1.5)
     low = S.direct_filtration_params("alum", 0.4, 1.5, 7.5)
-    assert abs(low["alpha_surface_m_per_kg"] - 0.5 ** 1.75 * base["alpha_surface_m_per_kg"]) < 1
+    assert abs(low["alpha_surface_m_per_kg"] - 0.5 ** 1.6 * base["alpha_surface_m_per_kg"]) < 1
     assert {k: v for k, v in low.items() if k != "alpha_surface_m_per_kg"} == {k: v for k, v in base.items() if k != "alpha_surface_m_per_kg"}
     filt = dict(DESIGNER_DEFAULTS["D2"]["filter"])
     run = lambda col: S.assess_solids_forward(filt, 120.0, 4.0, available_head=2.5, params=dict(
@@ -325,7 +325,12 @@ def test_default_clean_bed_formula_matches_the_supplier_curves():
         assert both / supplier > 2.5                                  # the two multipliers together double count
     sand = [{"media": "sand", "depth": 1.0, "d_mm": 0.50, "uc": 1.40, "porosity": 0.40}]
     ratio = P.clean_bed_headloss(sand, v, temp_C=10)["total_m"] / P.supplier_headloss_per_m("aqua-sand-0.4-0.8", v, 10)
-    assert 1.3 < ratio < 2.6                                          # still high for sand: known, conservative
+    assert 0.8 < ratio < 1.6                                          # with the sand factor of 0.6
+    raw = P.clean_bed_headloss(sand, v, temp_C=10, apply_media_factor=False)["total_m"]
+    assert abs(P.clean_bed_headloss(sand, v, temp_C=10)["total_m"] / raw - 0.6) < 1e-9 and P.CLEAN_BED_MEDIA_FACTOR == {"sand": 0.6}
+    pilot = [{"media": "anthracite", "depth": 0.4, "d_mm": 1.5, "uc": 1.4, "porosity": 0.53},
+             {"media": "sand", "depth": 0.8, "d_mm": 0.70, "uc": 1.4, "porosity": 0.42}]
+    assert 0.20 < P.clean_bed_headloss(pilot, 7 / 3600, temp_C=7)["total_m"] < 0.32   # 0.30 m measured, 0.22 m from supplier curves
     assert DESIGNER_DEFAULTS["D1"]["filter"]["applyUCCorrection"] is False
 
 

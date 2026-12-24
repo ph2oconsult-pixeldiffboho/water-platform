@@ -236,15 +236,15 @@ of 0.5 gives 1.5 x 10^10 where the share is not known). At 2.5 m of clogging hea
 with colour of 15 to 30 Hazen fitted within about 15 per cent of one value.
 
 The resistance falls on low-colour water. A limed, low-colour upland water (about 7 Hazen) gave
-deposits about four times less resistant per unit of hydroxide than the coloured waters, in two
+deposits about three times less resistant per unit of hydroxide than the coloured waters, in two
 separate trials: ferric and alum, 6 and 15 m/h, with and without polymer. The resistance is
 therefore multiplied by
 
-    colour factor = (colour / 15 Hazen)^1.75, held between 0.25 and 1
+    colour factor = (colour / 15 Hazen)^1.6, held between 0.3 and 1
 
 One unlimed, low-colour river water did not follow this and behaved like the coloured waters.
 It was left out of the fit. On raw, flashy river water of low colour the factor may therefore
-make runs look up to four times longer than they will be: for such water use 15 Hazen or more.
+make runs look up to three times longer than they will be: for such water use 15 Hazen or more.
 
 The share held at the surface depends on the grain size of the top media layer. In a
 side-by-side trial of seven media on one coagulated water, fine sand took the deposit at its
@@ -256,15 +256,20 @@ anchored at the 1.5 mm anthracite cap of the fitted run. For media fine enough t
 the part of the trend the cap removes is carried by the surface resistance, so share times
 resistance keeps following the trend. With these values twelve cases at two sites (three
 coloured waters; alum at 15 m/h and ferric on seven media on the low-colour water) were within
-about 40 per cent on run length. The colour factor and the grain size exponent were fitted to
+about 45 per cent on run length. The colour factor and the grain size exponent were fitted to
 those cases, with measured runs weighted above extrapolated ones.
 
 These fits use the default clean-bed headloss: Kozeny-Carman for spheres of the effective size
-(d10), with no shape factor and no uniformity correction. Against the supplier curves the tool
-holds, that is within about 10 per cent for anthracite and garnet and 1.4 to 2.4 times high for
-sand; with both multipliers applied as well, the formula was 2.7 to 5.7 times the supplier
-curves, so they are off by default and kept as options. Where a layer carries a supplier grade
-its curve is used instead of the formula. The trend came from ferric without
+(d10), with no shape factor and no uniformity correction, and a factor of 0.6 for sand. Against
+the supplier curves the tool holds, spheres of the effective size are within about 10 per cent
+for anthracite and garnet. With the shape factor and uniformity correction applied as well, the
+formula was 2.7 to 5.7 times the supplier curves, because the effective size is already the fine
+end of the grading; both are off by default and kept as options. Sand runs lower again: against
+five supplier sand curves and a measured pilot bed, the measured headloss was 0.4 to 0.75 times
+the spheres value, so sand carries an empirical factor of 0.6. For the pilot bed (0.4 m of
+anthracite over 0.8 m of sand at 7 m/h) the formula now gives 0.24 m, against 0.30 m measured and
+0.22 m from the supplier curves. Where a layer carries a supplier grade its curve is used instead
+of the formula. The trend came from ferric without
 polymer and the anchor from alum with polymer; the trend is assumed to carry across. Filtration
 rate probably acts the same way: above about 8 m/h the set is outside its evidence and is
 likely to predict runs that are too short. How well the bed was washed matters as much (run

@@ -127,12 +127,12 @@ DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
 # cent of one value.
 #
 # The resistance also falls on low-colour water. A limed, low-colour upland water (about
-# 7 Hazen) gave deposits about four times less resistant per unit of hydroxide than the
+# 7 Hazen) gave deposits about three times less resistant per unit of hydroxide than the
 # coloured waters, in two separate trials (ferric and alum, 6 and 15 m/h, with and without
-# polymer). The resistance is therefore multiplied by (colour / 15 Hazen)^1.75, held between
-# 0.25 and 1. One unlimed, low-colour river water did not follow this and behaved like the
+# polymer). The resistance is therefore multiplied by (colour / 15 Hazen)^1.6, held between
+# 0.3 and 1. One unlimed, low-colour river water did not follow this and behaved like the
 # coloured waters; it was left out of the fit, so on raw, flashy river water of low colour the
-# factor may make runs look up to four times longer than they will be. Treat run lengths from
+# factor may make runs look up to three times longer than they will be. Treat run lengths from
 # the set as planning estimates.
 #
 # The surface share depends on the grain size of the top media layer. In a side-by-side trial of
@@ -145,10 +145,11 @@ DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
 # resistance keeps following the trend. The trend came from ferric without polymer and the
 # anchor from alum with polymer: the trend is assumed to carry across. With these values twelve
 # cases at two sites (three coloured waters; alum at 15 m/h and ferric on seven media on the
-# low-colour water) were within about 40 per cent on run length; the colour factor and the
+# low-colour water) were within about 45 per cent on run length; the colour factor and the
 # grain size exponent were fitted to those cases, with the measured runs weighted above the
 # extrapolated ones. The fits use this module's default clean-bed headloss (spheres of the
-# effective size, no shape or uniformity multipliers); they would need refitting on another. Filtration rate probably acts the same way (deeper penetration at higher
+# effective size, no shape or uniformity multipliers, and the 0.6 factor for sand); they would
+# need refitting on another. Filtration rate probably acts the same way (deeper penetration at higher
 # rates); above about 8 m/h the set is outside its evidence and is likely to run short.
 DIRECT_FILTRATION_RHO_D_KG_M3 = 12.0
 DIRECT_FILTRATION_SURFACE_SHARE_REF_GRAIN_MM = 1.5
@@ -157,8 +158,8 @@ DIRECT_FILTRATION_SURFACE_SHARE_MAX = 0.8
 DIRECT_FILTRATION_HYDROXIDE_ALPHA_M_PER_KG = 3.0e10
 DIRECT_FILTRATION_TYPICAL_HYDROXIDE_FRACTION = 0.5
 DIRECT_FILTRATION_COLOUR_REF_HAZEN = 15.0
-DIRECT_FILTRATION_COLOUR_EXPONENT = 1.75
-DIRECT_FILTRATION_COLOUR_FACTOR_MIN = 0.25
+DIRECT_FILTRATION_COLOUR_EXPONENT = 1.6
+DIRECT_FILTRATION_COLOUR_FACTOR_MIN = 0.3
 DIRECT_FILTRATION_PARAMS = {
     "rho_d_kg_m3": DIRECT_FILTRATION_RHO_D_KG_M3,
     "m_exponent": 1.0,
