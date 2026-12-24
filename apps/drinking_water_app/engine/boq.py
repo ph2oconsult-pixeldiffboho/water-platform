@@ -386,7 +386,8 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     # Ozone ahead of biological carbon is dosed on the organic carbon in the raw water; otherwise at the fixed dose.
     ozone_dose, ozone_dose_basis = b.ozone_dose_mg_l, f"{b.ozone_dose_mg_l:g} mg/L applied dose"
     _toc = sw.get("toc_mg_l")
-    if "ozonation" in techs and "bac" in techs and techs.index("bac") > techs.index("ozonation") and _toc:
+    if (b.ozone_per_mg_toc > 0 and "ozonation" in techs and "bac" in techs
+            and techs.index("bac") > techs.index("ozonation") and _toc):
         ozone_dose = min(b.ozone_dose_max_mg_l, b.ozone_per_mg_toc * float(_toc))
         ozone_dose_basis = (f"{ozone_dose:.2g} mg/L: {b.ozone_per_mg_toc:g} mg per mg of raw water organic carbon ({float(_toc):g} mg/L)"
                             + (f", held at the {b.ozone_dose_max_mg_l:g} mg/L maximum" if b.ozone_per_mg_toc * float(_toc) > b.ozone_dose_max_mg_l else ""))
