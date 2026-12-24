@@ -135,7 +135,12 @@ def sections() -> List[Tuple[str, str, List[Row]]]:
     cb = CapacityBasis()
     for f in fields(CapacityBasis):
         rows.append((f"Filter capacity: {f.name}", _fmt(getattr(cb, f.name)), "", PLANNING))
-    out.append(("Solids production and filter capacity", "engine/solids.py, engine/filter_capacity.py", rows))
+    from .residuals_balance import ResidualsBasis
+    rb = ResidualsBasis()
+    for f in fields(ResidualsBasis):
+        rows.append((f"Residuals balance: {f.name}", _fmt(getattr(rb, f.name)), "", PLANNING))
+    out.append(("Solids production, filter capacity and residuals balance",
+                "engine/solids.py, engine/filter_capacity.py, engine/residuals_balance.py", rows))
 
     # 7. sizing rules
     rows = [(f"Sizing: {f.name}", _fmt(f.default), "", STANDARD + " sizing rule, editable") for f in fields(DWBasis)]
