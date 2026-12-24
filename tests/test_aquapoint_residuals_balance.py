@@ -165,6 +165,35 @@ def test_train_analysis_carries_the_system_and_its_balance():
     assert link["case"].washes_per_day == 96 and any("wash system" in n for n in link["notes"])
 
 
+def test_reservoir_return_takes_what_the_inlet_cannot():
+    over = replace(C, share_to_filters=1.0, washes_per_day=60)          # 15% of raw water: above the 10% cap
+    n0, n1 = steady_requirement(over, B), steady_requirement(replace(over, reservoir_return=True), B)
+    assert n0["return_to_reservoir_kl_d"] == 0 and n0["return_not_placed_kl_d"] > 0
+    assert abs(n1["return_to_inlet_kl_d"] - 10000.0) < 1e-6 and n1["return_not_placed_kl_d"] == 0
+    assert abs(n1["return_to_inlet_kl_d"] + n1["return_to_reservoir_kl_d"] - n1["return_kl_d"]) < 1e-6
+    assert not size_for_zero_discharge(over, B)["contained"]
+    z = size_for_zero_discharge(replace(over, reservoir_return=True), B)
+    assert z["contained"] and any("duty route" in x for x in z["notes"])
+    r = z["run"]
+    assert abs(r["water_balance_kl"]) < 1e-6 and abs(r["solids_balance_kg"]) < 1e-6
+    assert abs(r["reservoir_l_s_avg"] - n1["return_to_reservoir_l_s"]) < 0.05 * n1["return_to_reservoir_l_s"] + 0.5
+    # an inlet outage or off-specification period: storage is needed without the route, none with it
+    out = replace(C, share_to_filters=1.0, outage_hours=8)
+    a, b_ = size_for_zero_discharge(out, B), size_for_zero_discharge(replace(out, reservoir_return=True), B)
+    base = size_for_zero_discharge(replace(C, share_to_filters=1.0), B)
+    assert a["storage_needed_kl"] > base["storage_needed_kl"] + 100 and abs(b_["storage_needed_kl"] - base["storage_needed_kl"]) < 1.0
+    assert b_["run"]["reservoir_hours"] == 8 and base["run"]["reservoir_kl"] == 0
+    # nothing goes to the reservoir when the inlet can take it, and a pump limit holds
+    assert simulate_residuals(replace(C, reservoir_return=True), B)["reservoir_kl"] == 0
+    lim = simulate_residuals(replace(over, reservoir_return=True, reservoir_limit_l_s=20.0), B)
+    assert lim["reservoir_l_s_peak"] <= 20.0 + 1e-6 and not lim["contained"]
+    s = select_residuals_system(replace(C, reservoir_return=True), B)
+    assert s["reservoir_return"] and "raw water reservoir" in s["description"]
+    from apps.drinking_water_app.pages.residuals_balance import flowsheet_dot
+    assert "ret -> resv" in flowsheet_dot(s, steady_requirement(replace(C, reservoir_return=True), B))
+    assert "ret -> resv" not in flowsheet_dot(select_residuals_system(C, B), steady_requirement(C, B))
+
+
 def test_page_renders_fills_from_the_analysis_and_draws_the_flowsheet():
     from apps.drinking_water_app.engine import basis_register as R
     text = R.render()

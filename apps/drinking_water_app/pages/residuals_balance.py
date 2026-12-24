@@ -35,7 +35,10 @@ def flowsheet_dot(system: dict, need: dict) -> str:
          'filters [label="Filters"]; wwt [label="Wash water\\nrecovery tank"]; tank [label="Sludge tank"];',
          'ret [label="Supernatant\\nreturn tank"]; head [label="Head of plant", shape=plaintext];',
          f'filters -> wwt [label="wash water {f(need["wash_water_kl_d"])}"];',
-         f'ret -> head [label="one return {f(need["return_kl_d"])}", penwidth=2];']
+         f'ret -> head [label="one return {f(need["return_to_inlet_kl_d"])}", penwidth=2];']
+    if system.get("reservoir_return"):
+        L += ['resv [label="Raw water\nreservoir", shape=plaintext];',
+              f'ret -> resv [label="above the cap or off spec {f(need["return_to_reservoir_kl_d"])}", style=dashed];']
     if lam:
         L += ['lam [label="Wash water\\nlamella"];', f'wwt -> lam [label="{f(need["lamella_feed_with_centrate_kl_d"])}"];',
               f'lam -> ret [label="overflow {f(need["lamella_return_kl_d"])}"];']
@@ -98,6 +101,10 @@ def render():
     with c3:
         cap_pct = _num("Return cap (% of raw water, 0 = none)", "rb_cappct", b0.return_cap_share * 100, 0.0, 100.0)
         lim = _num("Fixed return limit as well (L/s, 0 = none)", "rb_lim", 0.0, 0.0, 5000.0)
+        resv = st.checkbox("Reservoir return available", value=False, key="rb_resv",
+                           help="Supernatant the inlet cannot take, or that is off specification, is pumped back to the raw "
+                                "water reservoir. Nothing leaves the site as liquid.")
+        resv_lim = _num("Reservoir return limit (L/s, 0 = size it)", "rb_resvlim", 0.0, 0.0, 5000.0) if resv else 0.0
         area = _num("Thickener area (m², 0 = not limiting)", "rb_area", 0.0, 0.0, 1e5)
         days = int(_num("Run length (days)", "rb_days", 28, 2, 120, 1))
         storage = None if sizing else _num("Storage, all three tanks (kL)", "rb_store", 1500.0, 0.0, 1e7)
@@ -114,7 +121,7 @@ def render():
             ev_kgml = _num("Event dry solids (kg/ML)", "rb_evkgml", kgml, 0.0, 5000.0)
             ev_w = int(_num("Event washes a day", "rb_evw", washes, 0, 500, 1))
         with e3:
-            out_h = int(_num("Return out of service (hours, 0 = none)", "rb_outh", 0, 0, 5000, 1))
+            out_h = int(_num("Return to the inlet out of service or off spec (hours, 0 = none)", "rb_outh", 0, 0, 5000, 1))
             out_start = int(_num("Outage starts at hour", "rb_outs", 240, 0, 5000, 1))
             lag_v = _num("Sludge lagoon volume (kL, 0 = not tracked)", "rb_lagv", 0.0, 0.0, 1e8)
             lag_d = _num("Lagoon feed lost as decant and evaporation (%)", "rb_lagd", 0.0, 0.0, 100.0) / 100.0
@@ -143,7 +150,8 @@ def render():
                          return_cap_share=(cap_pct / 100.0) if cap_pct > 0 else None, return_limit_l_s=lim or None,
                          thickener_area_m2=area or None, storage_kl=storage, days=days, event_start_h=ev_start, event_hours=ev_h,
                          event_flow_ml_d=ev_flow, event_solids_kg_ml=ev_kgml, event_washes_per_day=ev_w,
-                         outage_start_h=out_start, outage_hours=out_h, lagoon_volume_kl=lag_v, lagoon_decant_share=lag_d)
+                         outage_start_h=out_start, outage_hours=out_h, reservoir_return=resv,
+                         reservoir_limit_l_s=resv_lim or None, lagoon_volume_kl=lag_v, lagoon_decant_share=lag_d)
     try:
         system = select_residuals_system(case, basis)
         need = steady_requirement(case, basis)
@@ -164,7 +172,10 @@ def render():
         pass
 
     st.markdown("#### Result")
-    if need["return_over_cap"]:
+    if need["return_over_cap"] and resv:
+        info_box("The return needed is %.1f%% of raw water, above the %.0f%% cap: %s L/s goes back to the reservoir in normal "
+                 "conditions." % (100 * need["return_share_of_flow"], cap_pct, f"{need['return_to_reservoir_l_s']:,.1f}"))
+    elif need["return_over_cap"]:
         warning_box("The return needed is %.1f%% of raw water, above the %.0f%% cap. The wash water has to come down, or "
                     "not all of it can be returned." % (100 * need["return_share_of_flow"], cap_pct))
     if sizing:
@@ -198,6 +209,12 @@ def render():
     else:
         m2[0].metric("Liquid sludge out", f"{need['sludge_out_kl_d']:,.0f} kL/d")
     m2[1].metric("Return achieved, peak", f"{run['return_l_s_peak']:,.1f} L/s")
+    if resv:
+        r = st.columns(4)
+        r[0].metric("To the reservoir, peak", f"{run['reservoir_l_s_peak']:,.1f} L/s", help="Size the reservoir return pumps and main for this.")
+        r[1].metric("To the reservoir, average", f"{run['reservoir_l_s_avg']:,.1f} L/s")
+        r[2].metric("Hours pumping to the reservoir", f"{run['reservoir_hours']:,d}", help="Of %d hours in the run." % run["hours"])
+        r[3].metric("Share of the return", f"{100 * run['reservoir_share_of_return']:.1f}%")
     if run["thickener_rise_m_h_peak"] is not None:
         m2[2].metric("Thickener peak rise rate", f"{run['thickener_rise_m_h_peak']:.2f} m/h")
     if run.get("lagoon"):

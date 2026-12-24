@@ -141,6 +141,7 @@ class DWBasis:
     washwater_lamella_rate_m_h: float = 5.0       # wash water lamella, on plan area
     sludge_tank_hours: float = 72.0               # sludge tank holds this long of its feed (three days)
     return_tank_minutes: float = 30.0             # supernatant return tank
+    reservoir_return_head_m: float = 20.0         # reservoir return pumps, until the main is designed
     residuals_tank_depth_m: float = 4.0
     dewatering_hours_per_day: float = 12.0
     cake_ds_pct: float = 20.0
@@ -979,7 +980,16 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         motor("Supernatant return pumps", 1, 1, _pump_kw(q_ret, 15.0, b.pump_efficiency), L, detail=f"{q_ret:,.0f} m³/h at 15 m")
         instruments += [("Supernatant return flow meter and turbidity", 2, "return main"),
                         ("Residuals tank levels", 3, "wash water, sludge and return tanks")]
-        if need["return_over_cap"]:
+        if system.get("reservoir_return"):
+            # off specification, the whole return goes to the reservoir: the pumps are sized for all of it
+            add("B", "Supernatant return to the raw water reservoir", q_ret, "m³/h",
+                f"{L}; the whole return when it is off specification; {need['return_to_reservoir_kl_d'] / 24.0:,.0f} m³/h "
+                "of it above the inlet cap in normal conditions")
+            motor("Reservoir return pumps", 1, 1, _pump_kw(q_ret, b.reservoir_return_head_m, b.pump_efficiency), L,
+                  detail=f"{q_ret:,.0f} m³/h at {b.reservoir_return_head_m:g} m assumed; the main to the reservoir is not measured")
+            instruments += [("Reservoir return flow meter", 1, "reservoir return main"),
+                            ("Supernatant quality diversion valve, actuated", 1, "inlet or reservoir, on turbidity")]
+        if need["return_over_cap"] and not system.get("reservoir_return"):
             boq.warnings.append(f"{L}: the supernatant return is {need['return_share_of_flow']:.1%} of raw water, above the "
                                 f"{system['return_cap_share']:.0%} cap. The wash water has to come down, or not all of it can be returned.")
     elif "sludge_thickening" in techs:

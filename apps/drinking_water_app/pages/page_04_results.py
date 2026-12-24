@@ -50,6 +50,7 @@ def _calc_inputs() -> dict:
         "manganese_target_ug_l":    st.session_state.get("manganese_target_ug_l"),
         "manganese_operating":      st.session_state.get("manganese_operating"),
         "civil_wall_thickness_m":   st.session_state.get("civil_wall_thickness_m") or None,
+        "residuals_reservoir_return": bool(st.session_state.get("residuals_reservoir_return", False)),
         "civil_slab_thickness_m":   st.session_state.get("civil_slab_thickness_m") or None,
     }
 
@@ -75,6 +76,8 @@ def _render_capacity_and_lrv(results: dict) -> None:
                        + " ".join(cap.get("basis", [])))
     rb = results.get("residuals_balance")
     if rb:
+        st.checkbox("Reservoir return available: supernatant above the cap, or off specification, is pumped back to the raw water reservoir",
+                    value=bool(st.session_state.get("residuals_reservoir_return", False)), key="residuals_reservoir_return")
         (st.warning if rb.get("return_high") else st.info)(
             "**Residuals.** " + rb["summary"][len("Residuals: "):] + " " + " ".join(rb.get("notes", []))
             + " The flowsheet and storage sizing are on the Residuals Balance page.")
