@@ -329,8 +329,9 @@ to match the main process (`select_residuals_system`), on four rules:
 1. **Wash water and clarifier sludge are kept apart.** Filter wash water goes to a recovery tank
    and its own lamella. The lamella overflow is returned; the lamella sludge goes to a gravity
    thickener.
-2. **Clarifier or flotation sludge above 2% solids as drawn goes straight to the sludge tank.**
-   Thinner sludge goes to the gravity thickener first. The concentration as drawn is set by the
+2. **Only DAF and Densadeg sludge goes straight to the sludge tank, and only above 2% solids as
+   drawn.** Sludge from every other clarifier, and DAF float flooded off thin, goes to the gravity
+   thickener first. The concentration as drawn is set by the
    clarifier (register): on those values a Densadeg, which thickens in the unit, and scraped DAF
    float go straight to the sludge tank; sedimentation, flooded float and Actiflo are thickened.
 3. **The sludge tank feeds the dewatering plant, centrifuges by default.** Centrate goes back to

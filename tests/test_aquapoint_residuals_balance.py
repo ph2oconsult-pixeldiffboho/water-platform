@@ -53,6 +53,10 @@ def test_system_is_selected_to_match_the_main_process():
     assert not select_residuals_system(replace(C, clarifier="daf", clarifier_sludge_pct=2.0))["clarifier_sludge_direct"]
     assert select_residuals_system(replace(C, clarifier="daf"))["clarifier_sludge_direct"]
     assert not select_residuals_system(replace(C, clarifier="daf", clarifier_sludge_pct=0.5))["clarifier_sludge_direct"]
+    # only DAF and Densadeg go straight to the sludge tank, whatever concentration is entered for the others
+    assert B.direct_to_sludge_tank == ("daf", "densadeg")
+    for k in ("sedimentation", "actiflo", "actiflo_carb", "daff", "chemical_softening", None):
+        assert not select_residuals_system(replace(C, clarifier=k, clarifier_sludge_pct=5.0))["clarifier_sludge_direct"], k
     liquid = select_residuals_system(replace(C, dewatering="none"))
     assert liquid["centrate_to"] is None and "centrifuges" not in liquid["dewatering_train"]
 

@@ -35,7 +35,8 @@ DEWATERING = ("centrifuge", "none")
 @dataclass
 class ResidualsBasis:
     return_cap_share: float = 0.10             # the one return stream is capped at this share of the raw water flow
-    direct_dewatering_min_pct: float = 2.0     # clarifier sludge drawn off above this goes straight to the sludge tank
+    direct_dewatering_min_pct: float = 2.0     # sludge drawn off above this can go straight to the sludge tank
+    direct_to_sludge_tank: tuple = ("daf", "densadeg")   # the only clarifiers whose sludge does; all others are thickened
     # sludge as drawn off, % dry solids, by clarifier
     clarifier_sludge_pct_by_type: Dict[str, float] = field(default_factory=lambda: {
         "sedimentation": 0.5,      # hopper or scraper draw-off
@@ -107,7 +108,7 @@ def clarifier_sludge(case: ResidualsCase, b: ResidualsBasis) -> Dict[str, Any]:
     """Concentration of the clarifier sludge, and whether it is thick enough to go straight to the sludge tank."""
     pct = case.clarifier_sludge_pct if case.clarifier_sludge_pct else b.clarifier_sludge_pct_by_type.get(
         case.clarifier or "", b.clarifier_sludge_pct)
-    return {"pct": pct, "direct": pct > b.direct_dewatering_min_pct + 1e-9}
+    return {"pct": pct, "direct": case.clarifier in b.direct_to_sludge_tank and pct > b.direct_dewatering_min_pct + 1e-9}
 
 
 def select_residuals_system(case: ResidualsCase, basis: Optional[ResidualsBasis] = None) -> Dict[str, Any]:
@@ -125,8 +126,9 @@ def select_residuals_system(case: ResidualsCase, basis: Optional[ResidualsBasis]
                "so it goes straight to the sludge tank without thickening.")
     else:
         sludge = ["gravity thickener", "sludge tank"]
-        why = (f"The {name} sludge is drawn off at {cs['pct']:g}% solids, not above {b.direct_dewatering_min_pct:g}%, "
-               "so it is thickened before the sludge tank.")
+        why = (f"The {name} sludge is drawn off at {cs['pct']:g}% solids and is thickened before the sludge tank: only "
+               + " and ".join(k.replace("daf", "DAF").replace("densadeg", "Densadeg") for k in b.direct_to_sludge_tank)
+               + f" sludge above {b.direct_dewatering_min_pct:g}% goes straight to it.")
     thick = "gravity thickener" if (case.wash_water_lamella or not has_clar or not cs["direct"]) else None
     dew = ["sludge tank", "centrifuges"] if case.dewatering == "centrifuge" else ["sludge tank", "liquid sludge off site or to lagoons"]
     returns = (["wash water lamella overflow"] if case.wash_water_lamella else []) + (["thickener supernatant"] if thick else [])

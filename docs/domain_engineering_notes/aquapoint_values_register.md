@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-409 values in 9 groups. The basis of calculation document explains how they are used.
+410 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -13,7 +13,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | Source | Values |
 |---|---|
 | guideline | 27 |
-| planning value | 185 |
+| planning value | 186 |
 | score | 89 |
 | standard | 92 |
 | stoichiometry | 3 |
@@ -259,6 +259,7 @@ Code: `engine/solids.py, engine/filter_capacity.py, engine/residuals_balance.py`
 | Filter capacity: washwater_high_pct | 10 |  | planning value |
 | Residuals balance: return_cap_share | 0.1 |  | planning value |
 | Residuals balance: direct_dewatering_min_pct | 2 |  | planning value |
+| Residuals balance: direct_to_sludge_tank | daf, densadeg |  | planning value |
 | Residuals balance: clarifier_sludge_pct_by_type | sedimentation 0.5; daf 3; daff 0.5; densadeg 3; actiflo 0.1; actiflo_carb 0.1 |  | planning value |
 | Residuals balance: clarifier_sludge_pct | 0.5 |  | planning value |
 | Residuals balance: lamella_sludge_share | 0.05 |  | planning value |
