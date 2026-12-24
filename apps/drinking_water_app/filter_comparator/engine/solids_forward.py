@@ -48,6 +48,13 @@ headloss-versus-time curve, not only the end-of-run value, before using run leng
 design. Uncalibrated, treat headloss-limited results as indicative only; the solids
 ceiling and the breakthrough behaviour are the more robust outputs.
 
+COAGULANTS AND DIRECT FILTRATION. Two planning helpers sit beside the model. applied_solids_mgL
+counts the solids applied in direct filtration from turbidity, colour, coagulant metal dose and
+polymer. deposit_density_kg_m3 gives a deposit density for alum, ferric or polyaluminium
+chloride from the alum value. Both are planning values, not a calibration. On direct filtration
+measured headloss rose close to linearly with time, flatter than the default exponent of 3
+gives late in a run, so treat the last hours of a headloss-limited run as conservative.
+
 Pure calculation: no UI, no I/O. Uses numpy.
 """
 
@@ -82,6 +89,59 @@ DEFAULTS = {
     "dz_m": 0.005,                # slice thickness
     "dt_h": 0.25,                 # largest time step; shortened so no slice fills by more than 5% in a step
 }
+
+
+# ── Coagulant and direct filtration planning values ─────────────────────────────────────────
+# Solids applied to a filter fed with coagulated, unclarified water (direct filtration), on the
+# loading basis: turbidity and colour each carry solids, the coagulant metal precipitates as its
+# hydroxide, and polymer counts at its dose.
+#     solids (mg/L) = 1.1 x turbidity (NTU) + 0.2 x colour (Hazen) + k x metal dose (mg/L) + polymer
+# k is stoichiometry: Al(OH)3 / Al = 78.0 / 27.0 and Fe(OH)3 / Fe = 106.9 / 55.85.
+SOLIDS_PER_NTU_MG_L = 1.1
+SOLIDS_PER_HAZEN_MG_L = 0.2
+SOLIDS_PER_MG_METAL = {"alum": 2.9, "pacl": 2.9, "ferric": 1.9}
+
+# Deposit density relative to an alum deposit formed on the same water. Planning values from
+# side-by-side direct filtration trials: a ferric deposit is about as dense as alum's (ferric
+# needs more metal, so it still loads the filter more), a polyaluminium chloride deposit is
+# lighter. Polymer and flocculation conditions move these as much as the coagulant does
+# (observed ranges roughly 1.1 to 2 for ferric and 0.5 to 1.1 for PACl): replace with a plant
+# calibration where one exists.
+DEPOSIT_DENSITY_FACTOR = {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
+
+# Deposit dry density for alum direct filtration of low turbidity upland water, with the solids
+# counted on the loading basis above. Planning value: fitted values at four sites ran from about
+# 7 to 30 kg/m3, lower on more coloured water. It belongs with that solids basis only; a solids
+# figure counted another way needs its own density.
+DIRECT_FILTRATION_RHO_D_KG_M3 = 12.0
+
+COAGULANT_LABELS = {"alum": "Alum", "ferric": "Ferric", "pacl": "PACl"}
+
+
+def _coagulant_key(coagulant):
+    key = str(coagulant or "alum").strip().lower()
+    if key not in SOLIDS_PER_MG_METAL:
+        raise ValueError("coagulant must be one of %s" % ", ".join(sorted(SOLIDS_PER_MG_METAL)))
+    return key
+
+
+def applied_solids_mgL(turbidity_ntu, colour_hazen, metal_dose_mgL, coagulant="alum", polymer_mgL=0.0):
+    """Solids applied to a direct filtration filter, on the loading basis (mg/L)."""
+    for name, v in (("turbidity", turbidity_ntu), ("colour", colour_hazen),
+                    ("metal dose", metal_dose_mgL), ("polymer dose", polymer_mgL)):
+        if v is None or v < 0:
+            raise ValueError("%s must be zero or more" % name)
+    k = SOLIDS_PER_MG_METAL[_coagulant_key(coagulant)]
+    return (SOLIDS_PER_NTU_MG_L * turbidity_ntu + SOLIDS_PER_HAZEN_MG_L * colour_hazen
+            + k * metal_dose_mgL + polymer_mgL)
+
+
+def deposit_density_kg_m3(coagulant="alum", alum_rho_d_kg_m3=None):
+    """Deposit density for a coagulant, from the alum value (default: the direct filtration value)."""
+    base = DIRECT_FILTRATION_RHO_D_KG_M3 if alum_rho_d_kg_m3 is None else float(alum_rho_d_kg_m3)
+    if base <= 0:
+        raise ValueError("deposit density must be above zero")
+    return base * DEPOSIT_DENSITY_FACTOR[_coagulant_key(coagulant)]
 
 
 def default_lambda0(d_mm):

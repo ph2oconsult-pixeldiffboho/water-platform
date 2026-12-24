@@ -154,6 +154,36 @@ def test_time_step_and_slices_follow_the_loading():
     assert abs(a["head_budget"]["cleanbed_m"] - 0.5 * b["head_budget"]["cleanbed_m"]) < 1e-9
 
 
+def test_applied_solids_on_the_loading_basis():
+    assert abs(S.applied_solids_mgL(1.0, 10.0, 1.0) - (1.1 + 2.0 + 2.9)) < 1e-9
+    assert abs(S.applied_solids_mgL(0.5, 20.0, 5.5, "ferric", 0.1) - (0.55 + 4.0 + 1.9 * 5.5 + 0.1)) < 1e-9
+    assert S.applied_solids_mgL(1, 10, 2, "PACl") == S.applied_solids_mgL(1, 10, 2, "alum")
+    assert abs(S.SOLIDS_PER_MG_METAL["alum"] - 78.0 / 27.0) < 0.02       # Al(OH)3 per Al
+    assert abs(S.SOLIDS_PER_MG_METAL["ferric"] - 106.9 / 55.85) < 0.02   # Fe(OH)3 per Fe
+    for bad in (dict(turbidity_ntu=-1, colour_hazen=0, metal_dose_mgL=0),
+                dict(turbidity_ntu=1, colour_hazen=0, metal_dose_mgL=1, coagulant="lime")):
+        try:
+            S.applied_solids_mgL(**bad); raise AssertionError("accepted " + str(bad))
+        except ValueError:
+            pass
+
+
+def test_coagulant_changes_the_deposit_density_and_the_run():
+    assert S.deposit_density_kg_m3() == S.DIRECT_FILTRATION_RHO_D_KG_M3 == 12.0
+    assert S.DEPOSIT_DENSITY_FACTOR == {"alum": 1.0, "ferric": 1.1, "pacl": 0.6}
+    assert abs(S.deposit_density_kg_m3("ferric", 40.0) - 44.0) < 1e-9
+    cells = lambda rho: S.build_cells(DUAL, 7 / 3600, apply_uc_correction=False, temp_C=8, rho_d=rho)
+    def run(coag, c0):
+        rho = S.deposit_density_kg_m3(coag)
+        r = S.simulate_run(cells(rho), 7.0, c0, 0.4, temp_C=8, rho_d=rho, effluent_limit_mgL=1e9, run_cap_h=400.0)
+        assert r["limit"] == "headloss", r["limit"]
+        return r["run_h"]
+    same = S.applied_solids_mgL(1.0, 10.0, 1.0)
+    assert run("pacl", same) < run("alum", same) < run("ferric", same)         # same solids: density decides
+    # ferric at about three times the metal dose loads the filter more and runs shorter than alum
+    assert run("ferric", S.applied_solids_mgL(1.0, 10.0, 3.0, "ferric")) < run("alum", same)
+
+
 def test_no_plant_calibration_is_held_here():
     src = (Path(__file__).resolve().parents[1] / "apps/drinking_water_app/filter_comparator/engine/solids_forward.py").read_text().lower()
     assert "kilcoy" not in src

@@ -211,6 +211,22 @@ plain Kozeny, which under-predicts; the default is 3). An optional surface depos
 in proportion to its mass. The equations match the standalone solids holding capacity model,
 version 3.1, and a test compares the two on that model's generic dual media case.
 
+Two planning helpers extend the model to direct filtration and to other coagulants. The solids
+applied are counted on the loading basis:
+
+    solids (mg/L) = 1.1 x turbidity (NTU) + 0.2 x colour (Hazen) + k x metal dose (mg/L) + polymer
+
+with k = 2.9 for aluminium (alum and polyaluminium chloride) and 1.9 for iron, the hydroxide
+mass per unit of metal. On that basis the deposit dry density for alum direct filtration is
+taken as 12 kg/m3 (fitted values ran from about 7 to 30, lower on more coloured water). The
+deposit density for another coagulant is the alum value times a factor: 1.1 for ferric and 0.6
+for polyaluminium chloride. Ferric therefore gives a slightly denser deposit, but it usually
+needs more metal and so loads the filter more. These are planning values from side-by-side
+direct filtration trials; polymer and flocculation conditions moved them as much as the
+coagulant did. In the Filter Comparator they apply at the coagulation operating point only.
+Measured direct filtration headloss rose close to linearly with time, flatter late in the run
+than an exponent of 3 gives, so the last hours of a headloss-limited run are conservative.
+
 A plant calibration acts through three further inputs, all neutral by default: a floc compactness
 that multiplies the deposit density and divides the surface resistance, a multiplier on the
 capture coefficients, and a scale on the clean-bed headloss. The relationships that give these

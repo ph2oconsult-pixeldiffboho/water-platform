@@ -490,7 +490,9 @@ def render():
         "design. Shown on screen only; it is not in the PDF report.")
     if st.checkbox("Show forward run length", value=False, key="fc_fwd_on"):
         from ..filter_comparator.engine.solids_forward import (
-            assess_solids_forward, mints_tien_forward, DEFAULTS as _FWD)
+            assess_solids_forward, mints_tien_forward, DEFAULTS as _FWD,
+            applied_solids_mgL, deposit_density_kg_m3, DEPOSIT_DENSITY_FACTOR,
+            DIRECT_FILTRATION_RHO_D_KG_M3, COAGULANT_LABELS)
         from ..filter_comparator.engine.calculations import effective_k_multiplier
         with st.expander("Model settings (defaults are placeholders)"):
             fc1, fc2, fc3 = st.columns(3)
@@ -526,6 +528,39 @@ def render():
                 f_lam = st.number_input("Capture multiplier", min_value=0.1, max_value=5.0,
                                         value=float(_FWD["lambda_multiplier"]), step=0.05, key="fc_fwd_lam",
                                         help="Multiplies every layer's initial filter coefficient. 1 unless calibrated.")
+        with st.expander("Coagulant and direct filtration (planning values)"):
+            _ckeys = list(COAGULANT_LABELS.keys())
+            dc1, dc2 = st.columns(2)
+            with dc1:
+                f_coag = st.selectbox(
+                    "Coagulant for the forward model", _ckeys, index=0,
+                    format_func=lambda k: "%s (deposit density ×%.1f)" % (COAGULANT_LABELS[k], DEPOSIT_DENSITY_FACTOR[k]),
+                    key="fc_fwd_coag",
+                    help="Scales the deposit density at the coagulation operating point, relative to alum. "
+                         "Planning values from side-by-side direct filtration trials; polymer and "
+                         "flocculation conditions move them as much as the coagulant does.")
+                f_df = st.checkbox(
+                    "Use the direct filtration deposit density (%.0f kg/m³ for alum)" % DIRECT_FILTRATION_RHO_D_KG_M3,
+                    value=False, key="fc_fwd_df",
+                    help="Replaces the deposit density entered above. Use it only with solids counted "
+                         "on the loading basis alongside.")
+            with dc2:
+                st.caption("Solids applied in direct filtration, on the loading basis. Enter the "
+                           "result as the feed TSS above.")
+                l_turb = st.number_input("Raw turbidity (NTU)", min_value=0.0, max_value=100.0, value=1.0,
+                                         step=0.1, key="fc_fwd_lturb")
+                l_col = st.number_input("Raw colour (Hazen)", min_value=0.0, max_value=200.0, value=10.0,
+                                        step=1.0, key="fc_fwd_lcol")
+                l_met = st.number_input("Coagulant dose (mg/L as Al or Fe)", min_value=0.0, max_value=50.0,
+                                        value=1.0, step=0.1, key="fc_fwd_lmet")
+                l_pol = st.number_input("Polymer dose (mg/L)", min_value=0.0, max_value=5.0, value=0.0,
+                                        step=0.05, key="fc_fwd_lpol")
+                st.markdown("**Solids applied: %.1f mg/L**"
+                            % applied_solids_mgL(l_turb, l_col, l_met, f_coag, l_pol))
+            _rho_alum = DIRECT_FILTRATION_RHO_D_KG_M3 if f_df else f_rho
+            f_rho_coag = deposit_density_kg_m3(f_coag, _rho_alum)
+            st.caption("Deposit density used at the coagulation operating point: %.1f kg/m³. "
+                       "Lime softening rows use the entered %.1f kg/m³." % (f_rho_coag, f_rho))
         fwd_params = {"rho_d_kg_m3": f_rho, "m_exponent": f_m, "effluent_limit_mgL": f_ce,
                       "run_cap_h": f_cap, "surface_share": f_share,
                       "alpha_surface_m_per_kg": f_alpha * 1e9, "clean_bed_scale": f_scale,
@@ -536,7 +571,8 @@ def render():
                 for dk in ("D1", "D2"):
                     md = modes[mk][dk]
                     filt = store["filters"][dk]
-                    res = assess_solids_forward(filt, flow, md["tss"], params=fwd_params)
+                    _p = dict(fwd_params, rho_d_kg_m3=f_rho_coag) if mk == "coag" else fwd_params
+                    res = assess_solids_forward(filt, flow, md["tss"], params=_p)
                     kmult = effective_k_multiplier(md.get("precip"))["multiplier"]
                     for mode_key in ("N", "N-1"):
                         r = res["modes"].get(mode_key, {})
