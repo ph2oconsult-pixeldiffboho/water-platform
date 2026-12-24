@@ -144,6 +144,11 @@ def sections() -> List[Tuple[str, str, List[Row]]]:
 
     # 7. sizing rules
     rows = [(f"Sizing: {f.name}", _fmt(f.default), "", STANDARD + " sizing rule, editable") for f in fields(DWBasis)]
+    from . import boq as Q
+    for text, pct, _of in Q.ADD_ON_ALLOWANCES:
+        rows.append((f"Allowance for work not measured: {text}", _fmt(float(pct)), "% of measured works", PLANNING))
+    rows.append(("Power factor correction", _fmt(Q.PFC_KVAR_PER_KW), "kVAr per kW of duty motor load", PLANNING))
+    rows.append(("Uninterruptible power supply, control and instruments", _fmt(Q.UPS_KVA), "kVA", PLANNING))
     out.append(("Sizing rules for the bill of quantities", "engine/boq.py (DWBasis)", rows))
 
     # 8. option scores

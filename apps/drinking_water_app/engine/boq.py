@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from core.boq.boq import BillOfQuantities, BoQItem, CivilBasis, _clarifiers
 from core.boq.me_scope import MEBasis, MotorGroup, electrical_scope, std_motor
@@ -70,6 +70,15 @@ class DWBasis:
     rgf_sand_m: float = 0.3
     rgf_box_depth_m: float = 6.0                  # invert to top of wall: plenum, underdrain, media, water over the bed, freeboard
     rgf_gallery_area_factor: float = 1.0          # pipe gallery, inlet, outlet and wash water channels: plan area over bed area
+    # structural sections: sized on wall height so a deeper structure is thicker. A user's own thickness overrides the rule.
+    wall_thickness_per_m_height: float = 0.12     # average wall thickness, m per m of wall height (rectangular, cantilever walls)
+    wall_thickness_min_m: float = 0.30
+    slab_thickness_per_m_height: float = 0.15     # base slab thickness, m per m of wall height
+    slab_thickness_min_m: float = 0.40
+    circular_floor_base_m: float = 0.30           # circular tank floor: this plus the next value times the diameter
+    circular_floor_per_m_diameter: float = 0.045
+    wall_thickness_user_m: Optional[float] = None     # overrides the rule for every rectangular wall
+    slab_thickness_user_m: Optional[float] = None     # overrides the rule for every slab and circular floor
     rgf_backwash_rate_m_h: float = 45.0
     rgf_backwash_minutes: float = 10.0
     rgf_backwash_head_m: float = 12.0
@@ -192,6 +201,20 @@ class DWBasis:
         ]
 
 
+# Typical allowances for work the bill does not measure, as a share of the value of the measured works
+# (sections B to E once priced). They let an estimator see the size of what is left out. Planning values.
+MEASURED = "the measured civil, mechanical, electrical and control works"
+ADD_ON_ALLOWANCES = [
+    ("interconnecting pipework and channels", 11.0, MEASURED),
+    ("service ducting, connections and tie-ins, service diversions, surveys, landscaping and the electrical supply", 2.0, MEASURED),
+    ("contractor's preliminaries, design, overheads, profit and risk", 38.0, MEASURED),
+    ("movement from tender to outturn", 6.0, MEASURED),
+    ("owner's project management, operations input, commercial and overheads", 33.0, MEASURED),
+]
+PFC_KVAR_PER_KW = 0.4            # power factor correction per kW of duty motor load
+UPS_KVA = 15.0                   # control system, instruments and telemetry
+UPS_MINUTES = 15.0
+
 EXCLUSIONS = [
     "Raw water intake, raw water pumping and transfer mains",
     "Treated water storage (clear water tank), high-lift pumping and distribution",
@@ -203,7 +226,8 @@ EXCLUSIONS = [
     "Chemical bunding, delivery bays, safety showers and ventilation",
     "Walkways, handrails, covers, launders, weirs, baffles and access platforms",
     "Final disposal of sludge, brine and other residuals",
-    "Site works: roads, drainage, fencing, landscaping, services, piling and ground improvement, dewatering, rock",
+    "Piling, ground improvement and anti-flotation measures: structures are measured as ground-bearing on good ground",
+    "Site works: roads, drainage, fencing, landscaping, services, dewatering, rock",
     "Demolition, staging and temporary works for work on an operating plant",
     "Commissioning, validation, spares, training and operating manuals",
     "Labour, maintenance and consumables other than those in section F",
@@ -214,20 +238,45 @@ def _pump_kw(flow_m3_h: float, head_m: float, eff: float) -> float:
     return flow_m3_h / 3600.0 * 1000.0 * 9.81 * head_m / 1000.0 / eff
 
 
-def _box(n: int, plan_each_m2: float, water_depth_m: float, cb: CivilBasis, lw: Optional[float] = None) -> Dict[str, float]:
+def section_thicknesses(wall_h: float, b: Optional["DWBasis"], cb: CivilBasis) -> Tuple[float, float, str]:
+    """Wall and base slab thickness for a rectangular structure of this wall height, and how they were set."""
+    if b is None:
+        return cb.wall_thickness_m, cb.base_slab_thickness_m, "fixed"
+    wall = b.wall_thickness_user_m or max(b.wall_thickness_min_m, b.wall_thickness_per_m_height * wall_h)
+    slab = b.slab_thickness_user_m or max(b.slab_thickness_min_m, b.slab_thickness_per_m_height * wall_h)
+    how = "entered" if (b.wall_thickness_user_m and b.slab_thickness_user_m) else "by wall height" if not (
+        b.wall_thickness_user_m or b.slab_thickness_user_m) else "part entered"
+    return wall, slab, how
+
+
+def _box(n: int, plan_each_m2: float, water_depth_m: float, cb: CivilBasis, lw: Optional[float] = None,
+         b: Optional["DWBasis"] = None) -> Dict[str, float]:
     """Rectangular free-standing structures: n units of a given plan area and water depth."""
     lw = lw or cb.length_to_width
     w = math.sqrt(plan_each_m2 / lw)
     l = w * lw
     wall_h = water_depth_m + cb.freeboard_m
+    wall_t, slab_t, how = section_thicknesses(wall_h, b, cb)
     wall_len = 2.0 * (l + w)
-    wall_conc = wall_len * wall_h * cb.wall_thickness_m
-    slab_l, slab_w = l + 2 * cb.wall_thickness_m, w + 2 * cb.wall_thickness_m
-    slab_conc = slab_l * slab_w * cb.base_slab_thickness_m
-    exc_depth = cb.buried_fraction * wall_h + cb.base_slab_thickness_m
+    wall_conc = wall_len * wall_h * wall_t
+    slab_l, slab_w = l + 2 * wall_t, w + 2 * wall_t
+    slab_conc = slab_l * slab_w * slab_t
+    exc_depth = cb.buried_fraction * wall_h + slab_t
     exc = (slab_l + 2 * cb.working_space_m) * (slab_w + 2 * cb.working_space_m) * exc_depth
     return dict(n=n, length=l, width=w, wall_height=wall_h, wall_conc=wall_conc * n, slab_conc=slab_conc * n,
-                formwork=2.0 * wall_len * wall_h * n, excavation=exc * n)
+                formwork=2.0 * wall_len * wall_h * n, excavation=exc * n, wall_t=wall_t, slab_t=slab_t, how=how)
+
+
+def _circular(area_m2: float, cb: CivilBasis, b: "DWBasis") -> Dict[str, float]:
+    """Circular tanks, with the floor thickened for diameter unless the user has entered a slab thickness."""
+    from dataclasses import replace as _replace
+    geo = _clarifiers(area_m2, cb)
+    floor = b.slab_thickness_user_m or max(cb.clarifier_floor_thickness_m,
+                                           b.circular_floor_base_m + b.circular_floor_per_m_diameter * geo["diameter"])
+    geo = _clarifiers(area_m2, _replace(cb, clarifier_floor_thickness_m=floor))
+    geo.update(wall_t=cb.clarifier_wall_thickness_m, slab_t=floor,
+               how="entered" if b.slab_thickness_user_m else "by diameter")
+    return geo
 
 
 def _n_with_one_out(required_area_m2: float, max_each_m2: float, minimum: int) -> int:
@@ -264,6 +313,11 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                  civil_basis: Optional[CivilBasis] = None, me_basis: Optional[MEBasis] = None,
                  product: str = "AquaPoint", exclusions: Optional[List[str]] = None) -> BillOfQuantities:
     b = basis or DWBasis()
+    _wt, _st = inputs.get("civil_wall_thickness_m"), inputs.get("civil_slab_thickness_m")
+    if _wt or _st:                                           # the user's own section sizes
+        from dataclasses import replace as _replace
+        b = _replace(b, wall_thickness_user_m=float(_wt) if _wt else b.wall_thickness_user_m,
+                     slab_thickness_user_m=float(_st) if _st else b.slab_thickness_user_m)
     cb = civil_basis or CivilBasis()
     mb = me_basis or MEBasis()
     techs: List[str] = list(inputs.get("selected_technologies", []) or [])
@@ -279,7 +333,16 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     boq = BillOfQuantities(
         title=title or "AquaPoint treatment train",
         technology_codes=techs,
-        civil_basis_notes=cb.notes(),
+        civil_basis_notes=cb.notes() + [
+            "AquaPoint sets section sizes from the structure, not at the fixed values above: "
+            + (f"walls {b.wall_thickness_user_m:g} m as entered" if b.wall_thickness_user_m else
+               f"average wall thickness {b.wall_thickness_per_m_height:g} m per m of wall height, at least {b.wall_thickness_min_m:g} m")
+            + "; " + (f"slabs and floors {b.slab_thickness_user_m:g} m as entered" if b.slab_thickness_user_m else
+                      f"base slab {b.slab_thickness_per_m_height:g} m per m of wall height, at least {b.slab_thickness_min_m:g} m; circular "
+                      f"floors {b.circular_floor_base_m:g} m plus {b.circular_floor_per_m_diameter:g} m per m of diameter")
+            + ". These are concept allowances for ground-bearing structures on good ground, not a structural design: "
+            "a structural engineer sets the sections. Piling, ground improvement and anti-flotation measures are not included.",
+        ],
         me_basis_notes=[
             f"Maximum demand = duty motor ratings × {mb.demand_factor:g} + {mb.small_power_allowance:.0%} small power, at "
             f"power factor {mb.power_factor:g}. Two transformers, each rated for the whole demand × {mb.transformer_spare:g}.",
@@ -311,8 +374,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     def civil(name, geo, tech, slab_key="slab_conc", shape=""):
         nonlocal conc_total
         add("E", f"{name}: wall concrete", geo["wall_conc"], "m³", shape or tech)
+        wt, stk, how = geo.get("wall_t", cb.wall_thickness_m), geo.get("slab_t", cb.base_slab_thickness_m), geo.get("how", "fixed")
         add("E", f"{name}: base slab concrete", geo[slab_key], "m³",
-            f"{cb.base_slab_thickness_m} m slab" if slab_key == "slab_conc" else f"{cb.clarifier_floor_thickness_m} m floor")
+            (f"{stk:.2f} m slab" if slab_key == "slab_conc" else f"{stk:.2f} m floor") + f", walls {wt:.2f} m ({how})")
         add("E", f"{name}: wall formwork", geo["formwork"], "m²", "both faces")
         add("E", f"{name}: reinforcement", (geo["wall_conc"] + geo[slab_key]) * cb.reinforcement_kg_per_m3 / 1000.0,
             "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
@@ -320,7 +384,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         conc_total += geo["wall_conc"] + geo[slab_key]
 
     def rect(name, n, plan_each, depth, tech, unit_word="units", lw=None, extra=""):
-        geo = _box(n, plan_each, depth, cb, lw)
+        geo = _box(n, plan_each, depth, cb, lw, b)
         shape = f"{n} {unit_word}, {geo['length']:.1f} m × {geo['width']:.1f} m, {depth:g} m water depth"
         add("B", name, n * plan_each * depth, "m³", f"{tech}; {shape}" + (f"; {extra}" if extra else ""))
         civil(name, geo, tech, shape=shape)
@@ -458,10 +522,17 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             washwater_m3_d += n * 24.0 / b.rgf_run_hours * v_wash
             instruments += [("Filtered water turbidity meters", n, "one per cell"),
                             ("Cell level transmitters", n, "one per cell"),
+                            ("Cell high level switches", n, "one per cell"),
                             ("Cell headloss transmitters", n, "one per cell"),
                             ("Cell outlet flow meters", n, "one per cell"),
                             ("Backwash flow meter", 1, "backwash main"),
-                            ("Recycle flow meter", 1, "recycle main")]
+                            ("Recycle flow meter", 1, "recycle main"),
+                            ("Combined filtered water turbidity meter", 1, "common outlet"),
+                            ("Filter inlet channel level instruments", 3, "one transmitter and high and low switches"),
+                            ("Air scour flow and pressure instruments", 4, "common air main flow, blower inlet and discharge pressure"),
+                            ("Backwash tank level instruments", 3, "one transmitter and high and low switches")]
+            add("D", "Filter control panels", math.ceil(n / 2.0), "No.", f"{L}; one for each pair of cells")
+            add("D", "Wash sequence control panel", 1, "No.", f"{L}; backwash and air scour sequencing")
             # DAFF is housed, and the building covers the whole filter floor.
             cells_plan = n * cell
             floor = cells_plan * b.daf_building_area_factor
@@ -525,7 +596,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
 
         elif t == "chemical_softening":
             area = qh / b.softening_rise_m_h
-            geo = _clarifiers(area, cb)
+            geo = _circular(area, cb, b)
             shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
             add("B", "Softening clarifiers (solids contact): surface area", area, "m²",
                 f"{L}; {b.softening_rise_m_h:g} m/h rise at design flow. {shape}")
@@ -573,9 +644,16 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             washwater_m3_d += washes_per_day * v_wash
             instruments += [("Filtered water turbidity meters", n, "one per filter"),
                             ("Filter level transmitters", n, "one per filter"),
+                            ("Filter high level switches", n, "one per filter"),
                             ("Filter headloss transmitters", n, "one per filter"),
                             ("Filter outlet flow meters", n, "one per filter"),
-                            ("Backwash flow meter", 1, "backwash main")]
+                            ("Backwash flow meter", 1, "backwash main"),
+                            ("Combined filtered water turbidity meter", 1, "common outlet"),
+                            ("Filter inlet channel level instruments", 3, "one transmitter and high and low switches"),
+                            ("Air scour flow and pressure instruments", 4, "common air main flow, blower inlet and discharge pressure"),
+                            ("Backwash tank level instruments", 3, "one transmitter and high and low switches")]
+            add("D", "Filter control panels", math.ceil(n / 2.0), "No.", f"{L}; one for each pair of filters")
+            add("D", "Wash sequence control panel", 1, "No.", f"{L}; backwash and air scour sequencing")
 
         elif t == "slow_sand_filtration":
             area_req = qh / b.ssf_rate_m_h
@@ -814,7 +892,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             a_hyd = need["thickener_area_m2"]
             a_sol = need["thickener_feed_dry_solids_kg_d"] / b.thickener_solids_loading_kg_m2_d
             area = max(a_hyd, a_sol)
-            geo = _clarifiers(area, cb)
+            geo = _circular(area, cb, b)
             shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
             feeds = ("lamella sludge" if need["lamella_feed_kl_d"] > 0 else "wash water") + (
                 "" if system["clarifier_sludge_direct"] or need["clarifier_sludge_kl_d"] <= 0 else " and clarifier sludge")
@@ -867,7 +945,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         L = label("sludge_thickening")
         if solids_kg_d > 0:
             area = solids_kg_d * pf / b.thickener_solids_loading_kg_m2_d
-            geo = _clarifiers(area, cb)
+            geo = _circular(area, cb, b)
             shape = f"{geo['n']} circular units, {geo['diameter']:.1f} m diameter, {cb.clarifier_swd_m} m water depth"
             add("B", "Gravity thickeners: surface area", area, "m²",
                 f"{L}; {b.thickener_solids_loading_kg_m2_d:g} kg/m²·d on {solids_kg_d * pf:,.0f} kg/d at design flow. {shape}")
@@ -919,6 +997,11 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         add("D", "PLC input/output points", math.ceil(io / 10.0) * 10, "No.",
             f"{n_vsd} drives, {n_dol} starters, {n_inst} instruments, {n_valves} actuated valves, with spare")
         add("D", "PLC and SCADA system", 1, "No.", "plant controller with remote I/O; operator workstation")
+        duty_kw = sum(m.n_duty * m.rating_kw for m in motors) if hasattr(motors[0], "n_duty") else 0.0
+        if duty_kw > 0:
+            kvar = math.ceil(duty_kw * PFC_KVAR_PER_KW / 10.0) * 10
+            add("D", "Power factor correction", kvar, "kVAr", f"{PFC_KVAR_PER_KW:g} kVAr per kW of duty motor load; confirm against the supply authority's limit")
+        add("D", "Uninterruptible power supply for control and instruments", UPS_KVA, "kVA", f"{UPS_MINUTES:g} minutes; control system, instruments and telemetry only")
 
     if conc_total > 0:
         add("E", "Total structural concrete, all structures", conc_total, "m³", "sum of the wall, slab and floor lines above")
@@ -956,4 +1039,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
 
     for text in (exclusions if exclusions is not None else EXCLUSIONS):
         add("G", text, None, "", f"not quantified by {product}")
+    if exclusions is None:
+        for text, pct, of in ADD_ON_ALLOWANCES:
+            add("G", "Typical allowance: " + text, pct, "%", f"of {of}; indicative, from water treatment programme benchmarks: replace with project values")
     return boq
