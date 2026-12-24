@@ -181,8 +181,12 @@ def test_reservoir_return_takes_what_the_inlet_cannot():
     out = replace(C, share_to_filters=1.0, outage_hours=8)
     a, b_ = size_for_zero_discharge(out, B), size_for_zero_discharge(replace(out, reservoir_return=True), B)
     base = size_for_zero_discharge(replace(C, share_to_filters=1.0), B)
-    assert a["storage_needed_kl"] > base["storage_needed_kl"] + 100 and abs(b_["storage_needed_kl"] - base["storage_needed_kl"]) < 1.0
+    # the reservoir pumps run at the day's average return, so the tanks only have to even out the washes
+    assert a["storage_needed_kl"] > base["storage_needed_kl"] + 100
+    assert b_["storage_needed_kl"] <= base["storage_needed_kl"] + 1.5 * C.wash_volume_kl
+    n = steady_requirement(out, B)
     assert b_["run"]["reservoir_hours"] == 8 and base["run"]["reservoir_kl"] == 0
+    assert b_["run"]["reservoir_l_s_peak"] <= n["return_l_s"] + 1e-6
     # nothing goes to the reservoir when the inlet can take it, and a pump limit holds
     assert simulate_residuals(replace(C, reservoir_return=True), B)["reservoir_kl"] == 0
     lim = simulate_residuals(replace(over, reservoir_return=True, reservoir_limit_l_s=20.0), B)

@@ -309,6 +309,7 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
     thick_cap = (case.thickener_area_m2 * b.thickener_rise_m_h) if case.thickener_area_m2 else None
     over_cap_h = 0
     res_h: List[float] = []; tot["res"] = 0.0; res_hours = 0
+    steady = {False: steady_requirement(case, b), True: steady_requirement(case, b, event=True)}
     for t in range(N):
         h = t % 24
         ev = case.event_hours > 0 and case.event_start_h <= t < case.event_start_h + case.event_hours
@@ -325,8 +326,12 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
         clar_m = ds * (1.0 - case.share_to_filters)
         clar_v = clar_m / (cs["pct"] * 10.0)
         inlet = 0.0 if out else _allowance_kl_h(case, b, flow)    # None: no limit
-        res_cap = _reservoir_kl_h(case)                           # the inlet route out or off specification: all to the reservoir
-        allow = None if (inlet is None or res_cap is None) else inlet + res_cap
+        # The reservoir pumps run at a steady rate and the tanks even out the washes: the day's return when the inlet
+        # route is out or off specification, otherwise only what the inlet cannot take over the day.
+        sd = steady[ev]
+        res_cap = (sd["return_kl_d"] if out else max(0.0, sd["return_kl_d"] - sd["return_to_inlet_kl_d"])) / 24.0 if case.reservoir_return else 0.0
+        if case.reservoir_limit_l_s is not None: res_cap = min(res_cap, case.reservoir_limit_l_s * KL_PER_H_PER_L_S)
+        allow = None if inlet is None else inlet + res_cap
         left = allow
         take = lambda want, share_returned: want if left is None or share_returned <= 0 else min(want, left / share_returned)
         # 1. dewatering first, so the sludge tank is drawn down before more is made
