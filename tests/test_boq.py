@@ -62,12 +62,12 @@ def test_civil_breakdown_geometry():
     walls = 2 * 2 * (3 * w + w) * wall_h * cb.wall_t(wall_h)
     assert abs(b.find("BNR reactor tankage: wall concrete", "E").quantity - walls) < 0.5
     conc = b.find("wall concrete", "E").quantity + b.find("base slab concrete", "E").quantity
-    assert abs(b.find("BNR reactor tankage: reinforcement", "E").quantity - conc * 0.145) < 0.1      # rectangular process tank
+    assert abs(b.find("BNR reactor tankage: reinforcement", "E").quantity - conc * 0.145) < 0.1      # reactor or aeration tank
     clar = [i for i in b.section("E") if "larifier" in i.description]
     c_conc = sum(i.quantity for i in clar if i.unit == "m³" and "concrete" in i.description)
     c_steel = sum(i.quantity for i in clar if i.unit == "t")
     assert c_conc > 0 and abs(c_steel - c_conc * 0.060) < 0.1                                         # circular tank on a thick floor
-    assert cb.rebar("tank") == 145.0 and cb.rebar("filter") == 120.0 and cb.rebar("circular") == 60.0 and cb.rebar("other") == 110.0
+    assert cb.rebar("tank") == 145.0 and cb.rebar("filter") == 120.0 and cb.rebar("circular") == 60.0 and cb.rebar("other") == 110.0 and cb.rebar("water_tank") == 110.0
     total = b.find("Total structural concrete", "E").quantity
     parts = sum(i.quantity for i in b.section("E") if "concrete" in i.description and "Total" not in i.description)
     assert abs(total - parts) < 0.01
