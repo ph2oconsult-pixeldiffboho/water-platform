@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-461 values in 9 groups. The basis of calculation document explains how they are used.
+464 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -13,7 +13,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | Source | Values |
 |---|---|
 | guideline | 27 |
-| planning value | 200 |
+| planning value | 203 |
 | score | 89 |
 | standard | 129 |
 | stoichiometry | 3 |
@@ -258,6 +258,9 @@ Code: `engine/solids.py, engine/filter_capacity.py, engine/residuals_balance.py`
 | Filter capacity: temp_c | 15 |  | planning value |
 | Filter capacity: washwater_high_pct | 10 |  | planning value |
 | Filter capacity: longest_run_h | 72 |  | planning value |
+| Filter capacity: operating_mode | fixed_rate |  | planning value |
+| Filter capacity: max_continuous_rate_m_h | 8 |  | planning value |
+| Filter capacity: max_temporary_rate_m_h | 10 |  | planning value |
 | Residuals balance: return_cap_share | 0.1 |  | planning value |
 | Residuals balance: direct_dewatering_min_pct | 2 |  | planning value |
 | Residuals balance: direct_to_sludge_tank | daf, densadeg |  | planning value |

@@ -45,6 +45,9 @@ class CapacityBasis:
     temp_c: float = 15.0
     washwater_high_pct: float = 10.0           # washwater above this share of the flow filtered is flagged
     longest_run_h: float = 72.0                # a filter is washed at least this often, however little it has collected
+    operating_mode: str = "fixed_rate"         # fixed_rate (the baseline), redistribution, or n_minus_1
+    max_continuous_rate_m_h: float = 8.0       # redistribution: highest rate a filter may run at all day (sensitivity value, to be validated)
+    max_temporary_rate_m_h: float = 10.0       # redistribution: highest rate while another filter is being washed (sensitivity value, to be validated)
 
     def notes(self) -> List[str]:
         return [
@@ -226,4 +229,161 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
                               "net_output_ML_d": round(avg_net, 4)},
                operating_mode="fixed rate on each filter in service; flow is not redistributed to the others",
                demand_met_ratio=ratio, demand_met_pct=round(met, 1), summary=summary)
+    # Filtration rates with filters out of service, at the flow required (unrounded area).
+    out["hydraulic_rates_m_h"] = {"all_in_service": rate, "one_out": rate * n / (n - 1) if n > 1 else None,
+                                  "two_out": rate * n / (n - 2) if n > 2 else None}
+    out["rate_limits_m_h"] = {"continuous": cb.max_continuous_rate_m_h, "temporary": cb.max_temporary_rate_m_h}
+    mode = str(inputs.get("filter_operating_mode") or cb.operating_mode)
+    out["mode"] = "fixed_rate"
+    if mode in ("redistribution", "n_minus_1"):
+        fixed = {k: out.get(k) for k in ("status", "scheduled_run_h", "backwashes_needed_per_day", "backwashes_taken_per_day",
+                                          "gross_filtered_ML_d", "wash_water_ML_d", "net_output_ML_d", "demand_met_ratio",
+                                          "filter_hours", "filtration_rate_m_h")}
+        moved = _redistributed(S, _comparator_filter(f, cb), cb, mode, demand=demand, through=through, n=n, area=area,
+                               head=head, to_filters=to_filters, wash_h=wash_h, wash_m3=wash_m3,
+                               wash_capacity=wash_capacity, where=where)
+        out.update(moved)
+        out["fixed_rate_reference"] = fixed
+    elif mode != "fixed_rate":                                  # an unknown mode is refused, not run as something else
+        out.update(status="not assessed", mode=mode, net_output_ML_d=None, demand_met_ratio=None,
+                   summary=f"Filter capacity not assessed: '{mode}' is not an operating mode. "
+                           "Use fixed_rate, redistribution or n_minus_1.")
     return out
+
+
+def _redistributed(S, cf: Dict[str, Any], cb: CapacityBasis, mode: str, *, demand: float, through: float, n: int, area: float,
+                   head: float, to_filters: float, wash_h: float, wash_m3: float, wash_capacity: float, where: str) -> Dict[str, Any]:
+    """The day's schedule where the filters left in service take up the flow of those that are out.
+
+    redistribution   all filters available; while one is washed the others run faster, up to the temporary rate
+    n_minus_1        one filter unavailable all day as well; the rest wash in turn
+    Quasi-steady: each run is worked at the mean rate the filter sees over its run, so the solids it collects are
+    those the flow brings to it; the clean bed loss is recalculated at that rate and comes off the clogging head.
+    """
+    t = wash_h
+    na = n - (1 if mode == "n_minus_1" else 0)                 # filters available today
+    v_cont, v_temp = cb.max_continuous_rate_m_h, cb.max_temporary_rate_m_h
+    k = through * 1000.0 / 24.0 / area                         # ML/d over one filter -> m/h
+    v0 = demand * k / n                                        # the rate the head allowance was set at: all in service
+    possible = float(math.floor(wash_capacity + 1e-9))
+    base = {"mode": mode, "filters_available": na,
+            "operating_mode": ("flow is redistributed to the filters in service, up to "
+                               f"{v_cont:g} m/h continuously and {v_temp:g} m/h while another is washed"
+                               + ("; one filter is unavailable all day" if mode == "n_minus_1" else ""))}
+    if na < 1:
+        return dict(base, status="not assessed", net_output_ML_d=None, demand_met_ratio=None,
+                    summary="Filter capacity not assessed: no filter is left in service.")
+    clean0 = [None]
+
+    def run_at(v: float) -> Dict[str, Any]:
+        """Run length at a mean rate v, with the clogging head reduced by the extra clean bed loss at that rate."""
+        if to_filters <= 0.05:
+            return {"run_h": float("inf"), "limit": "time cap", "clean_bed_m": None, "headloss_end_m": None}
+        call = lambda e: S.assess_solids_forward(cf, v * n / k * through, to_filters / through, available_head=e)["modes"]["N"]
+        if clean0[0] is None:
+            clean0[0] = float(call(head).get("clean_bed_m") or 0.0) if abs(v - v0) < 1e-9 else float(
+                S.assess_solids_forward(cf, v0 * n / k * through, to_filters / through, available_head=head)["modes"]["N"].get("clean_bed_m") or 0.0)
+        r = call(head)
+        e = head - (float(r.get("clean_bed_m") or 0.0) - clean0[0])
+        if e <= 0:
+            return {"run_h": 0.0, "limit": "no head", "clean_bed_m": r.get("clean_bed_m"), "headloss_end_m": None}
+        if abs(e - head) > 1e-6:
+            r = call(e)
+        if r.get("infeasible"):
+            return {"run_h": 0.0, "limit": str(r.get("reason", "model could not run")), "clean_bed_m": None, "headloss_end_m": None}
+        return r
+
+    hours = na * 24.0
+
+    def solve(w: float) -> Dict[str, Any]:
+        """The day with w whole washes: iterate the mean rate and the run it gives."""
+        v = min(v_cont, demand * k / na)
+        res: Dict[str, Any] = {}
+        for _ in range(25):
+            r = run_at(v)
+            s_h = min(float(r["run_h"]), cb.longest_run_h)
+            washing = w * t
+            filtering = max(0.0, min(w * s_h, hours - washing))
+            waiting = hours - washing - filtering
+            n_wash, n_wait = washing / 24.0, waiting / 24.0                       # average filters washing and waiting
+            phi, out_wash = min(1.0, n_wash), max(1.0, n_wash)                    # share of the day with a wash underway
+            capacity = (phi * max(0.0, na - out_wash - n_wait) * v_temp + (1.0 - phi) * max(0.0, na - n_wait) * v_cont) / k
+            gross = min(demand, capacity)
+            v_new = gross * through * 1000.0 / area / filtering if filtering > 0 else 0.0
+            res = {"r": r, "run_h": float(r["run_h"]), "sched_h": s_h, "washing": washing, "filtering": filtering,
+                   "waiting": waiting, "capacity": capacity, "gross": gross, "v_mean": v_new, "n_wait": n_wait,
+                   "out_wash": out_wash, "need": float(math.ceil(hours / (s_h + t) - 1e-9)) if s_h + t > 0 else float("inf")}
+            if abs(v_new - v) < 1e-5 or v_new <= 0:
+                break
+            v = 0.5 * (v + v_new)
+        return res
+
+    first = run_at(min(v_cont, demand * k / na))
+    w = min(possible, float(math.ceil(hours / (min(float(first["run_h"]), cb.longest_run_h) + t) - 1e-9)))
+    seen: List[float] = []
+    res = solve(w)
+    for _ in range(40):
+        w_next = min(res["need"], possible)
+        if w_next == w:
+            break
+        if w_next in seen:                                     # stepping between two schedules: take the one with more washes
+            w = max(w, w_next)
+            res = solve(w)
+            break
+        seen.append(w)
+        w = w_next
+        res = solve(w)
+    r = res["r"]
+    limited = res["need"] > possible
+    gross = res["gross"]
+    wash_ml = w * wash_m3 / 1000.0
+    net = max(0.0, gross - wash_ml)
+    shortfall = max(0.0, wash_ml - gross)
+    lost = demand - gross
+    washwater_pct = 100.0 * wash_ml / gross if gross > 0 else 0.0
+    ratio = max(0.0, min(1.0, net / demand))
+    in_service = max(0.0, na - res["n_wait"])
+    in_wash = max(0.0, na - res["out_wash"] - res["n_wait"])
+    want_all = demand * k / in_service if in_service > 0 else float("inf")
+    want_wash = demand * k / in_wash if in_wash > 0 else float("inf")
+    rate_all, rate_wash = min(v_cont, want_all), min(v_temp, want_wash)
+    flags = []
+    if want_all > v_cont + 1e-9:
+        flags.append(f"continuous limit of {v_cont:g} m/h reached with {in_service:.2g} filters in service ({want_all:.2f} m/h would be needed)")
+    if w > 0 and want_wash > v_temp + 1e-9:
+        flags.append(f"temporary limit of {v_temp:g} m/h reached during a wash ({want_wash:.2f} m/h would be needed)")
+    hl_end = r.get("headloss_end_m")
+    hl_peak = None if hl_end is None or res["v_mean"] <= 0 else float(hl_end) * rate_wash / res["v_mean"]
+    if hl_peak is not None and clean0[0] is not None and hl_peak > clean0[0] + head + 1e-9:
+        flags.append(f"head may be short at the peak rate: about {hl_peak:.2f} m needed at the end of a run against {clean0[0] + head:.2f} m")
+    rate_limited = lost > 1e-6 and not limited
+    status = ("output limited" if limited else "rate limited" if rate_limited
+              else "washwater high" if washwater_pct > cb.washwater_high_pct else "adequate")
+    run_h, sched_h = res["run_h"], res["sched_h"]
+    runs = ("runs are ended on time at " + f"{sched_h:g} hours" if run_h == float("inf") else
+            f"runs would last {run_h:.0f} hours to {r.get('limit')} and are ended at {sched_h:g}" if sched_h < run_h - 1e-9
+            else f"runs last {run_h:.1f} hours")
+    summary = ((f"With one filter unavailable, the other {na} " if mode == "n_minus_1" else f"With flow redistributed, the {na} filters ")
+               + f"pass {gross:,.2f} of the {demand:,.0f} ML/d required: {rate_all:.2f} m/h with all of them in service and "
+               f"{rate_wash:.2f} m/h while one is washed. {to_filters:.1f} mg/L of solids reach them ({where}), {runs} at a mean "
+               f"{res['v_mean']:.2f} m/h, and {w:,.0f} of {possible:,.0f} possible washes a day are taken"
+               + (f" where {res['need']:,.0f} are needed" if limited else "") + ". "
+               + (f"Washing would need {shortfall:,.2f} ML/d more than the filters pass, so nothing is left to deliver."
+                  if shortfall > 0 else
+                  f"Wash water is {wash_ml:,.2f} ML/d, {washwater_pct:.1f}% of the flow filtered, leaving {net:,.2f} ML/d to deliver.")
+               + (" Limits: " + "; ".join(flags) + "." if flags else ""))
+    return dict(base, status=status, filtration_rate_m_h=round(rate_all, 2), filtration_rate_during_wash_m_h=round(rate_wash, 2),
+                mean_rate_m_h=round(res["v_mean"], 3), rate_flags=flags,
+                run_h=None if run_h == float("inf") else round(run_h, 1), scheduled_run_h=round(sched_h, 1), run_limit=r.get("limit"),
+                clean_bed_m=None if r.get("clean_bed_m") is None else round(float(r["clean_bed_m"]), 3),
+                clean_bed_at_design_rate_m=None if clean0[0] is None else round(clean0[0], 3),
+                headloss_at_peak_rate_m=None if hl_peak is None else round(hl_peak, 3),
+                solids_held_kg_m2=round(float(r.get("held_kg_m2") or 0.0), 3), ufrv_m3_m2=round(float(r.get("ufrv_m3_m2") or 0.0), 1),
+                backwashes_needed_per_day=res["need"], backwashes_average_per_day=round(hours / (sched_h + t), 2),
+                backwashes_taken_per_day=float(w), wash_water_ML_d=round(wash_ml, 4),
+                filter_hours={"total": n * 24.0, "filtering": round(res["filtering"], 3), "washing": round(res["washing"], 3),
+                              "waiting": round(res["waiting"], 3), "unavailable": (n - na) * 24.0},
+                hydraulic_capacity_ML_d=round(res["capacity"], 4),
+                washwater_pct=round(washwater_pct, 2), gross_filtered_ML_d=round(gross, 4), throughput_lost_ML_d=round(lost, 4),
+                net_output_ML_d=round(net, 4), wash_shortfall_ML_d=round(shortfall, 4), cycle_average=None,
+                demand_met_ratio=ratio, demand_met_pct=round(100.0 * ratio, 1), summary=summary)
