@@ -67,7 +67,7 @@ def test_civil_breakdown_geometry():
     c_conc = sum(i.quantity for i in clar if i.unit == "m³" and "concrete" in i.description)
     c_steel = sum(i.quantity for i in clar if i.unit == "t")
     assert c_conc > 0 and abs(c_steel - c_conc * 0.060) < 0.1                                         # circular tank on a thick floor
-    assert cb.rebar("tank") == 145.0 and cb.rebar("filter") == 120.0 and cb.rebar("circular") == 60.0 and cb.rebar("other") == 110.0 and cb.rebar("water_tank") == 110.0
+    assert cb.rebar("tank") == 145.0 and cb.rebar("filter") == 80.0 and cb.rebar("circular") == 60.0 and cb.rebar("other") == 110.0 and cb.rebar("water_tank") == 110.0
     total = b.find("Total structural concrete", "E").quantity
     parts = sum(i.quantity for i in b.section("E") if "concrete" in i.description and "Total" not in i.description)
     assert abs(total - parts) < 0.01

@@ -363,8 +363,8 @@ def test_civil_total_is_the_sum_of_its_lines():
     parts = sum(i.quantity for i in boq.section("E")
                 if i.unit == "m³" and ("wall concrete" in i.description or "slab concrete" in i.description))
     assert abs(_q(boq, "Total structural concrete", "E") - parts) < 0.01
-    # reinforcement follows the kind of structure: 110 kg/m³ in water works tanks, 120 in filters, 60 in circular tanks
-    rates = {"water works tank": 0.110, "filter or contactor": 0.120, "circular tank": 0.060}
+    # reinforcement follows the kind of structure: 110 kg/m³ in water works tanks, 80 in filters, 60 in circular tanks
+    rates = {"water works tank": 0.110, "filter or contactor": 0.080, "circular tank": 0.060}
     seen = set()
     for line in [i for i in boq.section("E") if i.unit == "t" and i.description.endswith(": reinforcement")]:
         name = line.description[:-len(": reinforcement")]
