@@ -442,16 +442,45 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     assert c["run_h"] > 72 and c["scheduled_run_h"] == 72.0 and c["backwashes_needed_per_day"] == 2.0
     assert abs(c["wash_water_ML_d"] * 1000.0 - q["wash_water_kl_d"]) < 0.06     # one wash volume; the ML/d figure is kept to 0.1 kL
     assert c["throughput_lost_ML_d"] < 0.5 and abs(c["gross_filtered_ML_d"] + c["throughput_lost_ML_d"] - 50.0) < 1e-3
+    # an extra wash never adds delivery: either side of the step from 3 to 4 washes a day
+    from apps.drinking_water_app.engine.filter_capacity import assess_filter_capacity
+    def cap_at(ntu):
+        return run("sedimentation", 50.0, turbidity_ntu=ntu, colour_hu=25, algal_cells_ml=200000)["filter_capacity"]
+    lo, hi = cap_at(20.25), cap_at(20.30)
+    assert hi["backwashes_taken_per_day"] >= lo["backwashes_taken_per_day"]
+    assert hi["net_output_ML_d"] <= lo["net_output_ML_d"] + 1e-9 and hi["gross_filtered_ML_d"] <= lo["gross_filtered_ML_d"] + 1e-9
+    for x in (lo, hi):                                           # the flow filtered never exceeds the hours in service
+        w = x["backwashes_taken_per_day"]
+        assert x["gross_filtered_ML_d"] <= 50.0 * (1 - w * 0.5 / 120.0) + 1e-3
+    # values that cannot describe working filters are refused, and nothing is credited or sent to residuals
+    def with_filters(**change):
+        techs = ["screening", "coagulation_flocculation", "sedimentation", "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"]
+        return run_full_analysis({"plant_type": "conventional", "flow_ML_d": 50.0, "source_water": dict(base), "selected_technologies": techs,
+                                  "coagulant": "alum", "peak_factor": 1.0, "existing_filters": dict(ef, **change)})
+    for change in ({"backwashes_per_day": 0}, {"available_head_m": 0}, {"backwash_volume_m3": 0}, {"backwashes_per_day": 0.9}):
+        bad_in = with_filters(**change)
+        assert bad_in["filter_capacity"]["status"] == "not assessed" and bad_in["filter_capacity"]["net_output_ML_d"] is None, change
+        assert bad_in["residuals_balance"] is None, change
+    # a wash system that can do 1.8 washes a day does one whole wash: stated, taken and sent to residuals alike
+    part = with_filters(backwashes_per_day=1.8)
+    pc = part["filter_capacity"]
+    assert pc["status"] == "output limited" and pc["backwashes_taken_per_day"] == 1.0
+    assert part["residuals_balance"]["case"]["washes_per_day"] == 1 and "capacity of 1" in pc["summary"]
     assert abs(c["wash_water_ML_d"] - 2 * ef["backwash_volume_m3"] / 1000.0) < 1e-3
-    assert abs(c["washwater_pct"] - 100.0 * c["wash_water_ML_d"] / 50.0) < 0.01
-    assert abs(c["net_output_ML_d"] - (50.0 - c["wash_water_ML_d"])) < 0.01
+    assert abs(c["washwater_pct"] - 100.0 * c["wash_water_ML_d"] / c["gross_filtered_ML_d"]) < 0.01
+    # filter-hours close, and the two half-hour washes come off the flow filtered: 50 x 119/120, less the wash water
+    h = c["filter_hours"]
+    assert h["total"] == 120.0 and abs(h["filtering"] + h["washing"] + h["waiting"] - 120.0) < 1e-6 and h["washing"] == 1.0
+    assert abs(c["gross_filtered_ML_d"] - 50.0 * 119.0 / 120.0) < 1e-3
+    assert abs(c["net_output_ML_d"] - (50.0 * 119.0 / 120.0 - c["wash_water_ML_d"])) < 1e-3 and abs(c["net_output_ML_d"] - 48.6068) < 1e-3
     # a storm on direct filtration: washing would take more than the filters pass; delivery is zero, not negative
     bad = run(None, 30.0, turbidity_ntu=100, colour_hu=5)["filter_capacity"]
     assert bad["status"] == "output limited" and bad["net_output_ML_d"] == 0.0 and bad["wash_shortfall_ML_d"] > 0
     assert bad["demand_met_ratio"] == 0.0 and "-" not in bad["summary"].split("ML/d")[0]
+    assert run(None, 30.0, turbidity_ntu=100, colour_hu=5)["residuals_balance"]["duty_feasible"] is False
     # short runs: what is not filtered is reported apart from what washing takes, and the three add up
     short = run(None, 40.0, turbidity_ntu=50, colour_hu=50)["filter_capacity"]
-    assert short["throughput_lost_ML_d"] > 1.0 and "lost while filters are out of service" in short["summary"]
+    assert short["throughput_lost_ML_d"] > 1.0 and "filter-hours a day go to washing" in short["summary"]
     assert abs(short["gross_filtered_ML_d"] + short["throughput_lost_ML_d"] - 40.0) < 1e-3
     assert abs(short["gross_filtered_ML_d"] - short["wash_water_ML_d"] - short["net_output_ML_d"] + short["wash_shortfall_ML_d"]) < 1e-3
     # at the cap the return is written to two decimals, so 10.04% is not shown as 10.0% above 10%
