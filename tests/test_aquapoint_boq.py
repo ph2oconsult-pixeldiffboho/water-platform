@@ -200,6 +200,59 @@ def test_carbon_contact_time_is_fifteen_minutes_with_all_contactors_in_service()
     assert _q(held, "BAC contactors: granular activated carbon, first fill", "C") > vol
 
 
+def test_carbon_contactors_have_a_gallery_and_contact_tanks_have_baffles():
+    from apps.drinking_water_app.engine import run_full_analysis
+    from apps.drinking_water_app.engine.boq import build_dw_boq
+    inp = {"plant_type": "conventional", "flow_ML_d": 30.0, "peak_factor": 1.0,
+           "source_water": {"turbidity_ntu": 8.0, "toc_mg_l": 4.0},
+           "selected_technologies": ["coagulation_flocculation", "sedimentation", "ozonation", "rapid_gravity_filtration",
+                                     "gac", "chlorination"]}
+    boq = build_dw_boq(inp, run_full_analysis(inp))
+    bed = _q(boq, "GAC contactors: bed area installed", "B")
+    conc = sum(i.quantity for i in boq.section("E") if i.description.startswith("GAC contactors") and "concrete" in i.description)
+    assert boq.find("GAC contactors: pipe gallery and channels", "B") is not None
+    # benchmarked against a built estimate at about 6 m³ of concrete per m² of bed, gallery and channels included
+    assert 3.5 < conc / bed < 7.0, conc / bed
+    total = _q(boq, "Total structural concrete", "E")
+    for tank in ("Chlorine contact tank (baffled)", "Ozone contact tank (covered, baffled)"):
+        w = _q(boq, f"{tank}: baffle wall concrete", "E")
+        assert w > 0 and abs(_q(boq, f"{tank}: baffle wall formwork", "E") - 2.0 * w / 0.2) < 0.5
+    parts = sum(i.quantity for i in boq.section("E") if i.unit == "m³" and "concrete" in i.description and not i.description.startswith("Total"))
+    assert abs(parts - total) < 0.5                                   # baffles and gallery are in the total
+
+
+def test_carbon_is_in_pressure_vessels_at_small_scale_and_large_cells_above():
+    from apps.drinking_water_app.engine import run_full_analysis
+    from apps.drinking_water_app.engine.boq import build_dw_boq, DWBasis
+
+    def run(flow, **extra):
+        inp = {"plant_type": "conventional", "flow_ML_d": flow, "peak_factor": 1.0,
+               "source_water": {"turbidity_ntu": 8.0, "toc_mg_l": 4.0},
+               "selected_technologies": ["coagulation_flocculation", "sedimentation", "ozonation", "bac", "chlorination"]}
+        inp.update(extra)
+        return build_dw_boq(inp, run_full_analysis(inp))
+
+    b = DWBasis()
+    assert b.carbon_vessel_max_diameter_m == 4.5 and max(b.carbon_vessel_diameters_m) == 4.5 and b.carbon_max_cell_m2 == 110.0
+    small = run(20.0)                                         # 833 m³/h at 10 m/h = 83.3 m²: six 4.5 m vessels and one spare
+    v = small.find("BAC contactors: steel pressure vessels, 4.5 m diameter", "C")
+    assert v is not None and v.quantity == 7
+    assert small.find("BAC contactors: wall concrete", "E") is None and small.find("BAC contactors: pipe gallery", "B") is None
+    assert small.find("BAC contactors: underdrain floor", "C") is None
+    assert _q(small, "BAC contactors: vessel plinth slab concrete", "E") > 0
+    tiny = run(1.0)                                           # smaller vessels, never fewer than two in service
+    t = [i for i in tiny.section("C") if "steel pressure vessels" in i.description][0]
+    assert "1.5 m diameter" in t.description and t.quantity >= 3
+    # large scale: six open cells of about 100 m² at 120 ML/d, the size built at large plants
+    big = run(120.0)
+    bed = big.find("BAC contactors: bed area installed", "B")
+    assert "6 contactors of 100 m²" in bed.basis and big.find("BAC contactors: pipe gallery and channels", "B") is not None
+    assert not [i for i in big.section("C") if "pressure vessels" in i.description]
+    # either can be chosen at any size
+    assert run(20.0, carbon_contactor_type="concrete").find("BAC contactors: wall concrete", "E") is not None
+    assert [i for i in run(60.0, carbon_contactor_type="pressure").section("C") if "steel pressure vessels, 4.5 m" in i.description]
+
+
 def test_ozone_feed_gas_is_lox_psa_or_dried_air():
     from apps.drinking_water_app.engine import run_full_analysis
     from apps.drinking_water_app.engine.boq import build_dw_boq

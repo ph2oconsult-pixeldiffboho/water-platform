@@ -88,7 +88,18 @@ class DWBasis:
     carbon_ebct_all_in_service: bool = True       # False: the contact time is held with one contactor out of service
     carbon_loading_m_h: float = 10.0
     carbon_bulk_density_kg_m3: float = 450.0
-    carbon_box_freeboard_m: float = 2.0           # above the bed, for expansion and water
+    carbon_box_freeboard_m: float = 2.5           # plenum and underdrain below the bed; expansion and water above it
+    carbon_max_cell_m2: float = 110.0             # largest open concrete cell, as built at large plants
+    carbon_contactor_type: str = "auto"           # "auto": pressure vessels up to the flow below, concrete cells above; or "pressure" / "concrete"
+    carbon_pressure_max_flow_ml_d: float = 20.0   # design flow up to which steel pressure vessels are used
+    carbon_vessel_max_diameter_m: float = 4.5     # largest pressure vessel
+    carbon_vessel_diameters_m: Tuple[float, ...] = (1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5)
+    carbon_vessel_expansion: float = 0.30         # bed expansion allowed for in the vessel straight side
+    carbon_vessel_plinth_m: float = 0.4
+    carbon_gallery_area_factor: float = 1.0       # pipe gallery, inlet, outlet and wash water channels: plan area over bed area
+    baffle_wall_thickness_m: float = 0.2          # internal baffle walls of contact tanks
+    baffle_spacing_to_width: float = 0.75         # baffle spacing as a share of the cell width
+    baffle_length_to_width: float = 0.85          # each baffle spans this share of the cell width
     # membranes
     uf_flux_lmh: float = 60.0
     uf_recovery: float = 0.95
@@ -185,7 +196,9 @@ class DWBasis:
             f"Activated carbon: empty bed contact time {self.gac_ebct_min:g} min (GAC) and {self.bac_ebct_min:g} min (BAC) with "
             + ("all contactors in service" if self.carbon_ebct_all_in_service else "one contactor out of service")
             + f"; bed area for {self.carbon_loading_m_h:g} m/h with one contactor out of service; bulk density "
-            f"{self.carbon_bulk_density_kg_m3:g} kg/m³.",
+            f"{self.carbon_bulk_density_kg_m3:g} kg/m³. Up to {self.carbon_pressure_max_flow_ml_d:g} ML/d design flow the carbon is in steel "
+            f"pressure vessels of up to {self.carbon_vessel_max_diameter_m:g} m diameter; above that, in open concrete cells of up to "
+            f"{self.carbon_max_cell_m2:g} m² with a pipe gallery, as built at large plants. Either can be selected.",
             f"MF/UF: {self.uf_flux_lmh:g} L/m²·h at {self.uf_recovery:.0%} recovery with one train out of service. "
             f"NF and RO staging: one stage to {self.ro_two_stage_above:.0%} recovery, two to {self.ro_three_stage_above:.0%}, three above, "
             f"each stage about half the vessels of the one before; {self.membrane_standby_trains} standby train(s). "
@@ -396,6 +409,21 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
         add("E", f"{name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
         conc_total += geo["wall_conc"] + geo[slab_key]
+
+    def baffles(name, geo):
+        """Internal baffle walls of a contact tank: across the cell, spaced along its length, full wall height."""
+        nonlocal conc_total
+        per_cell = max(0, int(math.ceil(geo["length"] / (b.baffle_spacing_to_width * geo["width"]))) - 1)
+        if per_cell <= 0:
+            return
+        face = per_cell * geo["n"] * b.baffle_length_to_width * geo["width"] * geo["wall_height"]
+        conc = face * b.baffle_wall_thickness_m
+        add("E", f"{name}: baffle wall concrete", conc, "m³",
+            f"{per_cell} per cell, {b.baffle_length_to_width * geo['width']:.1f} m long, {b.baffle_wall_thickness_m:g} m thick")
+        add("E", f"{name}: baffle wall formwork", 2.0 * face, "m²", "both faces")
+        add("E", f"{name}: baffle wall reinforcement", conc * cb.reinforcement_kg_per_m3 / 1000.0, "t",
+            f"{cb.reinforcement_kg_per_m3:g} kg/m³")
+        conc_total += conc
 
     def rect(name, n, plan_each, depth, tech, unit_word="units", lw=None, extra=""):
         geo = _box(n, plan_each, depth, cb, lw)
@@ -708,35 +736,73 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             ebct = b.gac_ebct_min if t == "gac" else b.bac_ebct_min
             name = "GAC contactors" if t == "gac" else "BAC contactors"
             area_req = qh / b.carbon_loading_m_h
-            n = _n_with_one_out(area_req, b.rgf_max_cell_m2, 3)
-            cell = area_req / (n - 1)
+            sand = b.bac_support_sand_m if t == "bac" else 0.0
+            # Small plants use steel pressure vessels; larger plants use open concrete cells of up to
+            # carbon_max_cell_m2, the size of cell built at large plants (six cells of 80 to 110 m² at 90 to 120 ML/d).
+            kind = str(inputs.get("carbon_contactor_type") or b.carbon_contactor_type).lower()
+            vessels = kind == "pressure" or (kind != "concrete" and q_des <= b.carbon_pressure_max_flow_ml_d)
+            dia = 0.0
+            if vessels:
+                # the largest standard diameter, up to the maximum, that still leaves two vessels in service
+                dia = b.carbon_vessel_diameters_m[0]
+                for d_ in b.carbon_vessel_diameters_m:
+                    if d_ <= b.carbon_vessel_max_diameter_m and area_req / (math.pi * d_ ** 2 / 4.0) >= 2.0 - 1e-9:
+                        dia = d_
+                cell = math.pi * dia ** 2 / 4.0
+                n = max(2, int(math.ceil(area_req / cell - 1e-9))) + 1
+            else:
+                n = _n_with_one_out(area_req, b.carbon_max_cell_m2, 3)
+                cell = area_req / (n - 1)
+            rate_out = qh / ((n - 1) * cell)
             if b.carbon_ebct_all_in_service:                 # the contact time is met with every contactor running
                 depth = ebct / 60.0 * qh / (n * cell)
-                ebct_out = depth / b.carbon_loading_m_h * 60.0
-                how = (f"{ebct:g} min contact with all {n} in service, {ebct_out:.1f} min with one out; "
-                       f"{b.carbon_loading_m_h:g} m/h with one out of service")
+                how = (f"{ebct:g} min contact with all {n} in service, {depth / rate_out * 60.0:.1f} min with one out; "
+                       f"{rate_out:.2g} m/h with one out of service")
             else:
-                depth = b.carbon_loading_m_h * ebct / 60.0
-                how = f"{ebct:g} min contact at {b.carbon_loading_m_h:g} m/h with one out of service"
-            add("B", f"{name}: bed area installed", n * cell, "m²", f"{L}; {n} contactors of {cell:.0f} m²; {how}")
-            sand = b.bac_support_sand_m if t == "bac" else 0.0
-            rect(f"{name}", n, cell, depth + sand + b.carbon_box_freeboard_m, L, "contactors", lw=2.0,
-                 extra=f"{depth:.2f} m bed" + (f" over {sand:g} m of sand" if sand else ""))
+                depth = rate_out * ebct / 60.0
+                how = f"{ebct:g} min contact at {rate_out:.2g} m/h with one out of service"
+            unit = "pressure vessels" if vessels else "contactors"
+            add("B", f"{name}: bed area installed", n * cell, "m²", f"{L}; {n} {unit} of {cell:.0f} m²; {how}")
+            if vessels:
+                side = (depth + sand) * (1.0 + b.carbon_vessel_expansion) + 0.5
+                add("C", f"{name}: steel pressure vessels, {dia:g} m diameter, lined, with nozzle floor", n, "No.",
+                    f"{L}; {depth:.2f} m bed" + (f" over {sand:g} m of sand" if sand else "") +
+                    f", {side:.1f} m straight side for {b.carbon_vessel_expansion:.0%} bed expansion; pressure vessels are "
+                    f"used up to {b.carbon_pressure_max_flow_ml_d:g} ML/d design flow, {b.carbon_vessel_max_diameter_m:g} m diameter at most")
+                add("C", f"{name}: vessel face pipework and manifolds", n, "sets", f"{L}; one per vessel")
+                plinth = n * (dia + 1.0) * (dia + 1.5)
+                p_conc = plinth * b.carbon_vessel_plinth_m
+                add("E", f"{name}: vessel plinth slab concrete", p_conc, "m³",
+                    f"{plinth:,.0f} m² at {b.carbon_vessel_plinth_m:g} m; no concrete box or gallery")
+                add("E", f"{name}: vessel plinth reinforcement", p_conc * cb.reinforcement_kg_per_m3 / 1000.0, "t",
+                    f"{cb.reinforcement_kg_per_m3:g} kg/m³")
+                conc_total += p_conc
+            else:
+                rect(f"{name}", n, cell, depth + sand + b.carbon_box_freeboard_m, L, "contactors", lw=2.0,
+                     extra=f"{depth:.2f} m bed" + (f" over {sand:g} m of sand" if sand else ""))
+                if b.carbon_gallery_area_factor > 0:
+                    rect(f"{name}: pipe gallery and channels", 1, b.carbon_gallery_area_factor * n * cell,
+                         depth + sand + b.carbon_box_freeboard_m, L, "structure", lw=8.0,
+                         extra=f"pipe gallery, inlet, outlet and wash water channels at {b.carbon_gallery_area_factor:g} × the bed area")
             if sand:
                 add("C", f"{name}: sand support layer, first fill", n * cell * sand, "m³", f"{L}; {sand:g} m under the carbon")
             vol = n * cell * depth
             add("C", f"{name}: granular activated carbon, first fill", vol, "m³",
                 f"{L}; {vol * b.carbon_bulk_density_kg_m3 / 1000.0:,.0f} t at {b.carbon_bulk_density_kg_m3:g} kg/m³")
-            add("C", f"{name}: underdrain floor", n * cell, "m²", L)
-            add("C", f"{name}: actuated valves", n * 5, "No.", f"{L}; five per contactor")
+            if not vessels:
+                add("C", f"{name}: underdrain floor", n * cell, "m²", L)
+            add("C", f"{name}: actuated valves", n * 5, "No.", f"{L}; five per {'vessel' if vessels else 'contactor'}")
             n_valves += n * 5
-            if "rapid_gravity_filtration" not in techs:
-                q_bw = cell * 25.0
-                motor(f"{name}: backwash pumps", 1, 1, _pump_kw(q_bw, 10.0, b.pump_efficiency), L,
-                      detail=f"{q_bw:,.0f} m³/h at 10 m", absorbed_avg=0.0)
+            if vessels or "rapid_gravity_filtration" not in techs:
+                q_bw, h_bw = cell * 25.0, (15.0 if vessels else 10.0)
+                motor(f"{name}: backwash pumps", 1, 1, _pump_kw(q_bw, h_bw, b.pump_efficiency), L,
+                      detail=f"{q_bw:,.0f} m³/h at {h_bw:g} m", absorbed_avg=0.0)
             else:
                 boq.process_assumptions.append(f"{L}: backwashed from the rapid gravity filter backwash system.")
-            instruments.append((f"{name}: level and headloss transmitters", 2 * n, "two per contactor"))
+            if vessels:
+                instruments.append((f"{name}: differential pressure transmitters", n, "one per vessel"))
+            else:
+                instruments.append((f"{name}: level and headloss transmitters", 2 * n, "two per contactor"))
 
         elif t == "mf_uf":
             area_req = q_des * 1.0e6 / 24.0 / b.uf_flux_lmh / b.uf_recovery
@@ -861,8 +927,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             add("C", "Ozone off-gas destruct units", 2, "No.", f"{L}; 1 duty + 1 standby")
             motor("Generator cooling water pumps", 1, 1, 4.0 / b.motor_margin, L, vsd=False)
             v = qh * b.ozone_contact_min / 60.0
-            rect("Ozone contact tank (covered, baffled)", 2, v / 2.0 / b.ozone_swd_m, b.ozone_swd_m, L, "cells",
-                 extra=f"{b.ozone_contact_min:g} min at design flow; roof slab not included")
+            _g = rect("Ozone contact tank (covered, baffled)", 2, v / 2.0 / b.ozone_swd_m, b.ozone_swd_m, L, "cells",
+                      extra=f"{b.ozone_contact_min:g} min at design flow; roof slab not included")
+            baffles("Ozone contact tank (covered, baffled)", _g)
             instruments += [("Dissolved ozone analysers", 3, "contactor profile"),
                             ("Ozone gas concentration analysers", 2, "generator outlet and off-gas"),
                             ("Ambient ozone and oxygen monitors", 4, "ozone room and contactor gallery")]
@@ -886,8 +953,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         elif t in ("chlorination", "chloramination"):
             if not any(i.description.startswith("Chlorine contact tank") for i in boq.items):
                 v = qh * b.chlorine_contact_min / 60.0 / b.chlorine_baffle_factor
-                rect("Chlorine contact tank (baffled)", 2, v / 2.0 / b.chlorine_swd_m, b.chlorine_swd_m, L, "cells",
-                     extra=f"{b.chlorine_contact_min:g} min effective contact, baffle factor {b.chlorine_baffle_factor:g}")
+                _g = rect("Chlorine contact tank (baffled)", 2, v / 2.0 / b.chlorine_swd_m, b.chlorine_swd_m, L, "cells",
+                          extra=f"{b.chlorine_contact_min:g} min effective contact, baffle factor {b.chlorine_baffle_factor:g}")
+                baffles("Chlorine contact tank (baffled)", _g)
                 instruments += [("Chlorine residual analysers", 3, "dose control, contact tank outlet, plant outlet"),
                                 ("Treated water pH analyser", 1, "plant outlet"),
                                 ("Treated water turbidity meter", 1, "plant outlet"),
