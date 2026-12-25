@@ -129,6 +129,18 @@ def test_bnr_with_mbr_has_the_same_check():
     assert cold.performance.effluent_nh4_mg_l == cold.performance.additional["effluent_nh4_kinetic_mg_l"]
 
 
+def test_ifas_reports_a_shortfall_when_the_media_limit_is_reached():
+    """Blue Team W1: IFAS sizes media for the temperature; past the fill limit the shortfall must show in the effluent."""
+    warm, cold = _run("ifas_mbbr", {}, 20.0)[2], _run("ifas_mbbr", {}, 8.0)[2]
+    aw, ac = warm.performance.additional, cold.performance.additional
+    assert ac["media_total_area_m2"] > 2.0 * aw["media_total_area_m2"]          # colder needs more media
+    assert aw["nitrification_shortfall_kg_n_day"] == 0 and warm.performance.effluent_nh4_mg_l == 1.0
+    tight = _run("ifas_mbbr", {"media_fill_ratio": 0.10}, 8.0)[2]
+    assert tight.performance.additional["nitrification_shortfall_kg_n_day"] > 0
+    assert tight.performance.effluent_nh4_mg_l > 1.0
+    assert any("fill limit" in w for w in tight.notes.warnings)
+
+
 def test_mabr_model_reports_suspended_growth_only():
     _, perf, tr = _run("mabr_bnr", {"mode": "retrofit", "srt_days": 8.9, "mlss_mg_l": 5000}, 15.0)
     assert perf["nit_srt_status"] in (NIT_MARGINAL, NIT_INSUFFICIENT)
