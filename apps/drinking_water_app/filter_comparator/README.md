@@ -58,7 +58,7 @@ Python; `matplotlib`/`reportlab` are only needed for the `report/` modules.
    model = build_report_model(
        filter_d1, filter_d2,        # filter geometry dicts
        feed_d1, feed_d2,            # feed condition dicts
-       name_d1="SJHJV", name_d2="Acciona",
+       name_d1="Design 1", name_d2="Design 2",
        prepared_by="Independent Engineering Review",
    )
    ```

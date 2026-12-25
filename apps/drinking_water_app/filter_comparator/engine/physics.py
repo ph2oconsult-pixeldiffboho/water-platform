@@ -102,7 +102,7 @@ V_REF_UNDERDRAIN_M_S = 5 / 3600  # retained for compatibility
 
 # Headloss model (calibrated to manufacturer curves):
 #   h(v) = sum_k  h_ref_k * (v / v_ref_k) ** exp_k        [m head, v in m/s]
-# The 'block' entry is the SJHJV underdrain: Leopold Type XA underdrain plus
+# The 'block' entry is the Design 1 underdrain: Leopold Type XA underdrain plus
 # I.M.S 200 media retainer, fitted to the Nov-2015 / 02-14 product headloss
 # curves. XA is orifice-dominated (exp 2.0); the IMS retainer is a part-viscous
 # porous-plate loss (exp ~1.53, tested at 18 C). Other entries are orifice-type
@@ -238,12 +238,12 @@ CLEAN_BED_EQ_LABELS = {
 # =========================================================================
 # SUPPLIER MEASURED-MEDIA CLEAN-BED HEADLOSS
 # Manufacturer headloss curves (headloss per metre of bed vs filtration
-# velocity) digitised from the SJHJV media datasheets. Where a layer carries
+# velocity) digitised from the Design 1 media datasheets. Where a layer carries
 # a "supplier_grade" key, the curve is interpolated and Kozeny-Carman + UC
 # correction are bypassed, since the curve already reflects the real grading
 # and grain shape. Each grade stores points = [(v_mh, mbar/m), ...] read at
 # the chart gridlines; curves are linear through the origin over 0-30 m/h.
-# Grades used by the SJHJV (D1) and Acciona (D2) beds are anchored to clear
+# Grades used by the Design 1 (D1) and Design 2 (D2) beds are anchored to clear
 # datasheet reads; the remaining grades are provisional single-anchor reads
 # included so any media selection is covered, and should be confirmed against
 # the source charts. Temperature basis of the curves (ref_temp_C) is assumed
