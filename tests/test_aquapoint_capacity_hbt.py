@@ -474,10 +474,20 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     assert abs(c["gross_filtered_ML_d"] - 50.0 * 119.0 / 120.0) < 1e-3
     assert abs(c["net_output_ML_d"] - (50.0 * 119.0 / 120.0 - c["wash_water_ML_d"])) < 1e-3 and abs(c["net_output_ML_d"] - 48.6068) < 1e-3
     # a storm on direct filtration: washing would take more than the filters pass; delivery is zero, not negative
-    bad = run(None, 30.0, turbidity_ntu=100, colour_hu=5)["filter_capacity"]
+    bad = run(None, 60.0, turbidity_ntu=300, colour_hu=100)["filter_capacity"]
     assert bad["status"] == "output limited" and bad["net_output_ML_d"] == 0.0 and bad["wash_shortfall_ML_d"] > 0
     assert bad["demand_met_ratio"] == 0.0 and "-" not in bad["summary"].split("ML/d")[0]
-    assert run(None, 30.0, turbidity_ntu=100, colour_hu=5)["residuals_balance"]["duty_feasible"] is False
+    assert run(None, 60.0, turbidity_ntu=300, colour_hu=100)["residuals_balance"]["duty_feasible"] is False
+    # direct filtration runs on the pilot-fitted set with solids on its loading basis; clarified trains do not
+    df = run(None, 50.0)["filter_capacity"]
+    assert "pilot-fitted" in df["filter_model_basis"] and "illustrative" in c["filter_model_basis"]
+    # loading basis: 1.1 mg/L per NTU, 0.2 per Hazen, 2.9 per mg of metal (alum is 9.09% Al), plus iron, manganese and algae as mass
+    alum = df["solids_breakdown_mg_l"]["Coagulant"] / 0.44
+    want = 1.1 * 5 + 0.2 * 10 + 2.9 * alum * 0.0909 + sum(v for k, v in df["solids_breakdown_mg_l"].items() if k in ("Iron", "Manganese", "Algae", "Polymer"))
+    assert abs(df["filter_model_solids_mg_l"] - want) < 0.02 and df["filter_model_solids_mg_l"] < df["solids_to_filters_mg_l"]
+    assert df["run_limit"] == "headloss" and 15 < df["scheduled_run_h"] < 25 and df["filter_model_note"] is None
+    assert "outside" in run(None, 50.0, colour_hu=100)["filter_capacity"]["filter_model_note"]
+    assert abs(c["filter_model_solids_mg_l"] - c["solids_to_filters_mg_l"]) < 0.01
     # short runs: what is not filtered is reported apart from what washing takes, and the three add up
     short = run(None, 40.0, turbidity_ntu=50, colour_hu=50)["filter_capacity"]
     assert short["throughput_lost_ML_d"] > 1.0 and "filter-hours a day go to washing" in short["summary"]
