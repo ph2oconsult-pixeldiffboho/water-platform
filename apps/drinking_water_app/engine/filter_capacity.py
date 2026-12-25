@@ -138,7 +138,7 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
                                                       "media": f["media"]},
         "clarifier": clarifier, "solids_total_mg_l": total, "solids_breakdown_mg_l": parts,
         "share_to_filters": share, "solids_to_filters_mg_l": round(to_filters, 2),
-        "backwash_capacity_per_day": round(wash_capacity, 0), "backwash_volume_m3": round(wash_m3, 0),
+        "backwash_capacity_per_day": round(wash_capacity, 0), "backwash_volume_m3": round(wash_m3, 3),
         "calibrated": False, "basis": cb.notes(),
     }
     if demand <= 0 or n <= 0 or area <= 0:
@@ -165,6 +165,7 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
     wash_ml = washes * wash_m3 / 1000.0
     net = max(0.0, gross - wash_ml)                            # what is left to deliver; never less than nothing
     shortfall = max(0.0, wash_ml - gross)                      # wash water the filtered flow cannot supply
+    lost = max(0.0, demand - gross)                            # not filtered: filters out of service for washing, or runs the wash system cannot turn round
     washwater_pct = 100.0 * wash_ml / gross if gross > 0 else 0.0
     ratio = max(0.0, min(1.0, net / demand))
     met = 100.0 * ratio
@@ -175,22 +176,26 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
     runs = (f"runs would last {run_h:.0f} hours to {r.get('limit')} and are ended at {sched_h:g}" if sched_h < run_h - 1e-9
             else f"runs last {run_h:.1f} hours")
     if limited:
-        summary = (f"Filters limit output to {net:,.1f} ML/d, {met:.1f}% of the {demand:,.0f} ML/d required. "
+        summary = (f"Filters limit output to {net:,.1f} ML/d, {met:.1f}% of the {demand:,.0f} ML/d required: "
+                   f"{gross:,.2f} ML/d is filtered ({lost:,.2f} short of the demand) and washing takes {min(wash_ml, gross):,.2f}. "
                    f"With {to_filters:.1f} mg/L of solids reaching the filters ({where}) {runs}, "
                    f"which needs {needed:,.0f} washes a day against a capacity of {wash_capacity:,.0f}."
                    + (f" Washing would need {shortfall:,.1f} ML/d more than the filters pass, so nothing is left to deliver."
                       if shortfall > 0 else ""))
     else:
-        summary = (f"Filters pass the {demand:,.0f} ML/d required: {to_filters:.1f} mg/L of solids reach them ({where}), "
+        passed = (f"Filters pass the {demand:,.0f} ML/d required" if lost < 0.005 else
+                  f"Filters pass {gross:,.2f} of the {demand:,.0f} ML/d required, {lost:,.2f} ML/d being lost while filters are out of service for washing")
+        summary = (f"{passed}: {to_filters:.1f} mg/L of solids reach them ({where}), "
                    f"{runs}, and {needed:,.0f} of {wash_capacity:,.0f} possible washes a day are taken. "
-                   f"Wash water is {wash_ml:,.2f} ML/d, {washwater_pct:.1f}% of the flow filtered, leaving {net:,.1f} ML/d to deliver.")
+                   f"Wash water is {wash_ml:,.2f} ML/d, {washwater_pct:.1f}% of the flow filtered, leaving {net:,.2f} ML/d to deliver.")
     out.update(status=status, filtration_rate_m_h=round(rate, 2),
                filtration_rate_one_out_m_h=None if rate_one_out is None else round(rate_one_out, 2),
                run_h=round(run_h, 1), scheduled_run_h=round(sched_h, 1), run_limit=r.get("limit"),
                ufrv_m3_m2=round(r.get("ufrv_m3_m2", 0.0), 1), solids_held_kg_m2=round(r.get("held_kg_m2", 0.0), 2),
                backwashes_needed_per_day=needed, backwashes_average_per_day=round(average, 2),
-               backwashes_taken_per_day=float(washes), wash_water_ML_d=round(wash_ml, 3),
-               washwater_pct=round(washwater_pct, 2), gross_filtered_ML_d=round(gross, 2),
-               net_output_ML_d=round(net, 2), wash_shortfall_ML_d=round(shortfall, 2),
+               backwashes_taken_per_day=float(washes), wash_water_ML_d=round(wash_ml, 4),
+               washwater_pct=round(washwater_pct, 2), gross_filtered_ML_d=round(gross, 4),
+               throughput_lost_ML_d=round(lost, 4),
+               net_output_ML_d=round(net, 4), wash_shortfall_ML_d=round(shortfall, 4),
                demand_met_ratio=ratio, demand_met_pct=round(met, 1), summary=summary)
     return out

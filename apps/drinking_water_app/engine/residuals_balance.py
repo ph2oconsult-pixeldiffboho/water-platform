@@ -276,12 +276,14 @@ def residuals_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
     system = select_residuals_system(c, b)
     share = need["return_share_of_flow"] or 0.0
     over = need["return_over_cap"]
+    cap_share = _cap_share(c, b)
     summary = (f"Residuals: {system['description']} Daily balance: {need['wash_water_kl_d'] / 1000.0:,.2f} ML/d of wash water"
                + (f" and {need['clarifier_sludge_kl_d']:,.0f} kL/d of clarifier sludge" if need["clarifier_sludge_kl_d"] > 0 else "")
                + f"; {need['thickener_area_m2']:,.0f} m² of thickener at {b.thickener_rise_m_h:g} m/h; "
                f"{need['sludge_tank_feed_kl_d']:,.0f} kL/d to the sludge tank; "
                + (f"{need['cake_wet_t_d']:,.1f} t/d of cake at {b.cake_solids_pct:g}% solids; " if need["cake_wet_t_d"] is not None else "")
-               + f"return {need['return_l_s']:,.0f} L/s, {share:.1%} of raw water.")
+               + f"return {need['return_l_s']:,.0f} L/s, "
+               + (f"{share:.2%}" if cap_share is not None and abs(share - cap_share) < 0.005 else f"{share:.1%}") + " of raw water.")
     if over and c.reservoir_return:
         summary += (f" The return is above the {b.return_cap_share:.0%} cap: {need['return_to_reservoir_l_s']:,.0f} L/s "
                     "goes back to the raw water reservoir.")
