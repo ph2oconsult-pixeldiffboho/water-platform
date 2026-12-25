@@ -86,7 +86,7 @@ class CivilBasis:
     # tanks carry the most steel; circular tanks with thick floors the least.
     reinforcement_tank_kg_per_m3: float = 145.0       # wastewater reactors and aeration tanks: deep, thin-walled, long spans
     reinforcement_water_tank_kg_per_m3: float = 110.0 # water works tanks: flocculation, contact, wash water, clear water
-    reinforcement_filter_kg_per_m3: float = 120.0     # filters and carbon contactors, with their galleries
+    reinforcement_filter_kg_per_m3: float = 80.0      # filters and carbon contactors, with their galleries: thick sections, low steel per m³
     reinforcement_circular_kg_per_m3: float = 60.0    # circular clarifiers, thickeners and tanks on thick floors
 
     def rebar(self, kind: str = "") -> float:
