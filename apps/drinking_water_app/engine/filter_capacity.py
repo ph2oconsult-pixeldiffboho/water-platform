@@ -16,9 +16,13 @@ Where the wash system cannot keep up, plant output is limited by it.
 The filters assessed are those the bill of quantities sizes, unless the existing
 filters are described (inputs["existing_filters"]).
 
-STATUS. The forward model's deposit parameters are illustrative, not calibrated
-to this plant. Use the result to rank raw water conditions and to see when
-output becomes limited, and calibrate against plant run lengths before design.
+STATUS. For direct filtration the forward model runs on its pilot-fitted planning set
+(deposit density, surface deposit and pore fill fitted to pilot headloss curves and
+breakthrough on low-turbidity upland water, colour about 7 to 30 Hazen), with the solids
+counted on the loading basis that set was fitted with. After a clarifier the deposit
+parameters are illustrative. Neither is a calibration to this plant: use the result to
+rank raw water conditions and to see when output becomes limited, and calibrate against
+plant run lengths before design.
 """
 import math
 from dataclasses import dataclass, field
@@ -55,8 +59,17 @@ class CapacityBasis:
             + ", ".join(f"{v:.0%} after {k.replace('_', ' ')}" for k, v in self.clarifier_carryover.items()) + ".",
             f"A filter is offline {self.wash_minutes_offline:g} minutes per wash, one wash at a time for each "
             f"{self.filters_per_wash_system} filters.",
-            "Run length from the Filter Comparator forward solids model, uncalibrated: indicative only.",
+            "Run length from the Filter Comparator forward solids model. Direct filtration uses its pilot-fitted "
+            "planning set; after a clarifier the deposit parameters are illustrative. Not calibrated to this plant.",
         ]
+
+    # Metal content of the coagulant as dosed, for the loading basis of the direct filtration set.
+    metal_fraction: Dict[str, float] = field(default_factory=lambda: {
+        "alum": 0.0909,                # Al in Al2(SO4)3.14H2O
+        "ferric_chloride": 0.344,      # Fe in FeCl3
+        "pacl": 0.529,                 # Al in PACl expressed as Al2O3
+    })
+    direct_filtration_colour_range_hu: tuple = (7.0, 30.0)   # raw colour the direct filtration set was fitted across
 
 
 def _filters_from_basis(flow_ml_d: float, peak_factor: float, dw_basis: Any, cb: CapacityBasis,
@@ -124,6 +137,30 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
     # In a DAFF cell the recycle passes through the bed as well: more flow, the same solids.
     through = 1.0 + (dw_basis.daf_recycle_fraction if daff else 0.0)
 
+    # Direct filtration: the pilot-fitted set, with the solids counted on the loading basis it was fitted with
+    # (turbidity, colour and coagulant hydroxide from the metal dose). The mass basis above still sizes residuals.
+    model_conc, model_params, model_basis = to_filters, None, "illustrative deposit parameters (not fitted)"
+    df_note = None
+    if not clarifier and not daff:
+        sw = inputs.get("source_water") or {}
+        dosed = {k: float((chems.get(k) or {}).get("dose_mg_L") or 0.0) for k in ("alum", "ferric_chloride", "pacl")}
+        key = max(dosed, key=lambda k: dosed[k])
+        if dosed[key] > 0:
+            coag = {"alum": "alum", "ferric_chloride": "ferric", "pacl": "pacl"}[key]
+            metal = dosed[key] * cb.metal_fraction[key]
+            turb, col = float(sw.get("turbidity_ntu") or 0.0), float(sw.get("colour_hu") or 0.0)
+            polymer = sum(float((chems.get(k) or {}).get("dose_mg_L") or 0.0) for k in ("polymer", "polydadmac"))
+            loading = S.applied_solids_mgL(turb, col, metal, coag, polymer)
+            other = sum(v for k, v in parts.items() if k in ("Iron", "Manganese", "Algae"))   # not in the loading basis: added as mass
+            model_conc = loading + other
+            hyd = S.SOLIDS_PER_MG_METAL[coag] * metal / model_conc if model_conc > 0 else 0.0
+            top = None
+            model_basis = "pilot-fitted direct filtration planning set, solids on its loading basis"
+            lo, hi = cb.direct_filtration_colour_range_hu
+            if not lo <= col <= hi:
+                df_note = (f"Raw colour of {col:g} HU is outside the {lo:g} to {hi:g} HU the direct filtration set was fitted across.")
+            model_params = ("pending", coag, hyd, col)
+
     described = inputs.get("existing_filters")
     f = (dict(described, source="existing filters as described") if described and not daff
          else _filters_from_basis(flow, peak, dw_basis, cb, daff=daff))
@@ -148,7 +185,13 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
         "share_to_filters": share, "solids_to_filters_mg_l": round(to_filters, 2),
         "backwash_capacity_per_day": round(wash_capacity, 2), "backwash_volume_m3": round(wash_m3, 3),
         "calibrated": False, "basis": cb.notes(),
+        "filter_model_basis": model_basis, "filter_model_solids_mg_l": round(model_conc, 2),
+        "filter_model_note": df_note,
     }
+    if model_params:                                             # the surface share follows the top media grain size
+        _, coag, hyd, col = model_params
+        top = (f.get("media") or [{}])[0].get("d_mm")
+        model_params = S.direct_filtration_params(coag, min(1.0, max(0.0, hyd)), float(top) if top else None, col)
     # Values that cannot describe working filters are refused, not replaced by a default.
     invalid = [what for bad, what in (
         (demand <= 0, "no flow"), (n <= 0 or area <= 0, "no filters or no filter area"),
@@ -163,8 +206,8 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
     if to_filters <= 0.05:                                     # nothing to clog the bed: the run is ended on time
         run_h, r = float("inf"), {}
     else:
-        r = S.assess_solids_forward(_comparator_filter(f, cb), demand * through, to_filters / through,
-                                    available_head=head)["modes"]["N"]
+        r = S.assess_solids_forward(_comparator_filter(f, cb), demand * through, model_conc / through,
+                                    available_head=head, params=model_params)["modes"]["N"]
         if r.get("infeasible"):
             out.update(status="not assessed", filtration_rate_m_h=round(rate, 2), net_output_ML_d=None, demand_met_ratio=None,
                        summary="Filter capacity not assessed: " + str(r.get("reason", "the filter model could not run")) + ".")
@@ -241,7 +284,7 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
                                           "filter_hours", "filtration_rate_m_h")}
         moved = _redistributed(S, _comparator_filter(f, cb), cb, mode, demand=demand, through=through, n=n, area=area,
                                head=head, to_filters=to_filters, wash_h=wash_h, wash_m3=wash_m3,
-                               wash_capacity=wash_capacity, where=where)
+                               wash_capacity=wash_capacity, where=where, model_conc=model_conc, model_params=model_params)
         out.update(moved)
         out["fixed_rate_reference"] = fixed
     elif mode != "fixed_rate":                                  # an unknown mode is refused, not run as something else
@@ -252,7 +295,8 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
 
 
 def _redistributed(S, cf: Dict[str, Any], cb: CapacityBasis, mode: str, *, demand: float, through: float, n: int, area: float,
-                   head: float, to_filters: float, wash_h: float, wash_m3: float, wash_capacity: float, where: str) -> Dict[str, Any]:
+                   head: float, to_filters: float, wash_h: float, wash_m3: float, wash_capacity: float, where: str,
+                   model_conc: Optional[float] = None, model_params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The day's schedule where the filters left in service take up the flow of those that are out.
 
     redistribution   all filters available; while one is washed the others run faster, up to the temporary rate
@@ -279,10 +323,11 @@ def _redistributed(S, cf: Dict[str, Any], cb: CapacityBasis, mode: str, *, deman
         """Run length at a mean rate v, with the clogging head reduced by the extra clean bed loss at that rate."""
         if to_filters <= 0.05:
             return {"run_h": float("inf"), "limit": "time cap", "clean_bed_m": None, "headloss_end_m": None}
-        call = lambda e: S.assess_solids_forward(cf, v * n / k * through, to_filters / through, available_head=e)["modes"]["N"]
+        conc = to_filters if model_conc is None else model_conc
+        call = lambda e: S.assess_solids_forward(cf, v * n / k * through, conc / through, available_head=e, params=model_params)["modes"]["N"]
         if clean0[0] is None:
             clean0[0] = float(call(head).get("clean_bed_m") or 0.0) if abs(v - v0) < 1e-9 else float(
-                S.assess_solids_forward(cf, v0 * n / k * through, to_filters / through, available_head=head)["modes"]["N"].get("clean_bed_m") or 0.0)
+                S.assess_solids_forward(cf, v0 * n / k * through, conc / through, available_head=head, params=model_params)["modes"]["N"].get("clean_bed_m") or 0.0)
         r = call(head)
         e = head - (float(r.get("clean_bed_m") or 0.0) - clean0[0])
         if e <= 0:
