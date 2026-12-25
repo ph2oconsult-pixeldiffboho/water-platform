@@ -68,8 +68,8 @@ def run_release_checks():
     bnr_r = BNRTechnology(a2).calculate(10.0, BNRInputs())
 
     o2 = bnr_r.performance.additional.get("o2_demand_kg_day", 0)
-    check("Engineering", "O2 demand within 2% of manual (2096 kg/d)",
-          abs(o2 - 2096) / 2096 < 0.02, f"got {o2:.0f}")
+    check("Engineering", "O2 demand within 2% of manual (3225 kg/d)",
+          abs(o2 - 3225) / 3225 < 0.02, f"got {o2:.0f}")
 
     slg = bnr_r.sludge.biological_sludge_kgds_day
     yield_r = slg / (10000 * 240 / 1000)
@@ -77,8 +77,8 @@ def run_release_checks():
           0.30 <= yield_r <= 1.00, f"got {yield_r:.3f}")
 
     sae = o2 / bnr_r.energy.aeration_kwh_day if bnr_r.energy.aeration_kwh_day > 0 else 0
-    check("Engineering", "Implied SAE_proc 0.80–1.20 kgO2/kWh",
-          0.80 <= sae <= 1.20, f"got {sae:.3f}")
+    check("Engineering", "Implied SAE_proc 1.30–1.70 kgO2/kWh",
+          1.30 <= sae <= 1.70, f"got {sae:.3f}")
 
     for code, lo, hi in [("bnr",300,500),("granular_sludge",200,380),
                           ("mabr_bnr",200,420),("bnr_mbr",400,700),("ifas_mbbr",300,600)]:

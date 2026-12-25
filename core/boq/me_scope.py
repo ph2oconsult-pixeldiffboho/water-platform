@@ -177,7 +177,7 @@ def mechanical_scope(code: str, t: Any, q_avg_mld: float, q_peak_mld: float, n_t
     Q, Qp = q_avg_mld * 1000.0, q_peak_mld * 1000.0
     mem_area = float(ad.get("membrane_area_m2") or 0.0) if code in MEMBRANE_TECHS else 0.0
     scour_kw = (t.energy.membrane_kwh_day or 0.0) / 24.0 if code in MEMBRANE_TECHS else 0.0
-    sae = float(au.get("sae_process_kg_o2_kwh") or au.get("sae_process") or 0.99)
+    sae = float(au.get("sae_process_kg_o2_kwh") or au.get("sae_process") or 1.5)
     alpha = float(au.get("alpha_factor") or 0.55)
     aote = mb.sote_per_m * max(swd_m - mb.diffuser_height_m, 1.0) * alpha * mb.do_driving_force
 

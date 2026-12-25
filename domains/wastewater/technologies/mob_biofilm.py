@@ -35,6 +35,7 @@ References
 """
 
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -309,7 +310,7 @@ class MOBTechnology(BaseTechnology):
         # MOB biofilm processes typically have alpha 0.60–0.70 due to lower
         # MLSS (less surfactant effect) than high-MLSS CAS
         alpha_mob = alpha * 1.15   # +15% vs CAS default
-        sae_clean = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_clean = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae_process = sae_clean * alpha_mob
 
         aeration_kwh_day = o2_total_kg_day / sae_process

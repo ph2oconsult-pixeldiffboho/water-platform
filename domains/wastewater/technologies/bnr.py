@@ -24,6 +24,7 @@ References
 """
 
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -387,7 +388,7 @@ class BNRTechnology(BaseTechnology):
 
         # ── 6. Energy ──────────────────────────────────────────────────────
         alpha    = self._get_eng("alpha_factor", 0.55)
-        sae_std  = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std  = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae_proc = sae_std * alpha
         aer_kwh  = o2_kg_day / sae_proc
         mix_kwh  = (v_an + v_ax) * 0.007 * 24.0  # 7 W/m³ mixing

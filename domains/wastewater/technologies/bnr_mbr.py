@@ -37,6 +37,7 @@ References
   - Metcalf & Eddy (2014) Ch. 9
 """
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Optional, Type
 
@@ -248,7 +249,7 @@ class BNRMBRTechnology(BaseTechnology):
         # ── 5. Energy ──────────────────────────────────────────────────────
         # BNR zone: conventional aeration; membrane tank: scour aeration
         alpha   = 0.55
-        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae     = sae_std * alpha
 
         nh4_frac    = self._get_eng("influent_nh4_mg_l", 35.0) / max(inf["tn_mg_l"], 1.0)

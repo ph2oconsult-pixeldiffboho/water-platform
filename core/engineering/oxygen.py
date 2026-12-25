@@ -12,6 +12,12 @@ from __future__ import annotations
 BOD5_TO_ULTIMATE = 0.68          # five-day BOD as a share of ultimate BOD, domestic sewage
 O2_PER_KG_VSS = 1.42             # kg oxygen equivalent per kg of cells (VSS)
 
+# Aeration efficiency of fine bubble diffused air before the alpha factor: kg of oxygen per kWh at the blower,
+# at the operating dissolved oxygen. Each technology multiplies it by its own alpha (0.55 for conventional
+# activated sludge, giving 1.5 kg/kWh in the process). The earlier value of 1.8 was already close to a field
+# figure, so applying alpha to it discounted twice; that hid an oxygen demand which was a third too low.
+STANDARD_AERATION_EFFICIENCY_KG_O2_KWH = 2.7
+
 
 def carbonaceous_o2_kg_d(bod5_removed_kg_d: float, y_obs_kg_vss_per_kg_bod5: float,
                          bod5_to_ultimate: float = BOD5_TO_ULTIMATE) -> float:

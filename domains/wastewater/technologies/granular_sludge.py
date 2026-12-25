@@ -38,6 +38,7 @@ References
         endogenous denitrification, and microbiome heterogeneity.
 """
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -426,7 +427,7 @@ class GranularSludgeTechnology(BaseTechnology):
         # ── 5. Oxygen demand and aeration energy ───────────────────────────
         # AGS alpha slightly higher than CAS (less mixed liquor boundary layer effect)
         alpha   = 0.65   # de Kreuk 2007 (range 0.60–0.70)
-        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae     = sae_std * alpha
 
         # SND in granule provides partial denitrification oxygen credit (50–70%)

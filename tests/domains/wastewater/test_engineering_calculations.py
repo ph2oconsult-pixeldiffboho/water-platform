@@ -66,15 +66,16 @@ def _tp(r, code):
 
 def test_o2_within_2pct_of_manual():
     """
-    Manual (y_obs=0.306 from SRT calc): O2_c=1357 + O2_n=1440 - O2_dn=701 = 2096 kg/d
-    Ref: Metcalf Eq. 7-57  O2_c = BOD_removed * (1 - 1.42*y_obs)
+    Manual (y_obs=0.306 from SRT calc): O2_c = 2400/0.68 - 1.42 x 0.306 x 2400 = 2486
+    (ultimate BOD removed less the cell credit) + O2_n=1440 - O2_dn=701 = 3225 kg/d
+    Ref: Metcalf, Ro = Q(S0 - S) - 1.42 Px with S as ultimate BOD (five-day BOD / 0.68)
     Note: prior value 2658 reflected a bug (extra 1.42x on O2_c); now corrected.
     Ref: Metcalf Eq. 7-57
     """
     r = BNRTechnology(_std_assumptions()).calculate(10.0, BNRInputs())
     o2 = r.performance.additional.get("o2_demand_kg_day", 0)
-    chk("O2 demand within 2% of 2096 kg/d",
-        approx(o2, 2096, rel=0.02), f"got {o2:.0f}")
+    chk("O2 demand within 2% of 3225 kg/d",
+        approx(o2, 3225, rel=0.02), f"got {o2:.0f}")
 
 def test_o2_scales_linearly_with_flow():
     for flow1, flow2 in [(5, 10), (10, 20)]:
@@ -132,8 +133,8 @@ def test_aeration_energy_consistent_with_o2():
     o2  = r.performance.additional.get("o2_demand_kg_day", 0)
     aer = r.energy.aeration_kwh_day
     sae = o2 / aer if aer > 0 else 0
-    chk(f"Implied SAE_proc {sae:.3f} kgO2/kWh in [0.80, 1.20]",
-        0.80 <= sae <= 1.20, f"O2={o2:.0f} aer={aer:.0f}")
+    chk(f"Implied SAE_proc {sae:.3f} kgO2/kWh in [1.30, 1.70]",     # 2.7 before alpha x 0.55
+        1.30 <= sae <= 1.70, f"O2={o2:.0f} aer={aer:.0f}")
 
 def test_pumping_energy_from_first_principles():
     r = BNRTechnology(_std_assumptions()).calculate(10.0, BNRInputs())

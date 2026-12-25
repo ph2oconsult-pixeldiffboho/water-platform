@@ -135,7 +135,7 @@ engineering_assumptions:
   alpha_factor: 0.55                       # Process water / clean water O2 transfer
   beta_factor: 0.95
   theta_factor: 1.024                      # Temperature correction base
-  standard_aeration_efficiency_kg_o2_kwh: 1.8  # kg O2/kWh (fine bubble)
+  standard_aeration_efficiency_kg_o2_kwh: 2.7  # kg O2/kWh, fine bubble, before alpha (1.5 in the process at alpha 0.55)
   oxygen_demand_factor_kg_o2_per_kg_bod: 1.5   # Simplified BOD oxidation demand
 
   # BNR
