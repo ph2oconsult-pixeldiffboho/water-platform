@@ -88,7 +88,11 @@ class DWBasis:
     carbon_ebct_all_in_service: bool = True       # False: the contact time is held with one contactor out of service
     carbon_loading_m_h: float = 10.0
     carbon_bulk_density_kg_m3: float = 450.0
-    carbon_box_freeboard_m: float = 2.0           # above the bed, for expansion and water
+    carbon_box_freeboard_m: float = 2.5           # plenum and underdrain below the bed; expansion and water above it
+    carbon_gallery_area_factor: float = 1.0       # pipe gallery, inlet, outlet and wash water channels: plan area over bed area
+    baffle_wall_thickness_m: float = 0.2          # internal baffle walls of contact tanks
+    baffle_spacing_to_width: float = 0.75         # baffle spacing as a share of the cell width
+    baffle_length_to_width: float = 0.85          # each baffle spans this share of the cell width
     # membranes
     uf_flux_lmh: float = 60.0
     uf_recovery: float = 0.95
@@ -396,6 +400,21 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
         add("E", f"{name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
         conc_total += geo["wall_conc"] + geo[slab_key]
+
+    def baffles(name, geo):
+        """Internal baffle walls of a contact tank: across the cell, spaced along its length, full wall height."""
+        nonlocal conc_total
+        per_cell = max(0, int(math.ceil(geo["length"] / (b.baffle_spacing_to_width * geo["width"]))) - 1)
+        if per_cell <= 0:
+            return
+        face = per_cell * geo["n"] * b.baffle_length_to_width * geo["width"] * geo["wall_height"]
+        conc = face * b.baffle_wall_thickness_m
+        add("E", f"{name}: baffle wall concrete", conc, "m³",
+            f"{per_cell} per cell, {b.baffle_length_to_width * geo['width']:.1f} m long, {b.baffle_wall_thickness_m:g} m thick")
+        add("E", f"{name}: baffle wall formwork", 2.0 * face, "m²", "both faces")
+        add("E", f"{name}: baffle wall reinforcement", conc * cb.reinforcement_kg_per_m3 / 1000.0, "t",
+            f"{cb.reinforcement_kg_per_m3:g} kg/m³")
+        conc_total += conc
 
     def rect(name, n, plan_each, depth, tech, unit_word="units", lw=None, extra=""):
         geo = _box(n, plan_each, depth, cb, lw)
@@ -722,6 +741,10 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             sand = b.bac_support_sand_m if t == "bac" else 0.0
             rect(f"{name}", n, cell, depth + sand + b.carbon_box_freeboard_m, L, "contactors", lw=2.0,
                  extra=f"{depth:.2f} m bed" + (f" over {sand:g} m of sand" if sand else ""))
+            if b.carbon_gallery_area_factor > 0:
+                rect(f"{name}: pipe gallery and channels", 1, b.carbon_gallery_area_factor * n * cell,
+                     depth + sand + b.carbon_box_freeboard_m, L, "structure", lw=8.0,
+                     extra=f"pipe gallery, inlet, outlet and wash water channels at {b.carbon_gallery_area_factor:g} × the bed area")
             if sand:
                 add("C", f"{name}: sand support layer, first fill", n * cell * sand, "m³", f"{L}; {sand:g} m under the carbon")
             vol = n * cell * depth
@@ -861,8 +884,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             add("C", "Ozone off-gas destruct units", 2, "No.", f"{L}; 1 duty + 1 standby")
             motor("Generator cooling water pumps", 1, 1, 4.0 / b.motor_margin, L, vsd=False)
             v = qh * b.ozone_contact_min / 60.0
-            rect("Ozone contact tank (covered, baffled)", 2, v / 2.0 / b.ozone_swd_m, b.ozone_swd_m, L, "cells",
-                 extra=f"{b.ozone_contact_min:g} min at design flow; roof slab not included")
+            _g = rect("Ozone contact tank (covered, baffled)", 2, v / 2.0 / b.ozone_swd_m, b.ozone_swd_m, L, "cells",
+                      extra=f"{b.ozone_contact_min:g} min at design flow; roof slab not included")
+            baffles("Ozone contact tank (covered, baffled)", _g)
             instruments += [("Dissolved ozone analysers", 3, "contactor profile"),
                             ("Ozone gas concentration analysers", 2, "generator outlet and off-gas"),
                             ("Ambient ozone and oxygen monitors", 4, "ozone room and contactor gallery")]
@@ -886,8 +910,9 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         elif t in ("chlorination", "chloramination"):
             if not any(i.description.startswith("Chlorine contact tank") for i in boq.items):
                 v = qh * b.chlorine_contact_min / 60.0 / b.chlorine_baffle_factor
-                rect("Chlorine contact tank (baffled)", 2, v / 2.0 / b.chlorine_swd_m, b.chlorine_swd_m, L, "cells",
-                     extra=f"{b.chlorine_contact_min:g} min effective contact, baffle factor {b.chlorine_baffle_factor:g}")
+                _g = rect("Chlorine contact tank (baffled)", 2, v / 2.0 / b.chlorine_swd_m, b.chlorine_swd_m, L, "cells",
+                          extra=f"{b.chlorine_contact_min:g} min effective contact, baffle factor {b.chlorine_baffle_factor:g}")
+                baffles("Chlorine contact tank (baffled)", _g)
                 instruments += [("Chlorine residual analysers", 3, "dose control, contact tank outlet, plant outlet"),
                                 ("Treated water pH analyser", 1, "plant outlet"),
                                 ("Treated water turbidity meter", 1, "plant outlet"),

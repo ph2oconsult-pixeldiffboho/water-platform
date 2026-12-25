@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-446 values in 9 groups. The basis of calculation document explains how they are used.
+450 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 199 |
 | score | 89 |
-| standard | 115 |
+| standard | 119 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -326,7 +326,11 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: carbon_ebct_all_in_service | yes |  | standard sizing rule, editable |
 | Sizing: carbon_loading_m_h | 10 |  | standard sizing rule, editable |
 | Sizing: carbon_bulk_density_kg_m3 | 450 |  | standard sizing rule, editable |
-| Sizing: carbon_box_freeboard_m | 2 |  | standard sizing rule, editable |
+| Sizing: carbon_box_freeboard_m | 2.5 |  | standard sizing rule, editable |
+| Sizing: carbon_gallery_area_factor | 1 |  | standard sizing rule, editable |
+| Sizing: baffle_wall_thickness_m | 0.2 |  | standard sizing rule, editable |
+| Sizing: baffle_spacing_to_width | 0.75 |  | standard sizing rule, editable |
+| Sizing: baffle_length_to_width | 0.85 |  | standard sizing rule, editable |
 | Sizing: uf_flux_lmh | 60 |  | standard sizing rule, editable |
 | Sizing: uf_recovery | 0.95 |  | standard sizing rule, editable |
 | Sizing: uf_feed_head_m | 25 |  | standard sizing rule, editable |

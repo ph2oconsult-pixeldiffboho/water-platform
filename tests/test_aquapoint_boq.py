@@ -200,6 +200,27 @@ def test_carbon_contact_time_is_fifteen_minutes_with_all_contactors_in_service()
     assert _q(held, "BAC contactors: granular activated carbon, first fill", "C") > vol
 
 
+def test_carbon_contactors_have_a_gallery_and_contact_tanks_have_baffles():
+    from apps.drinking_water_app.engine import run_full_analysis
+    from apps.drinking_water_app.engine.boq import build_dw_boq
+    inp = {"plant_type": "conventional", "flow_ML_d": 30.0, "peak_factor": 1.0,
+           "source_water": {"turbidity_ntu": 8.0, "toc_mg_l": 4.0},
+           "selected_technologies": ["coagulation_flocculation", "sedimentation", "ozonation", "rapid_gravity_filtration",
+                                     "gac", "chlorination"]}
+    boq = build_dw_boq(inp, run_full_analysis(inp))
+    bed = _q(boq, "GAC contactors: bed area installed", "B")
+    conc = sum(i.quantity for i in boq.section("E") if i.description.startswith("GAC contactors") and "concrete" in i.description)
+    assert boq.find("GAC contactors: pipe gallery and channels", "B") is not None
+    # benchmarked against a built estimate at about 6 m³ of concrete per m² of bed, gallery and channels included
+    assert 3.5 < conc / bed < 7.0, conc / bed
+    total = _q(boq, "Total structural concrete", "E")
+    for tank in ("Chlorine contact tank (baffled)", "Ozone contact tank (covered, baffled)"):
+        w = _q(boq, f"{tank}: baffle wall concrete", "E")
+        assert w > 0 and abs(_q(boq, f"{tank}: baffle wall formwork", "E") - 2.0 * w / 0.2) < 0.5
+    parts = sum(i.quantity for i in boq.section("E") if i.unit == "m³" and "concrete" in i.description and not i.description.startswith("Total"))
+    assert abs(parts - total) < 0.5                                   # baffles and gallery are in the total
+
+
 def test_ozone_feed_gas_is_lox_psa_or_dried_air():
     from apps.drinking_water_app.engine import run_full_analysis
     from apps.drinking_water_app.engine.boq import build_dw_boq
