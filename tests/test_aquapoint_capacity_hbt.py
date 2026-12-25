@@ -492,6 +492,66 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     assert edge["filtration_rate_one_out_m_h"] > edge["filtration_rate_m_h"]
 
 
+def test_flow_redistribution_and_one_filter_out():
+    """Redistribution and n-1 are separate operating modes; fixed rate stays the default and the baseline."""
+    from apps.drinking_water_app.engine.calculations import run_full_analysis
+    from apps.drinking_water_app.engine.filter_capacity import _filters_from_basis, CapacityBasis
+    from apps.drinking_water_app.engine.boq import DWBasis
+    ef = _filters_from_basis(50.0, 1.0, DWBasis(), CapacityBasis())
+    area = ef["area_m2"]
+    ef = {k: ef[k] for k in ("number", "area_m2", "media", "backwash_volume_m3", "available_head_m")}
+    base = {"turbidity_ntu": 5, "toc_mg_l": 5, "tds_mg_l": 300, "hardness_mg_l": 150, "iron_mg_l": 0.1,
+            "manganese_mg_l": 0.02, "colour_hu": 10, "algal_cells_ml": 500}
+    def run(flow, mode=None, clar="sedimentation", **sw):
+        techs = ["screening", "coagulation_flocculation"] + ([clar] if clar else []) + [
+            "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"]
+        i = {"plant_type": "conventional", "flow_ML_d": flow, "source_water": dict(base, **sw), "selected_technologies": techs,
+             "coagulant": "alum", "peak_factor": 1.0, "existing_filters": dict(ef)}
+        if mode:
+            i["filter_operating_mode"] = mode
+        return run_full_analysis(i)
+    # hydraulic acceptance: m/h with five, four and three filters in service, on the unrounded area
+    want = {30: (3.84, 4.80, 6.40), 40: (5.12, 6.40, 8.53), 50: (6.40, 8.00, 10.67), 60: (7.68, 9.60, 12.80)}
+    for flow, rates in want.items():
+        h = run(float(flow))["filter_capacity"]["hydraulic_rates_m_h"]
+        assert tuple(round(h[k], 2) for k in ("all_in_service", "one_out", "two_out")) == rates, (flow, h)
+    # fixed rate is the default and is unchanged
+    fx = run(50.0)["filter_capacity"]
+    assert fx["mode"] == "fixed_rate" and abs(fx["net_output_ML_d"] - 48.6068) < 1e-3 and "fixed_rate_reference" not in fx
+    assert CapacityBasis().operating_mode == "fixed_rate" and CapacityBasis().max_continuous_rate_m_h == 8.0 and CapacityBasis().max_temporary_rate_m_h == 10.0
+    # redistribution at 50 ML/d: four filters carry the flow at 8.0 m/h during a wash, so nothing is lost to washing time
+    rd_all = run(50.0, "redistribution")
+    rd = rd_all["filter_capacity"]
+    assert rd["mode"] == "redistribution" and rd["filtration_rate_m_h"] == 6.4 and rd["filtration_rate_during_wash_m_h"] == 8.0
+    assert abs(rd["gross_filtered_ML_d"] - 50.0) < 1e-6 and abs(rd["net_output_ML_d"] - (50.0 - rd["wash_water_ML_d"])) < 1e-3
+    assert rd["net_output_ML_d"] > fx["net_output_ML_d"] and abs(rd["fixed_rate_reference"]["net_output_ML_d"] - fx["net_output_ML_d"]) < 1e-9
+    assert rd["backwashes_taken_per_day"] >= fx["backwashes_taken_per_day"] and not rd["rate_flags"]
+    assert rd_all["residuals_balance"]["case"]["washes_per_day"] == int(rd["backwashes_taken_per_day"])
+    h = rd["filter_hours"]
+    assert abs(h["filtering"] + h["washing"] + h["waiting"] + h["unavailable"] - h["total"]) < 1e-6
+    # one filter out at 50 ML/d: four at 8.0 m/h all day is exactly the continuous limit; a wash would need 10.67 and gets 10
+    n1 = run(50.0, "n_minus_1")["filter_capacity"]
+    assert n1["filters_available"] == 4 and n1["filtration_rate_m_h"] == 8.0 and n1["filtration_rate_during_wash_m_h"] == 10.0
+    assert n1["status"] == "rate limited" and 0 < n1["throughput_lost_ML_d"] < 0.5 and any("temporary limit" in x for x in n1["rate_flags"])
+    assert n1["filter_hours"]["unavailable"] == 24.0
+    # one filter out at 60 ML/d: four filters at 8 m/h cannot pass more than 4 x area x 8 x 24
+    n6 = run(60.0, "n_minus_1")["filter_capacity"]
+    assert n6["gross_filtered_ML_d"] <= 4 * area * 8.0 * 24.0 / 1000.0 + 1e-6 and n6["status"] == "rate limited"
+    assert any("continuous limit" in x for x in n6["rate_flags"]) and n6["demand_met_ratio"] < 0.85
+    # a higher rate shortens the run and adds washes; the solids a bed holds at the end of its run do not change
+    dirty_fx = run(50.0, None, turbidity_ntu=50, colour_hu=25)["filter_capacity"]
+    dirty_rd = run(50.0, "redistribution", turbidity_ntu=50, colour_hu=25)["filter_capacity"]
+    dirty_n1 = run(50.0, "n_minus_1", turbidity_ntu=50, colour_hu=25)["filter_capacity"]
+    assert dirty_n1["scheduled_run_h"] < dirty_rd["scheduled_run_h"] < dirty_fx["scheduled_run_h"]
+    assert abs(dirty_rd["solids_held_kg_m2"] - dirty_fx["solids_held_kg_m2"]) < 0.02 and abs(dirty_n1["solids_held_kg_m2"] - dirty_fx["solids_held_kg_m2"]) < 0.02
+    assert dirty_n1["clean_bed_m"] > dirty_n1["clean_bed_at_design_rate_m"]
+    for c in (dirty_rd, dirty_n1):                               # mean rate x filtering hours x area is the flow filtered
+        assert abs(c["mean_rate_m_h"] * c["filter_hours"]["filtering"] * area / 1000.0 - c["gross_filtered_ML_d"]) < 0.01
+    odd = run(50.0, "something else")
+    assert odd["filter_capacity"]["status"] == "not assessed" and odd["filter_capacity"]["net_output_ML_d"] is None
+    assert odd["residuals_balance"] is None
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0
