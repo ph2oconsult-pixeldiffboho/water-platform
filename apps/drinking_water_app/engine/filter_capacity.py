@@ -126,76 +126,104 @@ def assess_filter_capacity(inputs: Dict[str, Any], results: Dict[str, Any], dw_b
          else _filters_from_basis(flow, peak, dw_basis, cb, daff=daff))
     if daff:
         f["source"] = "DAFF cells sized by the bill of quantities"
-    n, area = int(f["number"]), float(f["area_m2"])
-    head = float(f.get("available_head_m") or cb.available_head_m)
     wash_h = cb.wash_minutes_offline / 60.0
-    wash_capacity = float(f.get("backwashes_per_day") or
-                          (24.0 / wash_h) * max(1, math.ceil(n / cb.filters_per_wash_system)))
-    wash_m3 = float(f.get("backwash_volume_m3") or 0.0)
+    default_capacity = (24.0 / wash_h) * max(1, math.ceil(int(f.get("number") or 0) / cb.filters_per_wash_system))
+
+    def given(key, default):                                   # an explicit zero is a value, not a missing entry
+        v = f.get(key)
+        return default if v is None else float(v)
+
+    n, area = int(given("number", 0)), given("area_m2", 0.0)
+    head = given("available_head_m", cb.available_head_m)
+    wash_capacity = given("backwashes_per_day", default_capacity)
+    wash_m3 = given("backwash_volume_m3", 0.0)
 
     out: Dict[str, Any] = {
         "demand_ML_d": round(demand, 1), "filters": {"source": f["source"], "number": n, "area_m2": round(area, 1),
                                                       "media": f["media"]},
         "clarifier": clarifier, "solids_total_mg_l": total, "solids_breakdown_mg_l": parts,
         "share_to_filters": share, "solids_to_filters_mg_l": round(to_filters, 2),
-        "backwash_capacity_per_day": round(wash_capacity, 0), "backwash_volume_m3": round(wash_m3, 3),
+        "backwash_capacity_per_day": round(wash_capacity, 2), "backwash_volume_m3": round(wash_m3, 3),
         "calibrated": False, "basis": cb.notes(),
     }
-    if demand <= 0 or n <= 0 or area <= 0:
-        out.update(status="not assessed", summary="Filter capacity not assessed: no flow or no filter area.")
+    # Values that cannot describe working filters are refused, not replaced by a default.
+    invalid = [what for bad, what in (
+        (demand <= 0, "no flow"), (n <= 0 or area <= 0, "no filters or no filter area"),
+        (head <= 0, "no head available for clogging"), (wash_m3 <= 0, "no wash water volume"),
+        (math.floor(wash_capacity + 1e-9) < 1, "the wash system cannot do one wash a day")) if bad]
+    if invalid:
+        out.update(status="not assessed", net_output_ML_d=None, demand_met_ratio=None,
+                   summary="Filter capacity not assessed: " + "; ".join(invalid) + ". Nothing is credited for these filters.")
         return out
     rate = demand * through * 1000.0 / 24.0 / (n * area)
-    if to_filters <= 0.05:
-        out.update(status="adequate", filtration_rate_m_h=round(rate, 2), run_h=None, net_output_ML_d=round(demand, 1),
-                   demand_met_pct=100.0, summary="Negligible solids reach the filters.")
-        return out
-    r = S.assess_solids_forward(_comparator_filter(f, cb), demand * through, to_filters / through,
-                                available_head=head)["modes"]["N"]
-    if r.get("infeasible"):
-        out.update(status="not assessed", filtration_rate_m_h=round(rate, 2),
-                   summary="Filter capacity not assessed: " + str(r.get("reason", "the filter model could not run")) + ".")
-        return out
-    run_h = float(r["run_h"])                                  # the run the solids model gives, to breakthrough or head
+    limit = "time cap"
+    if to_filters <= 0.05:                                     # nothing to clog the bed: the run is ended on time
+        run_h, r = float("inf"), {}
+    else:
+        r = S.assess_solids_forward(_comparator_filter(f, cb), demand * through, to_filters / through,
+                                    available_head=head)["modes"]["N"]
+        if r.get("infeasible"):
+            out.update(status="not assessed", filtration_rate_m_h=round(rate, 2), net_output_ML_d=None, demand_met_ratio=None,
+                       summary="Filter capacity not assessed: " + str(r.get("reason", "the filter model could not run")) + ".")
+            return out
+        run_h, limit = float(r["run_h"]), r.get("limit")       # the run the solids model gives, to breakthrough or head
     sched_h = min(run_h, cb.longest_run_h)                     # the run as operated: ended on time if nothing else ends it
-    average = n * 24.0 / (sched_h + wash_h)                    # long-run average washes a day
+
+    # One schedule for the day, in whole washes, at a fixed rate on each filter in service (no redistribution).
+    # Filter-hours close: n x 24 = filtering + washing + waiting for a wash.
+    hours = n * 24.0
+    average = hours / (sched_h + wash_h)                       # long-run average washes a day if the wash system keeps up
     needed = float(math.ceil(average - 1e-9))                  # the day's schedule is in whole washes
-    limited = average > wash_capacity + 1e-6
-    washes = min(needed, math.floor(wash_capacity + 1e-9))
-    gross = min(washes * sched_h * rate * area / 1000.0 / through, demand)     # flow through the filters
+    possible = float(math.floor(wash_capacity + 1e-9))         # whole washes the wash system can do
+    limited = needed > possible
+    washes = min(needed, possible)
+    washing_h = washes * wash_h
+    filtering_h = min(washes * sched_h, hours - washing_h)     # a filter cannot run past the end of its run unwashed
+    waiting_h = hours - washing_h - filtering_h
+    gross = demand * filtering_h / hours                       # flow through the filters at the fixed rate
     wash_ml = washes * wash_m3 / 1000.0
     net = max(0.0, gross - wash_ml)                            # what is left to deliver; never less than nothing
     shortfall = max(0.0, wash_ml - gross)                      # wash water the filtered flow cannot supply
-    lost = max(0.0, demand - gross)                            # not filtered: filters out of service for washing, or runs the wash system cannot turn round
+    lost = demand - gross                                      # not filtered: filters washing, or waiting for a wash
     washwater_pct = 100.0 * wash_ml / gross if gross > 0 else 0.0
     ratio = max(0.0, min(1.0, net / demand))
     met = 100.0 * ratio
     rate_one_out = rate * n / (n - 1) if n > 1 else None
+    # The same duty as a long-run average over repeating cycles, for reference.
+    avg_w = min(average, wash_capacity)
+    avg_gross = demand * min(avg_w * sched_h, hours - avg_w * wash_h) / hours
+    avg_net = max(0.0, avg_gross - avg_w * wash_m3 / 1000.0)
     status = "output limited" if limited else ("washwater high" if washwater_pct > cb.washwater_high_pct else "adequate")
     where = ("direct filtration" if not clarifier else "below the flotation zone of the DAFF cell" if daff
              else f"after {clarifier.replace('_', ' ')}")
-    runs = (f"runs would last {run_h:.0f} hours to {r.get('limit')} and are ended at {sched_h:g}" if sched_h < run_h - 1e-9
-            else f"runs last {run_h:.1f} hours")
+    timed = sched_h < run_h - 1e-9
+    runs = ("runs are ended on time at " + f"{sched_h:g} hours" if run_h == float("inf") else
+            f"runs would last {run_h:.0f} hours to {limit} and are ended at {sched_h:g}" if timed else f"runs last {run_h:.1f} hours")
+    passed = (f"Filters pass {gross:,.2f} of the {demand:,.0f} ML/d required at a fixed rate: {washing_h:,.1f} of the {hours:,.0f} "
+              f"filter-hours a day go to washing" + (f" and {waiting_h:,.1f} to waiting for a wash" if waiting_h > 0.05 else ""))
     if limited:
-        summary = (f"Filters limit output to {net:,.1f} ML/d, {met:.1f}% of the {demand:,.0f} ML/d required: "
-                   f"{gross:,.2f} ML/d is filtered ({lost:,.2f} short of the demand) and washing takes {min(wash_ml, gross):,.2f}. "
+        summary = (f"Filters limit output to {net:,.2f} ML/d, {met:.1f}% of the {demand:,.0f} ML/d required. {passed}. "
                    f"With {to_filters:.1f} mg/L of solids reaching the filters ({where}) {runs}, "
-                   f"which needs {needed:,.0f} washes a day against a capacity of {wash_capacity:,.0f}."
-                   + (f" Washing would need {shortfall:,.1f} ML/d more than the filters pass, so nothing is left to deliver."
-                      if shortfall > 0 else ""))
+                   f"which needs {needed:,.0f} washes a day against a capacity of {possible:,.0f}."
+                   + (f" Washing would need {shortfall:,.2f} ML/d more than the filters pass, so nothing is left to deliver."
+                      if shortfall > 0 else f" Washing takes {wash_ml:,.2f} ML/d."))
     else:
-        passed = (f"Filters pass the {demand:,.0f} ML/d required" if lost < 0.005 else
-                  f"Filters pass {gross:,.2f} of the {demand:,.0f} ML/d required, {lost:,.2f} ML/d being lost while filters are out of service for washing")
-        summary = (f"{passed}: {to_filters:.1f} mg/L of solids reach them ({where}), "
-                   f"{runs}, and {needed:,.0f} of {wash_capacity:,.0f} possible washes a day are taken. "
+        summary = (f"{passed}. {to_filters:.1f} mg/L of solids reach them ({where}), "
+                   f"{runs}, and {needed:,.0f} of {possible:,.0f} possible washes a day are taken. "
                    f"Wash water is {wash_ml:,.2f} ML/d, {washwater_pct:.1f}% of the flow filtered, leaving {net:,.2f} ML/d to deliver.")
     out.update(status=status, filtration_rate_m_h=round(rate, 2),
                filtration_rate_one_out_m_h=None if rate_one_out is None else round(rate_one_out, 2),
-               run_h=round(run_h, 1), scheduled_run_h=round(sched_h, 1), run_limit=r.get("limit"),
+               run_h=None if run_h == float("inf") else round(run_h, 1), scheduled_run_h=round(sched_h, 1), run_limit=limit,
                ufrv_m3_m2=round(r.get("ufrv_m3_m2", 0.0), 1), solids_held_kg_m2=round(r.get("held_kg_m2", 0.0), 2),
                backwashes_needed_per_day=needed, backwashes_average_per_day=round(average, 2),
                backwashes_taken_per_day=float(washes), wash_water_ML_d=round(wash_ml, 4),
+               filter_hours={"total": hours, "filtering": round(filtering_h, 3), "washing": round(washing_h, 3),
+                             "waiting": round(waiting_h, 3)},
                washwater_pct=round(washwater_pct, 2), gross_filtered_ML_d=round(gross, 4),
                throughput_lost_ML_d=round(lost, 4),
                net_output_ML_d=round(net, 4), wash_shortfall_ML_d=round(shortfall, 4),
+               cycle_average={"washes_per_day": round(avg_w, 3), "gross_filtered_ML_d": round(avg_gross, 4),
+                              "net_output_ML_d": round(avg_net, 4)},
+               operating_mode="fixed rate on each filter in service; flow is not redistributed to the others",
                demand_met_ratio=ratio, demand_met_pct=round(met, 1), summary=summary)
     return out

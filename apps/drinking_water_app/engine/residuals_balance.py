@@ -235,21 +235,28 @@ def case_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
     n_filters = int((cap.get("filters") or {}).get("number") or 0)
     notes: List[str] = []
     b = basis or ResidualsBasis()
-    floor = int(math.ceil(n_filters * 24.0 / b.longest_filter_run_h))
-    timed = cap.get("scheduled_run_h") is not None and cap.get("run_h") is not None and cap["scheduled_run_h"] < cap["run_h"]
-    if needed is None or float(needed) < floor:                  # runs end on time, not on solids
-        washes = floor
-        notes.append(f"Runs are ended at {b.longest_filter_run_h:g} hours, so {floor} washes a day are taken "
-                     f"for the {n_filters} filters.")
-    elif timed and (capacity <= 0 or float(needed) <= capacity):  # the filter check has already ended the runs on time
-        washes = int(math.ceil(float(needed)))
-        notes.append(f"Runs are ended at {cap['scheduled_run_h']:g} hours, so {washes} washes a day are taken "
-                     f"for the {n_filters} filters: the same schedule as the filter check.")
-    else:
-        washes = int(math.ceil(min(float(needed), capacity) if capacity > 0 else float(needed)))
-        if capacity > 0 and float(needed) > capacity + 1e-6:
+    taken = cap.get("backwashes_taken_per_day")
+    if taken is not None:                                        # one schedule: the washes the filter check takes
+        washes = int(round(float(taken)))
+        if cap.get("scheduled_run_h") is not None and (cap.get("run_h") is None or cap["scheduled_run_h"] < cap["run_h"]):
+            notes.append(f"Runs are ended at {cap['scheduled_run_h']:g} hours, so {washes} washes a day are taken "
+                         f"for the {n_filters} filters: the same schedule as the filter check.")
+        if needed is not None and float(needed) > float(taken) + 1e-6:
+            notes.append(f"The filters need {float(needed):,.0f} washes a day but the wash system can do {float(taken):,.0f}: "
+                         "the balance is at the wash system's capacity, and the plant cannot hold its output.")
+    else:                                                        # a capacity result without a schedule
+        floor = int(math.ceil(n_filters * 24.0 / b.longest_filter_run_h))
+        washes = max(floor, int(math.ceil(min(float(needed or 0), capacity) if capacity > 0 else float(needed or 0))))
+        if needed is not None and capacity > 0 and float(needed) > capacity + 1e-6:
             notes.append(f"The filters need {float(needed):,.0f} washes a day but the wash system can do {capacity:,.0f}: "
                          "the balance is at the wash system's capacity, and the plant cannot hold its output.")
+    short = float(cap.get("wash_shortfall_ML_d") or 0.0)
+    gross = cap.get("gross_filtered_ML_d")
+    notes.append(f"Solids, sludge, cake and return are design loads at the {flow:,.1f} ML/d required"
+                 + (f"; the filters pass {float(gross):,.2f} ML/d on the day's schedule." if gross is not None and float(gross) < flow - 0.005 else "."))
+    if short > 0:
+        notes.append(f"This duty is not feasible: washing needs {short:,.2f} ML/d more than the filters pass. "
+                     "The return and cake shown are what the requested duty would produce, not what the plant can achieve.")
     wash_kl = float(cap.get("backwash_volume_m3") or 0.0)
     if wash_kl <= 0:
         notes.append("No wash volume is given for the filters: enter it.")
@@ -261,7 +268,7 @@ def case_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
            f"{case.share_to_filters:.0%} reaching the filters"
            + (f" after {str(cap['clarifier']).replace('_', ' ')}" if cap.get("clarifier") else " (direct filtration)")
            + f"; {washes} wash{'' if washes == 1 else 'es'} a day of {wash_kl:,.0f} kL; filters {(cap.get('filters') or {}).get('source', '')}.")
-    return {"case": case, "source": src, "notes": notes}
+    return {"case": case, "source": src, "notes": notes, "duty_feasible": short <= 0}
 
 
 def residuals_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
@@ -294,7 +301,8 @@ def residuals_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
         summary += " Off-specification supernatant goes back to the raw water reservoir."
     return {"case": {k: getattr(c, k) for k in ("flow_ml_d", "solids_kg_ml", "washes_per_day", "wash_volume_kl", "share_to_filters", "clarifier")},
             "source": link["source"], "notes": link["notes"], "requirement": need, "system": system,
-            "return_high": over and not c.reservoir_return, "summary": summary}
+            "return_high": over and not c.reservoir_return,
+            "loads_basis": "design loads at the flow required", "duty_feasible": link.get("duty_feasible", True), "summary": summary}
 
 
 def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = None) -> Dict[str, Any]:

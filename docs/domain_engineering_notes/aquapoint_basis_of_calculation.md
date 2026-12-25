@@ -468,7 +468,7 @@ Inputs: 50 ML/d, peak factor 1, alum, ADWG source category 3. Raw water: turbidi
 
 **Filters.** 2,083 m3/h at 8 m/h needs 260 m2 with one filter out; cells up to 80 m2, at least 4. Engine: 5 filters of 65.1 m2, running at 6.4 m/h with all in service.
 
-**Filter capacity.** Forward solids model run length 87 h (ended by breakthrough); runs are ended at 72 h at the latest, so the run as operated is 72 h. Washes: 5 x 24 / (72 + 0.5) = 1.66 a day on average, taken as 2 whole washes a day against a capacity of 48. Wash water 2 x 488.281 m³ = 0.9766 ML/d, 1.95% of the 50 ML/d filtered. Engine: adequate, 49.0234 ML/d delivered (98% of demand).
+**Filter capacity.** Forward solids model run length 87 h (ended by breakthrough); runs are ended at 72 h at the latest, so the run as operated is 72 h. Washes: 5 x 24 / (72 + 0.5) = 1.66 a day on average, taken as 2 whole washes a day against a capacity of 48. Wash water 2 x 488.281 m³ = 0.9766 ML/d, 1.97% of the 49.5833 ML/d filtered. Engine: adequate, 48.6068 ML/d delivered (97.2% of demand).
 
 **Manganese (fixed fractions).** Dissolved 30 ug/L x 0.45 left by the train's removal fractions = 13.50; particulate 120 ug/L x 0.012 (the turbidity fraction left) = 1.44. Engine: 14.94 ug/L. Lowest target met: 20 ug/L (operational target at the plant).
 

@@ -160,7 +160,7 @@ def test_train_analysis_carries_the_system_and_its_balance():
     assert den["residuals_balance"]["requirement"]["thickener_area_m2"] < sed["residuals_balance"]["requirement"]["thickener_area_m2"]
     nf = sed["filter_capacity"]["filters"]["number"]
     assert sed["residuals_balance"]["case"]["washes_per_day"] >= nf * 24 / 72 and any("72 hours" in n for n in sed["residuals_balance"]["notes"])
-    cap = dict(direct["filter_capacity"], backwashes_needed_per_day=500.0, backwash_capacity_per_day=96.0)
+    cap = dict(direct["filter_capacity"], backwashes_needed_per_day=500.0, backwash_capacity_per_day=96.0, backwashes_taken_per_day=96.0)
     link = case_from_analysis({}, {"filter_capacity": cap})
     assert link["case"].washes_per_day == 96 and any("wash system" in n for n in link["notes"])
 
