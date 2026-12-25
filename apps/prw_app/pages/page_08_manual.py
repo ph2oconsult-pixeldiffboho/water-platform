@@ -311,7 +311,11 @@ initially built to Class A or A+.
 | C | 3.0 log | 4.0 log | 2.0 log |
 | A | 4.0 log | 5.0 log | 4.0 log |
 | A+ | 5.0 log | 6.0 log | 6.0 log |
-| PRW | 6.0 log | 6.0 log | 8.0 log |
+| PRW | 7.5 log | 7.1 log | 9.0 log |
+
+The PRW requirement is the Australian Guidelines for Water Recycling (Augmentation of Drinking Water Supplies, 2008)
+figure from sewage (8.0, 8.1 and 9.5 log) less the lowest credit the guideline indicates for secondary treatment
+(0.5, 1.0 and 0.5 log), because PurePoint starts from secondary effluent.
         """)
 
         st.markdown("### Barrier credits")

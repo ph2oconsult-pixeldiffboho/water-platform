@@ -31,11 +31,18 @@ CLASS_COLOURS = {
 # LRV requirements by class  [protozoa, bacteria, virus]
 # ---------------------------------------------------------------------------
 
+# Potable reuse (PRW): the Australian Guidelines for Water Recycling, Augmentation of Drinking Water Supplies (2008)
+# require, from sewage, 8.0 log for Cryptosporidium, 8.1 for Campylobacter and 9.5 for enteric viruses. PurePoint
+# starts from secondary effluent, so the requirement is the guideline less the lowest indicative credit the
+# guideline gives secondary treatment (its Table 4.9): 0.5 protozoa, 1.0 bacteria, 0.5 virus.
+AGWR_POTABLE_FROM_SEWAGE = {"protozoa": 8.0, "bacteria": 8.1, "virus": 9.5}
+SECONDARY_TREATMENT_CREDIT = {"protozoa": 0.5, "bacteria": 1.0, "virus": 0.5}
+
 LRV_REQUIRED: Dict[str, Dict[str, float]] = {
     "C":   {"protozoa": 3.0, "bacteria": 4.0, "virus": 2.0},
     "A":   {"protozoa": 4.0, "bacteria": 5.0, "virus": 4.0},
     "A+":  {"protozoa": 5.0, "bacteria": 6.0, "virus": 6.0},
-    "PRW": {"protozoa": 6.0, "bacteria": 6.0, "virus": 8.0},
+    "PRW": {k: round(AGWR_POTABLE_FROM_SEWAGE[k] - SECONDARY_TREATMENT_CREDIT[k], 1) for k in AGWR_POTABLE_FROM_SEWAGE},
 }
 
 # ---------------------------------------------------------------------------
