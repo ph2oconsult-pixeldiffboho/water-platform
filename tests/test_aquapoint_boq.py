@@ -363,8 +363,17 @@ def test_civil_total_is_the_sum_of_its_lines():
     parts = sum(i.quantity for i in boq.section("E")
                 if i.unit == "m³" and ("wall concrete" in i.description or "slab concrete" in i.description))
     assert abs(_q(boq, "Total structural concrete", "E") - parts) < 0.01
-    steel = sum(i.quantity for i in boq.section("E") if i.unit == "t")
-    assert abs(steel - parts * 0.110) < 0.01
+    # reinforcement follows the kind of structure: 145 kg/m³ in rectangular tanks, 120 in filters, 60 in circular tanks
+    rates = {"rectangular process tank": 0.145, "filter or contactor": 0.120, "circular tank": 0.060}
+    seen = set()
+    for line in [i for i in boq.section("E") if i.unit == "t" and i.description.endswith(": reinforcement")]:
+        name = line.description[:-len(": reinforcement")]
+        conc = sum(i.quantity for i in boq.section("E") if i.unit == "m³" and i.description.startswith(name + ": ")
+                   and ("wall concrete" in i.description or "slab concrete" in i.description) and "baffle wall" not in i.description)
+        kind = [k for k in rates if k in line.basis][0]
+        seen.add(kind)
+        assert abs(line.quantity - conc * rates[kind]) < 0.01, line.description
+    assert "rectangular process tank" in seen and "filter or contactor" in seen
 
 
 def test_membrane_sizing():

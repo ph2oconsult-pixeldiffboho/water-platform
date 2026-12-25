@@ -81,7 +81,17 @@ class CivilBasis:
     min_clarifiers: int = 2
     buried_fraction: float = 0.5              # share of wall height below ground
     working_space_m: float = 1.0              # each side, for excavation
-    reinforcement_kg_per_m3: float = 110.0    # water-retaining structures
+    reinforcement_kg_per_m3: float = 110.0    # structures not covered below: slabs, plinths, storage
+    # Reinforcement differs by structure. Benchmarked against measured bottom-up estimates: thin-walled rectangular
+    # tanks carry the most steel; circular tanks with thick floors the least.
+    reinforcement_tank_kg_per_m3: float = 145.0       # rectangular process tanks: reactors, aeration, contact and wash water tanks
+    reinforcement_filter_kg_per_m3: float = 120.0     # filters and carbon contactors, with their galleries
+    reinforcement_circular_kg_per_m3: float = 60.0    # circular clarifiers, thickeners and tanks on thick floors
+
+    def rebar(self, kind: str = "") -> float:
+        """kg of reinforcement per m³ of concrete for a kind of structure: tank, filter, circular, or anything else."""
+        return {"tank": self.reinforcement_tank_kg_per_m3, "filter": self.reinforcement_filter_kg_per_m3,
+                "circular": self.reinforcement_circular_kg_per_m3}.get(kind, self.reinforcement_kg_per_m3)
     # Section sizes follow the structure: a deeper structure is thicker. wall_thickness_m and base_slab_thickness_m above are
     # no longer used for quantities. A thickness entered by the user overrides the rule for every structure.
     wall_thickness_per_m_height: float = 0.12     # average wall thickness, m per m of wall height
@@ -138,7 +148,9 @@ class CivilBasis:
             f"Excavation: {self.buried_fraction:.0%} of wall height plus the slab below ground, "
             f"{self.working_space_m} m working space each side, bulk volume with vertical faces "
             "(no batter, no rock, no dewatering).",
-            f"Reinforcement at {self.reinforcement_kg_per_m3:g} kg per m³ of concrete. Formwork is both wall faces.",
+            f"Reinforcement per m³ of concrete: {self.reinforcement_tank_kg_per_m3:g} kg in rectangular process tanks, "
+            f"{self.reinforcement_filter_kg_per_m3:g} kg in filters and carbon contactors, {self.reinforcement_circular_kg_per_m3:g} kg in "
+            f"circular clarifiers and thickeners, {self.reinforcement_kg_per_m3:g} kg elsewhere. Formwork is both wall faces.",
         ]
 
 
@@ -336,8 +348,8 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
             add("E", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
             add("E", f"{i.name}: base slab concrete", geo["slab_conc"], "m³", f"{geo['slab_t']:.2f} m slab, walls {geo['wall_t']:.2f} m ({cb.how()})")
             add("E", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
-            add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["slab_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
-                "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
+            add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["slab_conc"]) * cb.rebar("tank") / 1000.0,
+                "t", f"{cb.rebar('tank'):g} kg/m³, rectangular process tank")
             add("E", f"{i.name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
             conc_total += geo["wall_conc"] + geo["slab_conc"]
 
@@ -350,8 +362,8 @@ def build_boq(result: Any, inputs: Any, title: str = "", civil_basis: Optional[C
             add("E", f"{i.name}: wall concrete", geo["wall_conc"], "m³", shape)
             add("E", f"{i.name}: floor concrete", geo["floor_conc"], "m³", f"{geo['slab_t']:.2f} m floor ({'entered' if cb.slab_thickness_user_m else 'by diameter'})")
             add("E", f"{i.name}: wall formwork", geo["formwork"], "m²", "both faces")
-            add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["floor_conc"]) * cb.reinforcement_kg_per_m3 / 1000.0,
-                "t", f"{cb.reinforcement_kg_per_m3:g} kg/m³")
+            add("E", f"{i.name}: reinforcement", (geo["wall_conc"] + geo["floor_conc"]) * cb.rebar("circular") / 1000.0,
+                "t", f"{cb.rebar('circular'):g} kg/m³, circular tank")
             add("E", f"{i.name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
             conc_total += geo["wall_conc"] + geo["floor_conc"]
 
