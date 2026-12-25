@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-440 values in 9 groups. The basis of calculation document explains how they are used.
+446 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 199 |
 | score | 89 |
-| standard | 109 |
+| standard | 115 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -353,6 +353,12 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: ozone_swd_m | 6 |  | standard sizing rule, editable |
 | Sizing: ozone_kwh_per_kg | 10 |  | standard sizing rule, editable |
 | Sizing: ozone_in_oxygen_wt | 0.1 |  | standard sizing rule, editable |
+| Sizing: ozone_oxygen_source | lox |  | standard sizing rule, editable |
+| Sizing: ozone_kwh_per_kg_air | 18 |  | standard sizing rule, editable |
+| Sizing: ozone_in_air_wt | 0.025 |  | standard sizing rule, editable |
+| Sizing: air_prep_kwh_per_kg_o3 | 6 |  | standard sizing rule, editable |
+| Sizing: psa_kwh_per_kg_o2 | 1.2 |  | standard sizing rule, editable |
+| Sizing: psa_oxygen_purity | 0.93 |  | standard sizing rule, editable |
 | Sizing: chlorine_contact_min | 30 |  | standard sizing rule, editable |
 | Sizing: chlorine_baffle_factor | 0.6 |  | standard sizing rule, editable |
 | Sizing: chlorine_swd_m | 4 |  | standard sizing rule, editable |

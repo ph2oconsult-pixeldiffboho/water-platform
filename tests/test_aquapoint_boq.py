@@ -200,6 +200,36 @@ def test_carbon_contact_time_is_fifteen_minutes_with_all_contactors_in_service()
     assert _q(held, "BAC contactors: granular activated carbon, first fill", "C") > vol
 
 
+def test_ozone_feed_gas_is_lox_psa_or_dried_air():
+    from apps.drinking_water_app.engine import run_full_analysis
+    from apps.drinking_water_app.engine.boq import build_dw_boq
+    inp = {"plant_type": "conventional", "flow_ML_d": 100.0, "peak_factor": 1.0,
+           "source_water": {"turbidity_ntu": 5.0, "toc_mg_l": 3.0},
+           "selected_technologies": ["coagulation_flocculation", "sedimentation", "ozonation", "bac",
+                                     "rapid_gravity_filtration", "chlorination"]}
+    res = run_full_analysis(inp)
+    lox = build_dw_boq(inp, res)                                    # LOX unless PSA is chosen
+    assert lox.find("Liquid oxygen (LOX) storage and vaporiser", "C") is not None
+    assert lox.find("On-site oxygen generators", "C") is None and lox.find("Liquid oxygen (LOX)", "F") is not None
+    psa = build_dw_boq(dict(inp, ozone_oxygen_source="psa"), res)
+    assert _q(psa, "On-site oxygen generators", "C") == 2 and psa.find("Liquid oxygen (LOX) storage", "C") is None
+    assert psa.find("Liquid oxygen (LOX)", "F") is None and psa.find("Oxygen made on site (PSA)", "F") is not None
+    assert psa.find("PSA feed air compressors", "C") is not None
+    # ozone 3 mg/L x 100 ML/d = 12.5 kg/h; oxygen at 10% by weight = 125 kg/h; 1.2 kWh/kg = 150 kW more running load
+    extra = _q(psa, "Running load at average conditions", "D") - _q(lox, "Running load at average conditions", "D")
+    assert abs(extra - 150.0) < 1.0, extra
+    assert any("pressure swing adsorption" in n for n in psa.process_assumptions)
+    air = build_dw_boq(dict(inp, ozone_oxygen_source="air"), res)
+    assert _q(air, "Feed air preparation", "C") == 2 and air.find("Ozone feed air compressors", "C") is not None
+    for gone in ("Liquid oxygen (LOX) storage", "On-site oxygen generators"):
+        assert air.find(gone, "C") is None
+    assert air.find("Liquid oxygen (LOX)", "F") is None and air.find("Oxygen made on site (PSA)", "F") is None
+    # 12.5 kg/h of ozone: generator 18 instead of 10 kWh/kg, plus 6 for air preparation = 14 kWh/kg more = 175 kW
+    extra_air = _q(air, "Running load at average conditions", "D") - _q(lox, "Running load at average conditions", "D")
+    assert abs(extra_air - 175.0) < 1.0, extra_air
+    assert any("dried air" in n and "LOX, PSA or dried air" in n for n in air.process_assumptions)
+
+
 def test_ozone_ahead_of_biological_carbon_is_dosed_on_organic_carbon():
     train = ["coagulation_flocculation", "sedimentation", "ozonation", "rapid_gravity_filtration", "bac", "chlorination"]
     def kg_h(toc, techs=train):

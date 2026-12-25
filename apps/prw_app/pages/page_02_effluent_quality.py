@@ -131,6 +131,7 @@ def _run_assessment():
         ro_standby_train=bool(ss.get("pp_ro_standby", True)),
         ro_energy_recovery=bool(ss.get("pp_ro_erd", True)),
         prw_ozone_bac=bool(ss.get("pp_prw_ozone_bac", False)),
+        ozone_oxygen_source=ss.get("pp_ozone_o2", "lox") or "lox",
         turb_med=ss.get("pp_turb_med", 2.0),
         turb_p95=ss.get("pp_turb_p95", 6.0),
         turb_p99=ss.get("pp_turb_p99", 12.0),

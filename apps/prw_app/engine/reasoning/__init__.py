@@ -23,6 +23,7 @@ class EffluentInputs:
     ro_standby_train: bool = True
     ro_energy_recovery: bool = True
     prw_ozone_bac: bool = False           # ozone and BAC ahead of MF/UF on the potable train
+    ozone_oxygen_source: str = "lox"      # feed gas: "lox", "psa" or "air"
 
     turb_med: float = 2.0
     turb_p95: float = 6.0

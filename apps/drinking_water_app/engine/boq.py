@@ -117,6 +117,13 @@ class DWBasis:
     ozone_swd_m: float = 6.0
     ozone_kwh_per_kg: float = 10.0
     ozone_in_oxygen_wt: float = 0.10
+    ozone_oxygen_source: str = "lox"              # feed gas: "lox" delivered liquid oxygen; "psa" oxygen made on site by
+                                                  # pressure swing adsorption; "air" dried air
+    ozone_kwh_per_kg_air: float = 18.0            # generator power on dried air
+    ozone_in_air_wt: float = 0.025                # ozone by weight in air
+    air_prep_kwh_per_kg_o3: float = 6.0           # compression and drying of the feed air, per kg of ozone
+    psa_kwh_per_kg_o2: float = 1.2                # on-site oxygen generation, feed air compression included
+    psa_oxygen_purity: float = 0.93
     chlorine_contact_min: float = 30.0
     chlorine_baffle_factor: float = 0.6
     chlorine_swd_m: float = 4.0
@@ -188,7 +195,13 @@ class DWBasis:
             f"Spiral-wound elements of {self.element_area_m2:g} m², {self.elements_per_vessel} per vessel.",
             f"Ozone: {self.ozone_dose_mg_l:g} mg/L applied dose, or ahead of biological carbon {self.ozone_per_mg_toc:g} mg per mg of raw water "
             f"organic carbon up to {self.ozone_dose_max_mg_l:g} mg/L; {self.ozone_contact_min:g} min contact, "
-            f"{self.ozone_kwh_per_kg:g} kWh per kg ozone, oxygen feed at {self.ozone_in_oxygen_wt:.0%} ozone by weight.",
+            f"{self.ozone_kwh_per_kg:g} kWh per kg ozone, oxygen feed at {self.ozone_in_oxygen_wt:.0%} ozone by weight. "
+            + ({"psa": f"Oxygen is made on site by pressure swing adsorption (PSA) at {self.psa_oxygen_purity:.0%} purity, "
+                       f"{self.psa_kwh_per_kg_o2:g} kWh per kg of oxygen.",
+                "air": f"Selected feed gas is dried air: ozone at {self.ozone_in_air_wt:.1%} by weight, {self.ozone_kwh_per_kg_air:g} kWh "
+                       f"per kg at the generator plus {self.air_prep_kwh_per_kg_o3:g} kWh per kg for air compression and drying."
+                }.get(self.ozone_oxygen_source, "Oxygen is delivered as liquid oxygen (LOX)."))
+            + " Feed gas can be LOX, PSA or dried air.",
             f"Chlorine contact tank: {self.chlorine_contact_min:g} min effective contact at a baffle factor of "
             f"{self.chlorine_baffle_factor:g}. UV: installed power from {self.uv_kwh_per_ml:g} kWh/ML "
             f"(disinfection) and {self.aop_kwh_per_ml:g} kWh/ML (advanced oxidation) at the design flow.",
@@ -319,6 +332,10 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
                  civil_basis: Optional[CivilBasis] = None, me_basis: Optional[MEBasis] = None,
                  product: str = "AquaPoint", exclusions: Optional[List[str]] = None) -> BillOfQuantities:
     b = basis or DWBasis()
+    _o2 = str(inputs.get("ozone_oxygen_source") or "").lower()
+    if _o2 in ("lox", "psa", "air") and _o2 != b.ozone_oxygen_source:
+        from dataclasses import replace as _replace_b
+        b = _replace_b(b, ozone_oxygen_source=_o2)
     cb = civil_basis or CivilBasis()
     _wt, _st = inputs.get("civil_wall_thickness_m"), inputs.get("civil_slab_thickness_m")
     if _wt or _st:                                           # the user's own section sizes
@@ -812,12 +829,34 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             kg_h = ozone_dose * qh / 1000.0
             add("C", "Ozone generators", 2, "No.",
                 f"{L}; 1 duty + 1 standby, {kg_h:.1f} kg O₃/h each at design flow; {ozone_dose_basis}")
-            motors.append(MotorGroup("Ozone generator power supply units", 1, 1, std_motor(kg_h * b.ozone_kwh_per_kg),
-                                     ozone_dose * qh_avg / 1000.0 * b.ozone_kwh_per_kg, True, "power supply unit, not a motor"))
-            add("C", f"Ozone generator power supply units: {std_motor(kg_h * b.ozone_kwh_per_kg):g} kW each", 2, "No.",
-                f"{L}; 1 duty + 1 standby; {b.ozone_kwh_per_kg:g} kWh per kg ozone")
-            add("C", "Liquid oxygen storage and vaporiser", 1, "No.",
-                f"{L}; {kg_h / b.ozone_in_oxygen_wt * 24.0:,.0f} kg O₂/d at design flow")
+            _air = b.ozone_oxygen_source == "air"
+            gen_kwh = b.ozone_kwh_per_kg_air if _air else b.ozone_kwh_per_kg
+            motors.append(MotorGroup("Ozone generator power supply units", 1, 1, std_motor(kg_h * gen_kwh),
+                                     ozone_dose * qh_avg / 1000.0 * gen_kwh, True, "power supply unit, not a motor"))
+            add("C", f"Ozone generator power supply units: {std_motor(kg_h * gen_kwh):g} kW each", 2, "No.",
+                f"{L}; 1 duty + 1 standby; {gen_kwh:g} kWh per kg ozone on {'dried air' if _air else 'oxygen'}")
+            o2_kg_h = kg_h / b.ozone_in_oxygen_wt
+            if _air:
+                air_kg_h = kg_h / b.ozone_in_air_wt
+                add("C", "Feed air preparation: compressors, coolers and desiccant dryers", 2, "No.",
+                    f"{L}; 1 duty + 1 standby sets, {air_kg_h:,.0f} kg of air per hour each at design flow, "
+                    f"ozone at {b.ozone_in_air_wt:.1%} by weight; dew point −60°C or lower")
+                motor("Ozone feed air compressors", 1, 1, kg_h * b.air_prep_kwh_per_kg_o3, L, vsd=False,
+                      detail=f"{b.air_prep_kwh_per_kg_o3:g} kWh per kg of ozone, drying included",
+                      absorbed_avg=ozone_dose * qh_avg / 1000.0 * b.air_prep_kwh_per_kg_o3)
+                add("C", "Air receiver", 1, "No.", f"{L}; between the air preparation sets and the ozone generators")
+                instruments += [("Feed air dew point monitors", 2, "one per air preparation set")]
+            elif b.ozone_oxygen_source == "psa":
+                add("C", "On-site oxygen generators, pressure swing adsorption (PSA)", 2, "No.",
+                    f"{L}; 1 duty + 1 standby, {o2_kg_h:,.0f} kg O₂/h each at design flow, {b.psa_oxygen_purity:.0%} purity")
+                motor("PSA feed air compressors", 1, 1, o2_kg_h * b.psa_kwh_per_kg_o2, L, vsd=False,
+                      detail=f"{b.psa_kwh_per_kg_o2:g} kWh per kg of oxygen, air drying included",
+                      absorbed_avg=ozone_dose * qh_avg / 1000.0 / b.ozone_in_oxygen_wt * b.psa_kwh_per_kg_o2)
+                add("C", "Oxygen buffer receiver", 1, "No.", f"{L}; between the PSA units and the ozone generators")
+                instruments += [("Oxygen purity analysers", 2, "one per PSA unit")]
+            else:
+                add("C", "Liquid oxygen (LOX) storage and vaporiser", 1, "No.",
+                    f"{L}; {o2_kg_h * 24.0:,.0f} kg O₂/d at design flow")
             add("C", "Ozone diffusers or side-stream injection system", 1, "No.", L)
             add("C", "Ozone off-gas destruct units", 2, "No.", f"{L}; 1 duty + 1 standby")
             motor("Generator cooling water pumps", 1, 1, 4.0 / b.motor_margin, L, vsd=False)
@@ -1075,8 +1114,14 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     if "ozonation" in techs:
         _oz_f = factors.get("ozonation", 1.0)
         add("F", "Ozone", ozone_dose * q_avg * _oz_f * 365.0 / 1000.0, "t/yr", f"{ozone_dose:.2g} mg/L at average flow" + ("" if _oz_f == 1.0 else f", on {_oz_f:.3g} × product flow ahead of the membranes"))
-        add("F", "Liquid oxygen", ozone_dose * q_avg * _oz_f * 365.0 / 1000.0 / b.ozone_in_oxygen_wt, "t/yr",
-            f"ozone at {b.ozone_in_oxygen_wt:.0%} by weight in oxygen")
+        if b.ozone_oxygen_source == "air":
+            pass                                                    # no purchased gas: the air preparation power is in the running load
+        elif b.ozone_oxygen_source == "psa":
+            add("F", "Oxygen made on site (PSA)", ozone_dose * q_avg * _oz_f * 365.0 / 1000.0 / b.ozone_in_oxygen_wt, "t/yr",
+                f"ozone at {b.ozone_in_oxygen_wt:.0%} by weight in oxygen; not a delivered chemical, its power is in the running load")
+        else:
+            add("F", "Liquid oxygen (LOX)", ozone_dose * q_avg * _oz_f * 365.0 / 1000.0 / b.ozone_in_oxygen_wt, "t/yr",
+                f"ozone at {b.ozone_in_oxygen_wt:.0%} by weight in oxygen")
     if solids_kg_d > 0:
         add("F", "Dry solids in sludge", solids_kg_d * 365.0 / 1000.0, "t/yr",
             f"{solids_mg_l + soft_mg_l:.1f} mg/L of solids at average flow")
