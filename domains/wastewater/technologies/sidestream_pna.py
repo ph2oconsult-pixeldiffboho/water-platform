@@ -45,6 +45,7 @@ References
   - Wett (2007) Development and implementation of DEMON® — Water Sci. Tech.
 """
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -199,7 +200,7 @@ class SidestreamPNATechnology(BaseTechnology):
         o2_pna_kg  = n_removed_kg * 1.9
 
         alpha      = 0.70   # Concentrated sidestream; higher than main plant
-        sae_std    = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std    = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae        = sae_std * alpha
         aer_kwh    = o2_pna_kg / sae
 

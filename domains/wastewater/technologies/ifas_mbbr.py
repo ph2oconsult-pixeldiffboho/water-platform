@@ -34,6 +34,7 @@ References
   - EPA (2010) Nutrient Control Design Manual — Biofilm section
 """
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -288,10 +289,11 @@ class IFASMBBRTechnology(BaseTechnology):
         # ── 5. Oxygen demand and aeration energy ───────────────────────────
         # alpha is reduced in biofilm zones due to surfactant accumulation near media
         alpha   = 0.60   # (Ødegaard 2006 reports 0.55–0.65 for IFAS)
-        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae     = sae_std * alpha
 
-        o2_c  = bod_removed * (1.0 - 1.42 * y_obs_sus)  # carbonaceous (Metcalf Eq 7-57)
+        from core.engineering.oxygen import carbonaceous_o2_kg_d
+        o2_c  = carbonaceous_o2_kg_d(bod_removed, y_obs_sus)   # ultimate BOD removed less the cell credit
         nh4_f = self._get_eng("influent_nh4_mg_l", 35.0) / max(inf["tn_mg_l"], 1.0)
         o2_n  = 4.57 * tn_load * nh4_f * 0.90                   # nitrification (90%)
         no3_dn = tn_removed * 0.50                               # 50% via denitrification (limited without anoxic zone)

@@ -32,6 +32,7 @@ References
   - NRMMC/EPHC (2008) Australian Guidelines for Water Recycling
 """
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -285,11 +286,12 @@ class MBRTechnology(BaseTechnology):
 
         # ── 5. Energy: biological aeration ────────────────────────────────
         alpha   = self._get_eng("alpha_factor", 0.55)
-        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae     = sae_std * alpha
 
         nh4_frac = self._get_eng("influent_nh4_mg_l", 35.0) / max(inf["tn_mg_l"], 1.0)
-        o2_c     = bod_removed * (1.0 - 1.42 * y_obs)   # carbonaceous (Metcalf Eq 7-57)
+        from core.engineering.oxygen import carbonaceous_o2_kg_d
+        o2_c     = carbonaceous_o2_kg_d(bod_removed, y_obs)   # ultimate BOD removed less the cell credit
         o2_n     = 4.57 * tn_load * nh4_frac * 0.90
         no3_dn   = tn_removed * 0.70 * inputs.anoxic_fraction / 0.30  # scale by anoxic fraction
         o2_dn    = 2.86 * no3_dn

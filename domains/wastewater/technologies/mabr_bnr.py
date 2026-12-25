@@ -49,6 +49,7 @@ References
 """
 
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -312,7 +313,8 @@ class MABRBNRTechnology(BaseTechnology):
         #   Denitrification credit (anoxic zone, unchanged): O₂_DN
 
         nh4_frac = inf.get("nh4_mg_l", inf["tn_mg_l"] * 0.78) / max(inf["tn_mg_l"], 1.0)
-        o2_c     = bod_removed * (1.0 - 1.42 * y_obs)   # carbonaceous (Metcalf Eq 7-57)
+        from core.engineering.oxygen import carbonaceous_o2_kg_d
+        o2_c     = carbonaceous_o2_kg_d(bod_removed, y_obs)   # ultimate BOD removed less the cell credit
         o2_n_tot = 4.57 * tn_load * nh4_frac * 0.90             # total nitrification O₂
         o2_n_mabr = o2_n_tot * mabr_nh4_frac                    # MABR handles 30%
         o2_n_conv = o2_n_tot * (1 - mabr_nh4_frac)              # blowers handle 70%
@@ -320,12 +322,12 @@ class MABRBNRTechnology(BaseTechnology):
 
         # Aerobic blowers: carbonaceous O₂ + 70% of nitrification - DN credit
         o2_aer   = max(0.0, o2_c + o2_n_conv - o2_dn)
-        sae_conv = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8) * 0.55
+        sae_conv = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH) * 0.55
         conv_aer_kwh = o2_aer / sae_conv
 
         # MABR gas supply: 30% of nitrification at 95% OTE
         ote_mabr     = inputs.o2_transfer_efficiency
-        sae_mabr_eff = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8) * (ote_mabr / 0.20)
+        sae_mabr_eff = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH) * (ote_mabr / 0.20)
         mabr_gas_kwh = o2_n_mabr / sae_mabr_eff
 
         mabr_aer_kwh = conv_aer_kwh + mabr_gas_kwh

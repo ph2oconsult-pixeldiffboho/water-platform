@@ -24,6 +24,7 @@ References
 """
 
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -375,7 +376,8 @@ class BNRTechnology(BaseTechnology):
         })
 
         # ── 5. Oxygen demand ───────────────────────────────────────────────
-        o2_c  = bod_removed * (1.0 - 1.42 * y_obs)   # carbonaceous (Metcalf Eq 7-57)
+        from core.engineering.oxygen import carbonaceous_o2_kg_d
+        o2_c  = carbonaceous_o2_kg_d(bod_removed, y_obs)   # ultimate BOD removed less the cell credit
         nh4_frac = self._get_eng("influent_nh4_mg_l", 35.0) / max(inf["tn_mg_l"], 1.0)
         o2_n  = 4.57 * tn_load * nh4_frac * 0.90             # nitrification (90%)
         no3_dn = tn_removed * 0.70                            # 70% via denitrification
@@ -386,7 +388,7 @@ class BNRTechnology(BaseTechnology):
 
         # ── 6. Energy ──────────────────────────────────────────────────────
         alpha    = self._get_eng("alpha_factor", 0.55)
-        sae_std  = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std  = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae_proc = sae_std * alpha
         aer_kwh  = o2_kg_day / sae_proc
         mix_kwh  = (v_an + v_ax) * 0.007 * 24.0  # 7 W/m³ mixing

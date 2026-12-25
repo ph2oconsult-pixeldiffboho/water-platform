@@ -45,7 +45,7 @@ def run(scenario, tech_code: str = None) -> QAResult:
     if o2_kg_day > 0 and total_kwh_day > 0:
         # SAE_process ≈ 1.8 × alpha (alpha=0.55 typical) ≈ 0.99 kg O2/kWh
         # Aeration fraction of total energy: typically 50-75%
-        sae_proc = 1.8 * 0.55  # conservative process SAE
+        sae_proc = 2.7 * 0.55  # process aeration efficiency, kg O2/kWh
         aeration_kwh_implied = o2_kg_day / sae_proc
         aeration_kwh_actual  = total_kwh_day * 0.65  # assume 65% of total is aeration
 

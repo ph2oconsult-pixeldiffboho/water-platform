@@ -38,6 +38,7 @@ References
         endogenous denitrification, and microbiome heterogeneity.
 """
 from __future__ import annotations
+from core.engineering.oxygen import STANDARD_AERATION_EFFICIENCY_KG_O2_KWH
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Type
 
@@ -426,13 +427,14 @@ class GranularSludgeTechnology(BaseTechnology):
         # ── 5. Oxygen demand and aeration energy ───────────────────────────
         # AGS alpha slightly higher than CAS (less mixed liquor boundary layer effect)
         alpha   = 0.65   # de Kreuk 2007 (range 0.60–0.70)
-        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", 1.8)
+        sae_std = self._get_eng("standard_aeration_efficiency_kg_o2_kwh", STANDARD_AERATION_EFFICIENCY_KG_O2_KWH)
         sae     = sae_std * alpha
 
         # SND in granule provides partial denitrification oxygen credit (50–70%)
         snd_dn_frac = 0.60 if inputs.simultaneous_n_removal else 0.30
         nh4_frac = self._get_eng("influent_nh4_mg_l", 35.0) / max(inf["tn_mg_l"], 1.0)
-        o2_c     = bod_removed * (1.0 - 1.42 * y_obs)   # carbonaceous (Metcalf Eq 7-57)
+        from core.engineering.oxygen import carbonaceous_o2_kg_d
+        o2_c     = carbonaceous_o2_kg_d(bod_removed, y_obs)   # ultimate BOD removed less the cell credit
         o2_n     = 4.57 * tn_load * nh4_frac * 0.90 * T_factor  # nitrification (T-corrected)
         o2_dn    = 2.86 * tn_removed * snd_dn_frac               # SND credit
         o2_kg    = max(0.0, o2_c + o2_n - o2_dn)

@@ -115,7 +115,7 @@ class CalibrationEngine:
 
     Confirmed calibratable keys in engineering_assumptions:
       - alpha_factor:                         0.55
-      - standard_aeration_efficiency_kg_o2_kwh: 1.8
+      - standard_aeration_efficiency_kg_o2_kwh: 2.7
       - activated_sludge_observed_yield:       0.38
     Confirmed calibratable keys in biosolids carbon_assumptions:
       - biogas_ch4_fraction:                  0.65
