@@ -241,6 +241,18 @@ class IFASMBBRTechnology(BaseTechnology):
 
         # Nitrification capacity from biofilm
         nit_cap_kg_day = media_area_m2 * nit_rate_T / 1000.0
+        # The fill ratio caps the media the basin can hold. Where that leaves the biofilm short of the ammonia
+        # it has to nitrify, the shortfall stays in the effluent: it is not assumed away.
+        _nit_short_kg = nh4_to_nitrify - nit_cap_kg_day
+        if _nit_short_kg > 1e-6 and flow > 0:
+            _short_mg_l = _nit_short_kg * 1000.0 / flow
+            eff_nh4 = round(eff_nh4 + _short_mg_l, 2)
+            r.notes.warn(
+                f"⚠ Media at the {inputs.media_fill_ratio:.0%} fill limit nitrifies {nit_cap_kg_day:,.0f} kg N/day at "
+                f"{inputs.design_temperature_celsius:g}°C, {_nit_short_kg:,.0f} kg/day short of the load. Effluent ammonia "
+                f"rises by {_short_mg_l:.1f} mg/L to {eff_nh4:.1f} mg/L. Enlarge the aerobic zone or use higher-area media."
+            )
+        r.performance.additional["nitrification_shortfall_kg_n_day"] = round(max(0.0, _nit_short_kg), 1)
 
         r.notes.add_assumption(
             f"Reactor: {reactor_m3:.0f} m³ | aerobic zone {aerobic_vol:.0f} m³ | "
