@@ -53,7 +53,7 @@ REPORT_MODES = {
 # states. Defaults reproduce the original assessment; supply a custom dict to
 # build the same report for a different project.
 REPORT_PROJECT = {
-    "plant": "Wyaralong Water Treatment Plant",
+    "plant": "Water Treatment Plant",
     "temperature_basis": "South East Queensland",
     "algal_cells_ml": 200000,
 }

@@ -21,7 +21,7 @@ Integration notes
   Wrap the import in app.py in the same try/except used for
   render_design_envelope so a missing dependency degrades gracefully.
 * Requires ``reportlab`` and ``matplotlib`` in the AquaPoint environment.
-* Inputs default to the Wyaralong basis; the operator can edit every field
+* Inputs default to a worked two-design example; the operator can edit every field
   to assess an arbitrary two-design comparison (Option B).
 
 This module uses only the four platform ui_helpers confirmed by existing
@@ -123,7 +123,7 @@ def render():
             "and matplotlib are installed." % _IMPORT_ERROR)
         return
 
-    # Working input store, seeded once from the Wyaralong defaults.
+    # Working input store, seeded once from the example defaults.
     if _SS not in st.session_state:
         st.session_state[_SS] = {
             "seeded": True,

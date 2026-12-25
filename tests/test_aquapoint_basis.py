@@ -120,9 +120,10 @@ def test_no_plant_or_client_names_in_the_documents():
 
 def test_no_plant_or_client_names_in_the_aquapoint_code():
     names = ("wurdee", "barwon", "capalaba", "seqwater", "north pine", "kilcoy", "winneke", "prospect ", "prospect:", "pptp",
-             "united utilities", "healesville", "mt crosby", "east bank", "rosedale")
+             "united utilities", "healesville", "mt crosby", "east bank", "rosedale", "wyaralong", "sjhjv", "acciona",
+             "broken hill")
     found = []
-    for path in sorted(APP.rglob("*.py")):
+    for path in sorted(list(APP.rglob("*.py")) + list(APP.rglob("*.md"))):
         low = path.read_text().lower()
         found += [(str(path.relative_to(APP)), n.strip()) for n in names if n in low]
     assert not found, found
