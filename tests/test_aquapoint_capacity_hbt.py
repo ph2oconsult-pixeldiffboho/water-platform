@@ -440,7 +440,8 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     c, q = r["filter_capacity"], r["residuals_balance"]["requirement"]
     # runs to breakthrough are longer than 72 hours, so they are ended on time: 5 filters, 2 whole washes a day
     assert c["run_h"] > 72 and c["scheduled_run_h"] == 72.0 and c["backwashes_needed_per_day"] == 2.0
-    assert abs(c["wash_water_ML_d"] * 1000.0 - q["wash_water_kl_d"]) < 1.5      # the wash volume is handed over in whole kL
+    assert abs(c["wash_water_ML_d"] * 1000.0 - q["wash_water_kl_d"]) < 0.06     # one wash volume; the ML/d figure is kept to 0.1 kL
+    assert c["throughput_lost_ML_d"] < 0.5 and abs(c["gross_filtered_ML_d"] + c["throughput_lost_ML_d"] - 50.0) < 1e-3
     assert abs(c["wash_water_ML_d"] - 2 * ef["backwash_volume_m3"] / 1000.0) < 1e-3
     assert abs(c["washwater_pct"] - 100.0 * c["wash_water_ML_d"] / 50.0) < 0.01
     assert abs(c["net_output_ML_d"] - (50.0 - c["wash_water_ML_d"])) < 0.01
@@ -448,6 +449,14 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     bad = run(None, 30.0, turbidity_ntu=100, colour_hu=5)["filter_capacity"]
     assert bad["status"] == "output limited" and bad["net_output_ML_d"] == 0.0 and bad["wash_shortfall_ML_d"] > 0
     assert bad["demand_met_ratio"] == 0.0 and "-" not in bad["summary"].split("ML/d")[0]
+    # short runs: what is not filtered is reported apart from what washing takes, and the three add up
+    short = run(None, 40.0, turbidity_ntu=50, colour_hu=50)["filter_capacity"]
+    assert short["throughput_lost_ML_d"] > 1.0 and "lost while filters are out of service" in short["summary"]
+    assert abs(short["gross_filtered_ML_d"] + short["throughput_lost_ML_d"] - 40.0) < 1e-3
+    assert abs(short["gross_filtered_ML_d"] - short["wash_water_ML_d"] - short["net_output_ML_d"] + short["wash_shortfall_ML_d"]) < 1e-3
+    # at the cap the return is written to two decimals, so 10.04% is not shown as 10.0% above 10%
+    edge_ret = run("actiflo", 50.0, turbidity_ntu=20, colour_hu=100, algal_cells_ml=200000)["residuals_balance"]
+    assert edge_ret["requirement"]["return_over_cap"] and "10.0% of raw water" not in edge_ret["summary"] and "10.0" in edge_ret["summary"]
     # the share of demand met is kept unrounded for decisions
     edge = run("sedimentation", 40.0, turbidity_ntu=50, colour_hu=5)["filter_capacity"]
     assert abs(edge["demand_met_ratio"] - edge["net_output_ML_d"] / 40.0) < 2e-4 and edge["demand_met_pct"] == round(100 * edge["demand_met_ratio"], 1)
