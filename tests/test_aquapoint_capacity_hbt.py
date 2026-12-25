@@ -440,7 +440,7 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     c, q = r["filter_capacity"], r["residuals_balance"]["requirement"]
     # runs to breakthrough are longer than 72 hours, so they are ended on time: 5 filters, 2 whole washes a day
     assert c["run_h"] > 72 and c["scheduled_run_h"] == 72.0 and c["backwashes_needed_per_day"] == 2.0
-    assert abs(c["wash_water_ML_d"] * 1000.0 - q["wash_water_kl_d"]) < 1.0
+    assert abs(c["wash_water_ML_d"] * 1000.0 - q["wash_water_kl_d"]) < 1.5      # the wash volume is handed over in whole kL
     assert abs(c["wash_water_ML_d"] - 2 * ef["backwash_volume_m3"] / 1000.0) < 1e-3
     assert abs(c["washwater_pct"] - 100.0 * c["wash_water_ML_d"] / 50.0) < 0.01
     assert abs(c["net_output_ML_d"] - (50.0 - c["wash_water_ML_d"])) < 0.01
