@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-450 values in 9 groups. The basis of calculation document explains how they are used.
+457 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 199 |
 | score | 89 |
-| standard | 119 |
+| standard | 126 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -327,6 +327,13 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: carbon_loading_m_h | 10 |  | standard sizing rule, editable |
 | Sizing: carbon_bulk_density_kg_m3 | 450 |  | standard sizing rule, editable |
 | Sizing: carbon_box_freeboard_m | 2.5 |  | standard sizing rule, editable |
+| Sizing: carbon_max_cell_m2 | 110 |  | standard sizing rule, editable |
+| Sizing: carbon_contactor_type | auto |  | standard sizing rule, editable |
+| Sizing: carbon_pressure_max_flow_ml_d | 20 |  | standard sizing rule, editable |
+| Sizing: carbon_vessel_max_diameter_m | 4.5 |  | standard sizing rule, editable |
+| Sizing: carbon_vessel_diameters_m | 1.5, 2, 2.5, 3, 3.5, 4, 4.5 |  | standard sizing rule, editable |
+| Sizing: carbon_vessel_expansion | 0.3 |  | standard sizing rule, editable |
+| Sizing: carbon_vessel_plinth_m | 0.4 |  | standard sizing rule, editable |
 | Sizing: carbon_gallery_area_factor | 1 |  | standard sizing rule, editable |
 | Sizing: baffle_wall_thickness_m | 0.2 |  | standard sizing rule, editable |
 | Sizing: baffle_spacing_to_width | 0.75 |  | standard sizing rule, editable |
