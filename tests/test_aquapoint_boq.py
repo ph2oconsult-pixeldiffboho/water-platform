@@ -253,6 +253,30 @@ def test_carbon_is_in_pressure_vessels_at_small_scale_and_large_cells_above():
     assert [i for i in run(60.0, carbon_contactor_type="pressure").section("C") if "steel pressure vessels, 4.5 m" in i.description]
 
 
+def test_membrane_recovery_falls_on_turbid_raw_water():
+    from apps.drinking_water_app.engine import run_full_analysis
+    from apps.drinking_water_app.engine.boq import build_dw_boq, uf_recovery_for, DWBasis
+    b = DWBasis()
+    direct, clarified = ["mf_uf", "chlorination"], ["coagulation_flocculation", "sedimentation", "mf_uf", "chlorination"]
+    assert uf_recovery_for(direct, 5.0, b)[0] == 0.95 and uf_recovery_for(direct, 10.0, b)[0] == 0.95
+    assert abs(uf_recovery_for(direct, 30.0, b)[0] - 0.91) < 1e-9          # halfway between 10 and 50 NTU
+    assert abs(uf_recovery_for(direct, 50.0, b)[0] - 0.87) < 1e-9 and abs(uf_recovery_for(direct, 400.0, b)[0] - 0.87) < 1e-9
+    assert uf_recovery_for(clarified, 400.0, b)[0] == 0.95 and uf_recovery_for(direct, None, b)[0] == 0.95
+
+    def run(techs, ntu):
+        inp = {"plant_type": "membrane", "flow_ML_d": 20.0, "peak_factor": 1.0,
+               "source_water": {"turbidity_ntu": ntu, "toc_mg_l": 2.0}, "selected_technologies": techs}
+        return build_dw_boq(inp, run_full_analysis(inp))
+
+    clean, dirty, clar = run(direct, 5.0), run(direct, 50.0), run(clarified, 50.0)
+    a0, a1 = _q(clean, "MF/UF membrane area installed", "C"), _q(dirty, "MF/UF membrane area installed", "C")
+    assert a1 > a0                                                           # more membrane and more feed for the same product
+    assert abs(_q(dirty, "Feed water required at design flow", "A") - 20.0 / 0.87) < 0.05
+    assert any("straight to the membranes" in w for w in dirty.warnings) and not any("straight to the membranes" in w for w in clean.warnings)
+    assert not any("straight to the membranes" in w for w in clar.warnings)
+    assert abs(_q(clar, "MF/UF membrane area installed", "C") - a0) / a0 < 0.01
+
+
 def test_ozone_feed_gas_is_lox_psa_or_dried_air():
     from apps.drinking_water_app.engine import run_full_analysis
     from apps.drinking_water_app.engine.boq import build_dw_boq

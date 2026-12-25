@@ -102,7 +102,10 @@ class DWBasis:
     baffle_length_to_width: float = 0.85          # each baffle spans this share of the cell width
     # membranes
     uf_flux_lmh: float = 60.0
-    uf_recovery: float = 0.95
+    uf_recovery: float = 0.95                     # on clarified water, or raw water up to uf_turbidity_low_ntu
+    uf_recovery_turbid: float = 0.87              # on raw water at or above uf_turbidity_high_ntu: washes come twice as often
+    uf_turbidity_low_ntu: float = 10.0
+    uf_turbidity_high_ntu: float = 50.0
     uf_feed_head_m: float = 25.0
     uf_max_train_m2: float = 5000.0
     nf_flux_lmh: float = 25.0
@@ -199,7 +202,9 @@ class DWBasis:
             f"{self.carbon_bulk_density_kg_m3:g} kg/m³. Up to {self.carbon_pressure_max_flow_ml_d:g} ML/d design flow the carbon is in steel "
             f"pressure vessels of up to {self.carbon_vessel_max_diameter_m:g} m diameter; above that, in open concrete cells of up to "
             f"{self.carbon_max_cell_m2:g} m² with a pipe gallery, as built at large plants. Either can be selected.",
-            f"MF/UF: {self.uf_flux_lmh:g} L/m²·h at {self.uf_recovery:.0%} recovery with one train out of service. "
+            f"MF/UF: {self.uf_flux_lmh:g} L/m²·h at {self.uf_recovery:.0%} recovery with one train out of service; on raw water "
+            f"with no clarification ahead, recovery falls from {self.uf_turbidity_low_ntu:g} NTU to {self.uf_recovery_turbid:.0%} at "
+            f"{self.uf_turbidity_high_ntu:g} NTU. "
             f"NF and RO staging: one stage to {self.ro_two_stage_above:.0%} recovery, two to {self.ro_three_stage_above:.0%}, three above, "
             f"each stage about half the vessels of the one before; {self.membrane_standby_trains} standby train(s). "
             f"NF: {self.nf_flux_lmh:g} L/m²·h, {self.nf_recovery:.0%} recovery, {self.nf_feed_bar:g} bar. "
@@ -322,6 +327,27 @@ def ro_stages(recovery: float, vessels_per_train: int, b: "DWBasis") -> List[int
     return out
 
 
+MEMBRANE_PRETREATMENT = ("sedimentation", "daf", "daff", "densadeg", "actiflo", "actiflo_carb", "lamella",
+                         "rapid_gravity_filtration", "slow_sand_filtration")
+
+
+def uf_recovery_for(techs: List[str], turbidity_ntu: Optional[float], b: "DWBasis") -> Tuple[float, str]:
+    """MF/UF recovery for the water the membrane actually sees. Clarified or filtered feed gets the base recovery.
+    On raw water the recovery falls between the low and high turbidity as the backwash interval shortens."""
+    base = b.uf_recovery
+    if "mf_uf" not in techs or turbidity_ntu is None or b.uf_recovery_turbid >= base:
+        return base, ""
+    if any(t in techs[:techs.index("mf_uf")] for t in MEMBRANE_PRETREATMENT):
+        return base, "clarified or filtered feed"
+    lo, hi = b.uf_turbidity_low_ntu, b.uf_turbidity_high_ntu
+    x = min(1.0, max(0.0, (float(turbidity_ntu) - lo) / (hi - lo)))
+    if x <= 0:
+        return base, ""
+    rec = base - x * (base - b.uf_recovery_turbid)
+    return rec, (f"raw water at {float(turbidity_ntu):g} NTU straight to the membranes: recovery {rec:.0%}, down from {base:.0%} "
+                 f"below {lo:g} NTU ({b.uf_recovery_turbid:.0%} at {hi:g} NTU and above)")
+
+
 def flow_factors(techs: List[str], b: "DWBasis") -> Dict[str, float]:
     """
     Flow each unit must deliver, as a multiple of the product flow. Membranes reject part of
@@ -349,6 +375,11 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
     if _o2 in ("lox", "psa", "air") and _o2 != b.ozone_oxygen_source:
         from dataclasses import replace as _replace_b
         b = _replace_b(b, ozone_oxygen_source=_o2)
+    _uf_rec, _uf_note = uf_recovery_for(list(inputs.get("selected_technologies", []) or []),
+                                        (inputs.get("source_water", {}) or {}).get("turbidity_ntu"), b)
+    if abs(_uf_rec - b.uf_recovery) > 1e-9:
+        from dataclasses import replace as _replace_uf
+        b = _replace_uf(b, uf_recovery=_uf_rec, uf_recovery_turbid=_uf_rec)
     cb = civil_basis or CivilBasis()
     _wt, _st = inputs.get("civil_wall_thickness_m"), inputs.get("civil_slab_thickness_m")
     if _wt or _st:                                           # the user's own section sizes
@@ -823,6 +854,8 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             motor("Clean-in-place pump", 1, 0, 11.0 / b.motor_margin, L, vsd=False, absorbed_avg=0.0)
             n_valves += n * 8
             washwater_m3_d += q_avg * 1000.0 * (1.0 / b.uf_recovery - 1.0)
+            if _uf_note and "down from" in _uf_note:
+                boq.warnings.append(f"{L}: {_uf_note}. Clarification ahead of the membranes would restore it.")
             instruments += [("Transmembrane pressure transmitters", 2 * n, "two per train"),
                             ("Filtrate turbidity meters", n, "one per train"),
                             ("Train flow meters", n, "one per train"),

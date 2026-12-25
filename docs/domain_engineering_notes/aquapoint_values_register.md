@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-457 values in 9 groups. The basis of calculation document explains how they are used.
+460 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 199 |
 | score | 89 |
-| standard | 126 |
+| standard | 129 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -340,6 +340,9 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: baffle_length_to_width | 0.85 |  | standard sizing rule, editable |
 | Sizing: uf_flux_lmh | 60 |  | standard sizing rule, editable |
 | Sizing: uf_recovery | 0.95 |  | standard sizing rule, editable |
+| Sizing: uf_recovery_turbid | 0.87 |  | standard sizing rule, editable |
+| Sizing: uf_turbidity_low_ntu | 10 |  | standard sizing rule, editable |
+| Sizing: uf_turbidity_high_ntu | 50 |  | standard sizing rule, editable |
 | Sizing: uf_feed_head_m | 25 |  | standard sizing rule, editable |
 | Sizing: uf_max_train_m2 | 5000 |  | standard sizing rule, editable |
 | Sizing: nf_flux_lmh | 25 |  | standard sizing rule, editable |
