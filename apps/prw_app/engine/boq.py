@@ -63,6 +63,7 @@ class ReuseBasis:
     ro_standby_trains: int = 1                    # the RO is the main chemical barrier: one train can be out for cleaning
     ro_energy_recovery: bool = True
     prw_ozone_bac: bool = False                   # ozone and BAC ahead of MF/UF on the potable train
+    ozone_oxygen_source: str = "lox"              # feed gas: "lox", "psa" or "air" (dried air)
 
     def notes(self) -> List[str]:
         return [
@@ -90,6 +91,7 @@ class ReuseBasis:
             ozone_dose_mg_l=max(self.ozone_min_dose_mg_l, self.ozone_per_doc * doc_med), ozone_per_mg_toc=0.0,   # PurePoint's own dose rule
             gac_ebct_min=self.carbon_ebct_min, bac_ebct_min=self.carbon_ebct_min, carbon_ebct_all_in_service=False,
             membrane_standby_trains=self.ro_standby_trains, ro_energy_recovery=self.ro_energy_recovery,
+            ozone_oxygen_source=self.ozone_oxygen_source,
         )
 
 
@@ -117,7 +119,8 @@ def build_prw_boq(inputs, cls: str, basis: Optional[ReuseBasis] = None,
     rb = basis or ReuseBasis(
         ro_standby_trains=1 if getattr(inputs, "ro_standby_train", True) else 0,
         ro_energy_recovery=bool(getattr(inputs, "ro_energy_recovery", True)),
-        prw_ozone_bac=bool(getattr(inputs, "prw_ozone_bac", False)))
+        prw_ozone_bac=bool(getattr(inputs, "prw_ozone_bac", False)),
+        ozone_oxygen_source=str(getattr(inputs, "ozone_oxygen_source", "lox") or "lox"))
     cb = civil_basis or CivilBasis()
     techs = list(TRAIN_TECHNOLOGIES[cls])
     if cls == "PRW" and rb.prw_ozone_bac:

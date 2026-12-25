@@ -109,6 +109,13 @@ def test_ozone_and_bac_ahead_of_the_potable_membranes():
     assert b2.find("Ozone generators", "C") is not None and _q(b2, "RO trains", "C") == 2
 
 
+def test_ozone_oxygen_source_reaches_the_reuse_trains():
+    inp = _inp(); inp.ozone_oxygen_source = "psa"
+    psa, lox = build_prw_boq(inp, "A"), build_prw_boq(_inp(), "A")
+    assert psa.find("On-site oxygen generators", "C") is not None and lox.find("On-site oxygen generators", "C") is None
+    assert lox.find("Liquid oxygen (LOX) storage and vaporiser", "C") is not None
+
+
 def test_ozone_dose_follows_dissolved_organic_carbon():
     a = build_prw_boq(_inp(doc_med=10.0), "A")
     gen = a.find("Ozone generators", "C")

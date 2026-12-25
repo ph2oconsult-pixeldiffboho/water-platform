@@ -51,6 +51,7 @@ def _calc_inputs() -> dict:
         "manganese_operating":      st.session_state.get("manganese_operating"),
         "civil_wall_thickness_m":   st.session_state.get("civil_wall_thickness_m") or None,
         "residuals_reservoir_return": bool(st.session_state.get("residuals_reservoir_return", False)),
+        "ozone_oxygen_source":      st.session_state.get("ozone_oxygen_source") or "lox",
         "civil_slab_thickness_m":   st.session_state.get("civil_slab_thickness_m") or None,
     }
 
@@ -154,6 +155,10 @@ def _render_boq(results: dict, letters: tuple, key: str, downloads: bool = True)
                 "Unit": i.unit, "Basis": i.basis} for i in rows]),
                 use_container_width=True, hide_index=True)
     if downloads:
+        if boq.find("Ozone generators", "C") is not None:
+            st.radio("Feed gas for ozone", ["lox", "psa", "air"], horizontal=True, key="ozone_oxygen_source",
+                     format_func=lambda v: {"lox": "Liquid oxygen (LOX)", "psa": "On-site oxygen (PSA)", "air": "Dried air"}[v],
+                     help="Ozone is generated from oxygen. LOX needs a storage tank and deliveries; PSA makes oxygen on site and adds power.")
         with st.expander("Structural sections: wall and slab thickness"):
             st.caption("Left at zero, walls and slabs are sized from the wall height of each structure and circular floors "
                        "from the diameter. These are concept allowances, not a structural design. Enter the engineer's "

@@ -39,6 +39,9 @@ def render_project_setup():
         st.checkbox("Ozone and BAC ahead of MF/UF", value=bool(st.session_state.get("pp_prw_ozone_bac", False)),
                     key="pp_prw_ozone_bac",
                     help="Lowers membrane fouling and adds a chemical barrier. No pathogen credit is claimed for it.")
+    st.radio("Feed gas for ozone", ["lox", "psa", "air"], horizontal=True, key="pp_ozone_o2",
+             format_func=lambda v: {"lox": "Liquid oxygen (LOX)", "psa": "On-site oxygen (PSA)", "air": "Dried air"}[v],
+             help="Applies wherever a train uses ozone. LOX needs storage and deliveries; PSA makes oxygen on site and adds power.")
 
     st.markdown("---")
     section_header("Effluent source", "💧")
