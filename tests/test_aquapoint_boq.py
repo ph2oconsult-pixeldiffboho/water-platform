@@ -95,6 +95,23 @@ def test_filter_count_scales_and_cells_stay_within_the_limit():
         assert (n - 1) * cell >= area_req - 1e-6
 
 
+def test_reservoir_return_adds_its_pumps_only_when_selected():
+    from apps.drinking_water_app.engine import run_full_analysis
+    from apps.drinking_water_app.engine.boq import build_dw_boq
+    inp = {"plant_type": "conventional", "flow_ML_d": 50.0, "peak_factor": 1.0,
+           "source_water": {"turbidity_ntu": 8.0, "true_colour_hu": 20.0, "toc_mg_l": 4.0},
+           "selected_technologies": ["coagulation_flocculation", "densadeg", "rapid_gravity_filtration", "chlorination", "sludge_thickening"]}
+    res = run_full_analysis(inp)
+    assert build_dw_boq(inp, res).find("Reservoir return pumps", "C") is None
+    inp2 = dict(inp, residuals_reservoir_return=True)
+    res2 = run_full_analysis(inp2)
+    boq = build_dw_boq(inp2, res2)
+    need = res2["residuals_balance"]["requirement"]
+    assert boq.find("Reservoir return pumps", "C") is not None
+    assert abs(_q(boq, "Supernatant return to the raw water reservoir", "B") - need["return_kl_d"] / 24.0) < 0.05
+    assert "raw water reservoir" in res2["residuals_balance"]["summary"]
+
+
 def test_disinfection_sizing():
     _, _, boq = _case()
     assert abs(_q(boq, "Chlorine contact tank", "B") - 625 * 0.5 / 0.6) < 0.1          # 520.8 m³

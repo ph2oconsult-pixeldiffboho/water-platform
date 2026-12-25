@@ -505,6 +505,11 @@ On the Residuals Balance page, *Size for zero liquid discharge* leaves the stora
 storage each tank needs, or says that no tank size contains the case. Storage is set by return outages and
 dirty water events, so enter them. Sludge concentrations by clarifier, and the lamella, thickener and
 centrifuge performance, are planning values to confirm with suppliers.
+
+**Reservoir return, where available.** Supernatant the inlet cannot take under the cap, or that is off specification, can be
+pumped back to the raw water reservoir. Nothing then leaves the site as liquid, storage for an inlet return outage is not
+needed, and the balance reports the peak flow to size the reservoir pumps and main. It is off unless selected. The effect of
+the returned solids, manganese, algae and pathogens on the reservoir is not modelled.
 """)
 
         st.markdown("### Bill of quantities: structures and what is not measured")

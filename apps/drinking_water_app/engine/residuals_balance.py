@@ -81,6 +81,9 @@ class ResidualsCase:
     event_washes_per_day: Optional[int] = None
     outage_start_h: int = 240                  # hours in which nothing can be returned
     outage_hours: int = 0
+    reservoir_return: bool = False             # where available: supernatant the inlet cannot take, or that is off
+                                               # specification, is pumped back to the raw water reservoir
+    reservoir_limit_l_s: Optional[float] = None    # the reservoir return pumps or main; None: does not limit (sizing)
     lagoon_volume_kl: float = 0.0              # with dewatering "none"
     lagoon_decant_share: float = 0.0           # share of the sludge volume leaving the lagoons as decant and evaporation
 
@@ -102,6 +105,12 @@ def _allowance_kl_h(case: ResidualsCase, b: ResidualsBasis, flow_ml_d: float) ->
     if share is not None: lims.append(share * flow_ml_d * 1000.0 / 24.0)
     if case.return_limit_l_s is not None: lims.append(case.return_limit_l_s * KL_PER_H_PER_L_S)
     return min(lims) if lims else None
+
+
+def _reservoir_kl_h(case: ResidualsCase) -> Optional[float]:
+    """What the reservoir route can take in an hour: 0 without one, None where it does not limit."""
+    if not case.reservoir_return: return 0.0
+    return None if case.reservoir_limit_l_s is None else case.reservoir_limit_l_s * KL_PER_H_PER_L_S
 
 
 def clarifier_sludge(case: ResidualsCase, b: ResidualsBasis) -> Dict[str, Any]:
@@ -137,10 +146,12 @@ def select_residuals_system(case: ResidualsCase, basis: Optional[ResidualsBasis]
     text = ("Wash water: " + " to ".join(wash) + (", lamella sludge to the gravity thickener. " if case.wash_water_lamella
                                                    else " to the gravity thickener. ")
             + why + " Dewatering: " + " to ".join(dew) + (f", centrate to the {centrate_to}" if centrate_to else "")
-            + ". One supernatant return tank and one return stream (" + " and ".join(returns) + ")" + (f", capped at {share:.0%} of raw water." if share is not None else ", not capped."))
+            + ". One supernatant return tank and one return stream (" + " and ".join(returns) + ")" + (f", capped at {share:.0%} of raw water." if share is not None else ", not capped.")
+            + (" Supernatant above the cap, or off specification, is pumped back to the raw water reservoir: nothing leaves the site as liquid."
+               if case.reservoir_return else ""))
     return {"wash_water_train": wash, "clarifier_sludge_train": sludge, "thickener": bool(thick), "dewatering_train": dew,
             "return_streams": returns, "centrate_to": centrate_to, "return_cap_share": share, "clarifier_sludge_pct": cs["pct"] if has_clar else None,
-            "clarifier_sludge_direct": bool(has_clar and cs["direct"]), "description": text}
+            "clarifier_sludge_direct": bool(has_clar and cs["direct"]), "reservoir_return": bool(case.reservoir_return), "description": text}
 
 
 def steady_requirement(case: ResidualsCase, basis: Optional[ResidualsBasis] = None, event: bool = False) -> Dict[str, Any]:
@@ -185,7 +196,14 @@ def steady_requirement(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
     share = _cap_share(case, b)
     cap_kl_d = share * flow * 1000.0 if share is not None else None
     ret_share = ret / (flow * 1000.0) if flow > 0 else None
+    allow_h = _allowance_kl_h(case, b, flow)
+    to_inlet = ret if allow_h is None else min(ret, allow_h * 24.0)
+    res_h = _reservoir_kl_h(case)
+    to_res = (ret - to_inlet) if res_h is None else min(ret - to_inlet, res_h * 24.0)
     return {
+        "return_to_inlet_kl_d": to_inlet, "return_to_inlet_l_s": to_inlet / KL_PER_D_PER_L_S,
+        "return_to_reservoir_kl_d": to_res, "return_to_reservoir_l_s": to_res / KL_PER_D_PER_L_S,
+        "return_not_placed_kl_d": max(0.0, ret - to_inlet - to_res),
         "dry_solids_kg_d": ds, "wash_water_kl_d": wash, "clarifier_sludge_kl_d": clar_vol, "inflow_kl_d": inflow,
         "clarifier_sludge_pct": cs["pct"], "clarifier_sludge_direct": cs["direct"] and clar_vol > 0,
         "sludge_direct_kl_d": direct_vol, "lamella_feed_kl_d": wash if case.wash_water_lamella else 0.0,
@@ -232,6 +250,7 @@ def case_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
         notes.append("No wash volume is given for the filters: enter it.")
     case = ResidualsCase(flow_ml_d=flow, solids_kg_ml=float(cap.get("solids_total_mg_l") or 0.0),      # mg/L is kg/ML
                          washes_per_day=washes, wash_volume_kl=wash_kl,
+                         reservoir_return=bool((inputs or {}).get("residuals_reservoir_return", False)),
                          share_to_filters=float(cap.get("share_to_filters") or 1.0), clarifier=cap.get("clarifier"))
     src = (f"{flow:,.1f} ML/d required; {case.solids_kg_ml:.1f} mg/L of solids produced, "
            f"{case.share_to_filters:.0%} reaching the filters"
@@ -258,12 +277,17 @@ def residuals_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
                f"{need['sludge_tank_feed_kl_d']:,.0f} kL/d to the sludge tank; "
                + (f"{need['cake_wet_t_d']:,.1f} t/d of cake at {b.cake_solids_pct:g}% solids; " if need["cake_wet_t_d"] is not None else "")
                + f"return {need['return_l_s']:,.0f} L/s, {share:.1%} of raw water.")
-    if over:
+    if over and c.reservoir_return:
+        summary += (f" The return is above the {b.return_cap_share:.0%} cap: {need['return_to_reservoir_l_s']:,.0f} L/s "
+                    "goes back to the raw water reservoir.")
+    elif over:
         summary += (f" The return is above the {b.return_cap_share:.0%} cap: the wash water has to come down, "
                     "or the plant cannot return all of it.")
+    elif c.reservoir_return:
+        summary += " Off-specification supernatant goes back to the raw water reservoir."
     return {"case": {k: getattr(c, k) for k in ("flow_ml_d", "solids_kg_ml", "washes_per_day", "wash_volume_kl", "share_to_filters", "clarifier")},
             "source": link["source"], "notes": link["notes"], "requirement": need, "system": system,
-            "return_high": over, "summary": summary}
+            "return_high": over and not c.reservoir_return, "summary": summary}
 
 
 def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = None) -> Dict[str, Any]:
@@ -284,6 +308,8 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
     tot = dict(inflow=0.0, ret=0.0, out=0.0, over=0.0, ds=0.0, out_ds=0.0, ret_ds=0.0, over_ds=0.0, raw=0.0)
     thick_cap = (case.thickener_area_m2 * b.thickener_rise_m_h) if case.thickener_area_m2 else None
     over_cap_h = 0
+    res_h: List[float] = []; tot["res"] = 0.0; res_hours = 0
+    steady = {False: steady_requirement(case, b), True: steady_requirement(case, b, event=True)}
     for t in range(N):
         h = t % 24
         ev = case.event_hours > 0 and case.event_start_h <= t < case.event_start_h + case.event_hours
@@ -299,7 +325,13 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
         FM -= wash_m
         clar_m = ds * (1.0 - case.share_to_filters)
         clar_v = clar_m / (cs["pct"] * 10.0)
-        allow = 0.0 if out else _allowance_kl_h(case, b, flow)    # None: no limit
+        inlet = 0.0 if out else _allowance_kl_h(case, b, flow)    # None: no limit
+        # The reservoir pumps run at a steady rate and the tanks even out the washes: the day's return when the inlet
+        # route is out or off specification, otherwise only what the inlet cannot take over the day.
+        sd = steady[ev]
+        res_cap = (sd["return_kl_d"] if out else max(0.0, sd["return_kl_d"] - sd["return_to_inlet_kl_d"])) / 24.0 if case.reservoir_return else 0.0
+        if case.reservoir_limit_l_s is not None: res_cap = min(res_cap, case.reservoir_limit_l_s * KL_PER_H_PER_L_S)
+        allow = None if inlet is None else inlet + res_cap
         left = allow
         take = lambda want, share_returned: want if left is None or share_returned <= 0 else min(want, left / share_returned)
         # 1. dewatering first, so the sludge tank is drawn down before more is made
@@ -346,6 +378,8 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
             over_m = f * (WM + SM + TM); W *= 1 - f; WM *= 1 - f; S *= 1 - f; SM *= 1 - f; T *= 1 - f; TM *= 1 - f
         ret = lam_ret + sup
         if allow is not None and ret > allow + 1e-6: over_cap_h += 1
+        to_res = 0.0 if inlet is None else max(0.0, ret - inlet)
+        res_h.append(to_res); tot["res"] += to_res; res_hours += 1 if to_res > 1e-6 else 0
         pk["wash"] = max(pk["wash"], W); pk["thick"] = max(pk["thick"], S); pk["tank"] = max(pk["tank"], T)
         hist.append(W + S + T); ret_h.append(ret); feed_h.append(feed); over_h.append(over)
         tot["inflow"] += wash + clar_v; tot["ret"] += ret; tot["out"] += cake_v; tot["over"] += over
@@ -360,6 +394,9 @@ def simulate_residuals(case: ResidualsCase, basis: Optional[ResidualsBasis] = No
         "inflow_kl_d": daily_in, "return_l_s_avg": tot["ret"] / d / KL_PER_D_PER_L_S,
         "return_l_s_peak": max(ret_h) / KL_PER_H_PER_L_S, "return_share_avg": tot["ret"] / tot["raw"] if tot["raw"] > 0 else None,
         "hours_over_return_cap": over_cap_h,
+        "reservoir_kl_h": res_h, "reservoir_kl": tot["res"], "reservoir_l_s_avg": tot["res"] / d / KL_PER_D_PER_L_S,
+        "reservoir_l_s_peak": max(res_h) / KL_PER_H_PER_L_S, "reservoir_hours": res_hours,
+        "reservoir_share_of_return": tot["res"] / tot["ret"] if tot["ret"] > 0 else 0.0,
         "sludge_out_kl_d": tot["out"] / d, "sludge_dry_solids_kg_d": tot["out_ds"] / d,
         "cake_wet_t_d": (tot["out_ds"] / d) / (b.cake_solids_pct * 10.0) if cent else None,
         "dry_solids_kg_d": tot["ds"] / d,
@@ -385,8 +422,14 @@ def size_for_zero_discharge(case: ResidualsCase, basis: Optional[ResidualsBasis]
     need_e = steady_requirement(case, b, event=True) if case.event_hours > 0 else None
     notes: List[str] = []
     allow = _allowance_kl_h(case, b, case.flow_ml_d)
-    if allow is not None and need_n["return_kl_d"] > allow * 24.0 + 1e-6:
+    if need_n["return_not_placed_kl_d"] > 1e-6:
         notes.append("The return allowed is below what normal conditions need, so the stored volume rises every day.")
+    elif need_n["return_to_reservoir_kl_d"] > 1e-6:
+        notes.append(f"The inlet cannot take all the return in normal conditions: {need_n['return_to_reservoir_l_s']:,.1f} L/s "
+                     "goes to the reservoir every day. The reservoir return is then a duty route, not a standby one.")
+    if case.reservoir_return and run["reservoir_kl"] > 1e-6:
+        notes.append(f"Reservoir return in this run: {run['reservoir_kl']:,.0f} kL over {run['reservoir_hours']} hours, "
+                     f"peak {run['reservoir_l_s_peak']:,.1f} L/s. Size the pumps and main for the peak.")
     if case.thickener_area_m2 and need_n["thickener_area_m2"] > case.thickener_area_m2 + 1e-9:
         notes.append("The thickener area is below what normal conditions need at the rise rate adopted.")
     if not run["contained"]:
