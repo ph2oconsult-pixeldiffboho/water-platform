@@ -438,10 +438,10 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         add("E", f"{name}: wall formwork", geo["formwork"], "m²", "both faces")
         low = name.lower()
         kind = ("circular" if slab_key != "slab_conc" else
-                "filter" if any(w in low for w in ("filter", "contactor", "daff")) else "tank")
+                "filter" if any(w in low for w in ("filter", "contactor", "daff")) else "water_tank")
         add("E", f"{name}: reinforcement", (geo["wall_conc"] + geo[slab_key]) * cb.rebar(kind) / 1000.0,
             "t", f"{cb.rebar(kind):g} kg/m³, " + {"circular": "circular tank", "filter": "filter or contactor",
-                                                  "tank": "rectangular process tank"}[kind])
+                                                  "water_tank": "water works tank"}[kind])
         add("E", f"{name}: bulk excavation", geo["excavation"], "m³", f"{cb.buried_fraction:.0%} buried")
         conc_total += geo["wall_conc"] + geo[slab_key]
 
@@ -456,8 +456,8 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
         add("E", f"{name}: baffle wall concrete", conc, "m³",
             f"{per_cell} per cell, {b.baffle_length_to_width * geo['width']:.1f} m long, {b.baffle_wall_thickness_m:g} m thick")
         add("E", f"{name}: baffle wall formwork", 2.0 * face, "m²", "both faces")
-        add("E", f"{name}: baffle wall reinforcement", conc * cb.rebar("tank") / 1000.0, "t",
-            f"{cb.rebar('tank'):g} kg/m³")
+        add("E", f"{name}: baffle wall reinforcement", conc * cb.rebar("water_tank") / 1000.0, "t",
+            f"{cb.rebar('water_tank'):g} kg/m³")
         conc_total += conc
 
     def rect(name, n, plan_each, depth, tech, unit_word="units", lw=None, extra=""):
