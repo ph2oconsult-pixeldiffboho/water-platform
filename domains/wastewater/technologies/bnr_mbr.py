@@ -296,6 +296,39 @@ class BNRMBRTechnology(BaseTechnology):
             f"MLR(4×Q)={mlr_kwh:.0f} + WAS={was_kwh:.0f} + ancillary={ancillary_kwh:.0f} kWh/day"
         )
 
+        # ── 5b. Nitrification at the aerobic sludge age (as BNR, MBR and MABR) ──
+        from core.engineering.nitrification import (
+            assess_nitrification_srt, effluent_nh4_at_srt, NIT_ADEQUATE,
+        )
+        _do = self._get_eng("do_setpoint_mg_l", 2.0)
+        aerobic_srt = inputs.srt_days * (1.0 - inputs.anoxic_fraction)
+        _nh4_kin = min(effluent_nh4_at_srt(aerobic_srt, T, _do), inf["tn_mg_l"] * nh4_frac)
+        r.performance.additional["effluent_nh4_kinetic_mg_l"] = round(_nh4_kin, 2)
+        if _nh4_kin > eff_nh4 * 1.02:
+            r.notes.warn(
+                f"⚠ Nitrifier kinetics give {_nh4_kin:.1f} mg/L ammonia at an aerobic sludge age of "
+                f"{aerobic_srt:.1f} d and {T:.0f}°C, above the {eff_nh4:.1f} mg/L target. "
+                "Lengthen the sludge age or reduce the anoxic fraction."
+            )
+            eff_nh4 = round(_nh4_kin, 2)
+        _nit = assess_nitrification_srt(
+            aerobic_srt_days  = aerobic_srt,
+            temperature_c     = T,
+            effluent_nh4_mg_l = self._get_eng("effluent_nh4_mg_l", 1.0),
+            do_mg_l           = _do,
+        )
+        r.performance.additional.update({
+            "aerobic_srt_days":         round(_nit.aerobic_srt_days, 1),
+            "nit_min_aerobic_srt_days": (round(_nit.min_aerobic_srt_days, 1)
+                                         if _nit.min_aerobic_srt_days != float("inf") else None),
+            "nit_srt_safety_factor":    round(_nit.safety_factor, 2),
+            "nit_srt_status":           _nit.status,
+        })
+        if _nit.status == NIT_ADEQUATE:
+            r.notes.add_assumption("Nitrification sludge age: " + _nit.message)
+        else:
+            r.notes.warn("⚠ Nitrification sludge age: " + _nit.message)
+
         # ── 6. Effluent quality ────────────────────────────────────────────
         r.performance.effluent_bod_mg_l = eff_bod
         r.performance.effluent_tss_mg_l = eff_tss

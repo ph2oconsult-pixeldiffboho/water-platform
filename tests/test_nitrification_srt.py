@@ -117,6 +117,18 @@ def test_bnr_model_reports_and_warns():
     assert any("Nitrification sludge age" in x for x in tr.notes.assumptions)
 
 
+def test_bnr_with_mbr_has_the_same_check():
+    """Blue Team W2: BNR with MBR carried no nitrification check, so it showed 1 mg/L ammonia at any temperature."""
+    cold, warm = _run("bnr_mbr", {}, 8.0)[2], _run("bnr_mbr", {}, 20.0)[2]
+    for r in (cold, warm):
+        for k in ("aerobic_srt_days", "nit_min_aerobic_srt_days", "nit_srt_safety_factor", "nit_srt_status", "effluent_nh4_kinetic_mg_l"):
+            assert k in r.performance.additional, k
+    assert warm.performance.additional["nit_srt_status"] == "Adequate" and warm.performance.effluent_nh4_mg_l == 1.0
+    assert cold.performance.additional["nit_srt_safety_factor"] < 1.0
+    assert cold.performance.effluent_nh4_mg_l > 1.0
+    assert cold.performance.effluent_nh4_mg_l == cold.performance.additional["effluent_nh4_kinetic_mg_l"]
+
+
 def test_mabr_model_reports_suspended_growth_only():
     _, perf, tr = _run("mabr_bnr", {"mode": "retrofit", "srt_days": 8.9, "mlss_mg_l": 5000}, 15.0)
     assert perf["nit_srt_status"] in (NIT_MARGINAL, NIT_INSUFFICIENT)

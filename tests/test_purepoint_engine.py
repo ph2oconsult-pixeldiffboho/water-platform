@@ -227,6 +227,17 @@ def test_target_classes_respected():
     assert list(r.classes) == ["A+", "PRW"]
 
 
+def test_potable_requirement_is_the_guideline_less_secondary_treatment():
+    from engine.constants import AGWR_POTABLE_FROM_SEWAGE, SECONDARY_TREATMENT_CREDIT
+    assert AGWR_POTABLE_FROM_SEWAGE == {"protozoa": 8.0, "bacteria": 8.1, "virus": 9.5}
+    assert LRV_REQUIRED["PRW"] == {"protozoa": 7.5, "bacteria": 7.1, "virus": 9.0}
+    # the train meets it, with half a log on protozoa only when there is no turbidity or solids event
+    quiet = run_full_analysis(_clean(target_classes=["PRW"])).classes["PRW"]
+    assert quiet.feasible and quiet.lrv_achieved == {"protozoa": 8.0, "bacteria": 10.0, "virus": 10.0}
+    event = run_full_analysis(_clean(target_classes=["PRW"], turb_p99=12.0)).classes["PRW"]
+    assert event.lrv_achieved["protozoa"] == 7.5 and event.feasible            # no margin left
+
+
 def test_ro_is_credited_by_class_of_chemical_not_as_an_absolute_barrier():
     from engine.constants import (RO_CHEMICAL_CLASSES, RO_CREDIT_MIN_SALT_REJECTION, ro_chemical_class,
                                                CHEMICAL_MATRIX, TREATMENT_TRAINS, CCP_FRAMEWORK)

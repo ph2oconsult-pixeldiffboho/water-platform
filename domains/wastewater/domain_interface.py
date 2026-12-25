@@ -52,6 +52,10 @@ from domains.wastewater.technologies.reuse.advanced_reuse import AdvancedReuseTe
 #   No other file needs to change.
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Solids modules that take a sludge feed, and the yield used to estimate it when they are run without a liquid stream.
+SOLIDS_FEED_TECHNOLOGIES = ("ad_chp", "thermal_biosolids")
+STANDALONE_SLUDGE_YIELD_KGDS_PER_KG_BOD = 0.85     # primary plus secondary sludge, planning value
+
 TECHNOLOGY_REGISTRY: Dict[str, Any] = {
     # Biological treatment (existing)
     "bnr":             BNRTechnology,
@@ -300,6 +304,33 @@ class WastewaterDomainInterface:
             else:
                 tech_inputs = {}
 
+            # ── Solids modules: feed from the plant, not a fixed default ─────
+            # Unless the user gives a feed, digestion and thermal treatment take the sludge the liquid stream
+            # in this scenario produces (thermal after digestion takes the digested sludge). Run on their own,
+            # they take an estimate from the influent load, so the result scales with the plant.
+            _feed_note = None
+            if tech_code in SOLIDS_FEED_TECHNOLOGIES and hasattr(tech_inputs, "feed_kgds_day") \
+                    and "feed_kgds_day" not in technology_parameters.get(tech_code, {}):
+                from dataclasses import replace as _dc_replace
+                _prior_solids = [c for c in results if c in SOLIDS_FEED_TECHNOLOGIES]
+                _liquid = sum(r.sludge.total_kgds_day for c, r in results.items() if c not in SOLIDS_FEED_TECHNOLOGIES)
+                if _prior_solids:
+                    _feed = results[_prior_solids[-1]].sludge.total_kgds_day
+                    _feed_note = f"Feed {_feed:,.0f} kg DS/day: the sludge leaving {_prior_solids[-1]} in this scenario."
+                elif _liquid > 0:
+                    _feed = _liquid
+                    _feed_note = f"Feed {_feed:,.0f} kg DS/day: the sludge produced by the liquid stream in this scenario."
+                else:
+                    _y = float(self.assumptions.engineering_assumptions.get(
+                        "standalone_sludge_yield_kgds_per_kg_bod", STANDALONE_SLUDGE_YIELD_KGDS_PER_KG_BOD))
+                    _feed = inputs.design_flow_mld * (inputs.influent_bod_mg_l or 0.0) * _y
+                    _feed_note = (f"Feed {_feed:,.0f} kg DS/day: estimated as {_y:g} kg DS per kg of influent BOD, because "
+                                  "no liquid stream technology is in this scenario. Enter the feed to replace it.")
+                if _feed > 0:
+                    tech_inputs = _dc_replace(tech_inputs, feed_kgds_day=_feed)
+                else:
+                    _feed_note = None
+
             # ── Inject influent quality from WastewaterInputs ─────────────
             # CRITICAL: modules read influent via _load_influent() from
             # engineering_assumptions. Without this injection every scenario
@@ -369,6 +400,10 @@ class WastewaterDomainInterface:
                 tech_result.notes.add_assumption(_decision.summary)
             else:
                 tech_result = tech_instance.calculate(inputs.design_flow_mld, tech_inputs)
+
+            if _feed_note:
+                tech_result.notes.add_assumption(_feed_note)
+                tech_result.performance.additional["feed_basis"] = _feed_note
 
             # ── Compliance check ──────────────────────────────────────────
             # Compare technology output against effluent targets and add warnings
