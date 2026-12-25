@@ -375,7 +375,8 @@ class BNRTechnology(BaseTechnology):
         })
 
         # ── 5. Oxygen demand ───────────────────────────────────────────────
-        o2_c  = bod_removed * (1.0 - 1.42 * y_obs)   # carbonaceous (Metcalf Eq 7-57)
+        from core.engineering.oxygen import carbonaceous_o2_kg_d
+        o2_c  = carbonaceous_o2_kg_d(bod_removed, y_obs)   # ultimate BOD removed less the cell credit
         nh4_frac = self._get_eng("influent_nh4_mg_l", 35.0) / max(inf["tn_mg_l"], 1.0)
         o2_n  = 4.57 * tn_load * nh4_frac * 0.90             # nitrification (90%)
         no3_dn = tn_removed * 0.70                            # 70% via denitrification
