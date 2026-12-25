@@ -304,11 +304,14 @@ def worked_example() -> str:
           f"**Filters.** {qh:,.0f} m3/h at {b.rgf_rate_m_h:g} m/h needs {area_req:.0f} m2 with one filter out; cells up to {b.rgf_max_cell_m2:g} m2, "
           f"at least {b.rgf_min_filters}. Engine: {cap['filters']['number']} filters of {cap['filters']['area_m2']:g} m2, "
           f"running at {cap['filtration_rate_m_h']:g} m/h with all in service.", "",
-          f"**Filter capacity.** Forward solids model run length {cap['run_h']:g} h (ended by {cap.get('run_limit')}). Washes needed: "
-          f"{cap['filters']['number']} x 24 / ({cap['run_h']:g} + {cb.wash_minutes_offline / 60:g}) = "
-          f"{cap['filters']['number'] * 24 / (cap['run_h'] + cb.wash_minutes_offline / 60):.1f} a day against a capacity of "
-          f"{cap['backwash_capacity_per_day']:g}. Engine: {cap['status']}, {cap['net_output_ML_d']:g} ML/d delivered "
-          f"({cap['demand_met_pct']:g}% of demand), washwater {cap['washwater_pct']:g}% of output.", ""]
+          f"**Filter capacity.** Forward solids model run length {cap['run_h']:g} h (ended by {cap.get('run_limit')}); "
+          f"runs are ended at {cb.longest_run_h:g} h at the latest, so the run as operated is {cap['scheduled_run_h']:g} h. Washes: "
+          f"{cap['filters']['number']} x 24 / ({cap['scheduled_run_h']:g} + {cb.wash_minutes_offline / 60:g}) = "
+          f"{cap['filters']['number'] * 24 / (cap['scheduled_run_h'] + cb.wash_minutes_offline / 60):.2f} a day on average, "
+          f"taken as {cap['backwashes_needed_per_day']:g} whole washes a day against a capacity of "
+          f"{cap['backwash_capacity_per_day']:g}. Wash water {cap['backwashes_taken_per_day']:g} x {cap['backwash_volume_m3']:g} m³ = "
+          f"{cap['wash_water_ML_d']:g} ML/d, {cap['washwater_pct']:g}% of the {cap['gross_filtered_ML_d']:g} ML/d filtered. "
+          f"Engine: {cap['status']}, {cap['net_output_ML_d']:g} ML/d delivered ({cap['demand_met_pct']:g}% of demand).", ""]
 
     # manganese
     rem, lad = tp["manganese_removal"], tp["manganese_ladder"]

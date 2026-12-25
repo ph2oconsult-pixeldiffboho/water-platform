@@ -420,6 +420,40 @@ def test_taste_and_odour_is_a_contingency_where_cyanobacteria_are_confirmed():
     assert not at.exception, [str(e.value)[:300] for e in at.exception]
 
 
+def test_filter_check_and_residuals_share_one_wash_schedule():
+    """The filter check and the residuals balance use the same washes, delivery is never negative, and the
+    share of demand met keeps its precision."""
+    from apps.drinking_water_app.engine.calculations import run_full_analysis
+    from apps.drinking_water_app.engine.filter_capacity import _filters_from_basis, CapacityBasis
+    from apps.drinking_water_app.engine.boq import DWBasis
+    ef = _filters_from_basis(50.0, 1.0, DWBasis(), CapacityBasis())
+    ef = {k: ef[k] for k in ("number", "area_m2", "media", "backwash_volume_m3", "available_head_m")}
+    base = {"turbidity_ntu": 5, "toc_mg_l": 5, "tds_mg_l": 300, "hardness_mg_l": 150, "iron_mg_l": 0.1,
+            "manganese_mg_l": 0.02, "colour_hu": 10, "algal_cells_ml": 500}
+    def run(clar, flow, **sw):
+        techs = ["screening", "coagulation_flocculation"] + ([clar] if clar else []) + [
+            "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"]
+        return run_full_analysis({"plant_type": "conventional", "flow_ML_d": flow, "source_water": dict(base, **sw),
+                                  "selected_technologies": techs, "coagulant": "alum", "peak_factor": 1.0,
+                                  "existing_filters": dict(ef)})
+    r = run("sedimentation", 50.0)
+    c, q = r["filter_capacity"], r["residuals_balance"]["requirement"]
+    # runs to breakthrough are longer than 72 hours, so they are ended on time: 5 filters, 2 whole washes a day
+    assert c["run_h"] > 72 and c["scheduled_run_h"] == 72.0 and c["backwashes_needed_per_day"] == 2.0
+    assert abs(c["wash_water_ML_d"] * 1000.0 - q["wash_water_kl_d"]) < 1.5      # the wash volume is handed over in whole kL
+    assert abs(c["wash_water_ML_d"] - 2 * ef["backwash_volume_m3"] / 1000.0) < 1e-3
+    assert abs(c["washwater_pct"] - 100.0 * c["wash_water_ML_d"] / 50.0) < 0.01
+    assert abs(c["net_output_ML_d"] - (50.0 - c["wash_water_ML_d"])) < 0.01
+    # a storm on direct filtration: washing would take more than the filters pass; delivery is zero, not negative
+    bad = run(None, 30.0, turbidity_ntu=100, colour_hu=5)["filter_capacity"]
+    assert bad["status"] == "output limited" and bad["net_output_ML_d"] == 0.0 and bad["wash_shortfall_ML_d"] > 0
+    assert bad["demand_met_ratio"] == 0.0 and "-" not in bad["summary"].split("ML/d")[0]
+    # the share of demand met is kept unrounded for decisions
+    edge = run("sedimentation", 40.0, turbidity_ntu=50, colour_hu=5)["filter_capacity"]
+    assert abs(edge["demand_met_ratio"] - edge["net_output_ML_d"] / 40.0) < 2e-4 and edge["demand_met_pct"] == round(100 * edge["demand_met_ratio"], 1)
+    assert edge["filtration_rate_one_out_m_h"] > edge["filtration_rate_m_h"]
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

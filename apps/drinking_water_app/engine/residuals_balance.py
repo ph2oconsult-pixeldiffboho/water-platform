@@ -236,10 +236,15 @@ def case_from_analysis(inputs: Dict[str, Any], results: Dict[str, Any],
     notes: List[str] = []
     b = basis or ResidualsBasis()
     floor = int(math.ceil(n_filters * 24.0 / b.longest_filter_run_h))
+    timed = cap.get("scheduled_run_h") is not None and cap.get("run_h") is not None and cap["scheduled_run_h"] < cap["run_h"]
     if needed is None or float(needed) < floor:                  # runs end on time, not on solids
         washes = floor
         notes.append(f"Runs are ended at {b.longest_filter_run_h:g} hours, so {floor} washes a day are taken "
                      f"for the {n_filters} filters.")
+    elif timed and (capacity <= 0 or float(needed) <= capacity):  # the filter check has already ended the runs on time
+        washes = int(math.ceil(float(needed)))
+        notes.append(f"Runs are ended at {cap['scheduled_run_h']:g} hours, so {washes} washes a day are taken "
+                     f"for the {n_filters} filters: the same schedule as the filter check.")
     else:
         washes = int(math.ceil(min(float(needed), capacity) if capacity > 0 else float(needed)))
         if capacity > 0 and float(needed) > capacity + 1e-6:
