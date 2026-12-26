@@ -70,8 +70,12 @@ class DWBasis:
     rgf_sand_m: float = 0.3
     rgf_box_depth_m: float = 6.0                  # invert to top of wall: plenum, underdrain, media, water over the bed, freeboard
     rgf_gallery_area_factor: float = 1.0          # pipe gallery, inlet, outlet and wash water channels: plan area over bed area
-    rgf_backwash_rate_m_h: float = 45.0
-    rgf_backwash_minutes: float = 10.0
+    rgf_backwash_rate_m_h: float = 45.0           # duty the backwash pumps are sized for
+    # Water used in one wash: a combined air and water stage at a low water rate, then a water-only rinse.
+    rgf_combined_wash_rate_m_h: float = 6.0
+    rgf_combined_wash_minutes: float = 4.0
+    rgf_rinse_rate_m_h: float = 34.0
+    rgf_rinse_minutes: float = 6.5
     rgf_backwash_head_m: float = 12.0
     rgf_air_scour_m_h: float = 55.0
     rgf_air_scour_kpa: float = 35.0
@@ -172,6 +176,11 @@ class DWBasis:
     blower_efficiency: float = 0.65
     motor_margin: float = 1.10
 
+    def rgf_wash_volume_m3_per_m2(self) -> float:
+        """Water used in one filter wash, per m² of bed."""
+        return (self.rgf_combined_wash_rate_m_h * self.rgf_combined_wash_minutes
+                + self.rgf_rinse_rate_m_h * self.rgf_rinse_minutes) / 60.0
+
     def notes(self) -> List[str]:
         return [
             "All units are sized on the design flow: average day flow × the peak factor. Where the train has membranes, "
@@ -191,7 +200,9 @@ class DWBasis:
             f"{self.actiflo_detention_min:g} min total detention.",
             f"Rapid gravity filters: {self.rgf_rate_m_h:g} m/h with one filter out of service, cells up to "
             f"{self.rgf_max_cell_m2:g} m², at least {self.rgf_min_filters}; dual media {self.rgf_anthracite_m:g} m anthracite "
-            f"over {self.rgf_sand_m:g} m sand; backwash {self.rgf_backwash_rate_m_h:g} m/h for {self.rgf_backwash_minutes:g} min, "
+            f"over {self.rgf_sand_m:g} m sand; each wash {self.rgf_combined_wash_minutes:g} min of air with water at "
+            f"{self.rgf_combined_wash_rate_m_h:g} m/h, then a {self.rgf_rinse_minutes:g} min rinse at {self.rgf_rinse_rate_m_h:g} m/h "
+            f"({self.rgf_wash_volume_m3_per_m2():.2f} m³ per m² of bed); backwash pumps sized for {self.rgf_backwash_rate_m_h:g} m/h, "
             f"air scour {self.rgf_air_scour_m_h:g} m/h at {self.rgf_air_scour_kpa:g} kPa; one wash every "
             f"{self.rgf_run_hours:g} h for annual washwater.",
             f"Slow sand filters: {self.ssf_rate_m_h:g} m/h, {self.ssf_sand_m:g} m sand. Greensand pressure filters: "
@@ -600,7 +611,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             air = cell * b.rgf_air_scour_m_h
             motor("Air scour blowers", 1, 1, adiabatic_blower_kw(air, b.rgf_air_scour_kpa, b.blower_efficiency), L,
                   vsd=False, detail=f"{air:,.0f} Nm³/h at {b.rgf_air_scour_kpa:g} kPa", absorbed_avg=0.0)
-            v_wash = q_bw * b.rgf_backwash_minutes / 60.0
+            v_wash = cell * b.rgf_wash_volume_m3_per_m2()
             rect("Backwash water tank", 1, 2.0 * v_wash / 4.0, 4.0, L, "tank", extra="two washes")
             rect("Washwater recovery tank", 1, 2.0 * v_wash / 4.0, 4.0, L, "tank", extra="two washes; also receives flooded float")
             motor("Washwater return pumps", 1, 1, _pump_kw(max(v_wash / 4.0, 5.0), 10.0, b.pump_efficiency), L,
@@ -721,7 +732,7 @@ def build_dw_boq(inputs: dict, results: dict, title: str = "", basis: Optional[D
             air = cell * b.rgf_air_scour_m_h
             motor("Air scour blowers", 1, 1, adiabatic_blower_kw(air, b.rgf_air_scour_kpa, b.blower_efficiency), L,
                   vsd=False, detail=f"{air:,.0f} Nm³/h at {b.rgf_air_scour_kpa:g} kPa", absorbed_avg=0.0)
-            v_wash = q_bw * b.rgf_backwash_minutes / 60.0
+            v_wash = cell * b.rgf_wash_volume_m3_per_m2()
             rect("Backwash water tank", 1, 2.0 * v_wash / 4.0, 4.0, L, "tank", extra="two washes")
             rect("Washwater recovery tank", 1, 2.0 * v_wash / 4.0, 4.0, L, "tank", extra="two washes")
             motor("Washwater return pumps", 1, 1, _pump_kw(max(v_wash / 4.0, 5.0), 10.0, b.pump_efficiency), L,
