@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-469 values in 9 groups. The basis of calculation document explains how they are used.
+480 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -13,7 +13,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | Source | Values |
 |---|---|
 | guideline | 27 |
-| planning value | 205 |
+| planning value | 216 |
 | score | 89 |
 | standard | 132 |
 | stoichiometry | 3 |
@@ -96,6 +96,17 @@ Code: `engine/constants.py`
 | Coated media: min_prefilter_ph | 6.9 |  | planning value |
 | Coated media: min_ebct_min | 5.5 |  | planning value |
 | Steps counted as manganese oxidation | kmno4_pre_oxidation, pre_filter_chlorination, greensand_filtration, ozonation, chemical_softening |  | planning value |
+| Coagulation of colour: base_al_mg_l | 0.2 |  | planning value |
+| Coagulation of colour: al_mg_l_per_hazen | 0.05 |  | planning value |
+| Coagulation of colour: fe_per_al | 2.07 |  | planning value |
+| Coagulation of colour: metal_fraction | alum 0.0909; pacl 0.529; ferric_chloride 0.344 |  | planning value |
+| Coagulation of colour: turbidity_floor_from_ntu | 5 |  | planning value |
+| Coagulation of colour: turbidity_floor_full_ntu | 20 |  | planning value |
+| Coagulation of colour: residual_colour_hu | 2 |  | planning value |
+| Coagulation of colour: residual_colour_per_hazen | 0.02 |  | planning value |
+| Coagulation of colour: toc_removal_base | 0.3 |  | planning value |
+| Coagulation of colour: toc_removal_per_hazen_per_mg | 0.05 |  | planning value |
+| Coagulation of colour: toc_removal_max | 0.85 |  | planning value |
 
 ## Removal fractions (treated water prediction)
 

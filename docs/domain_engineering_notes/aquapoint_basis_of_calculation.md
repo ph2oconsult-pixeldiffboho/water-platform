@@ -145,9 +145,25 @@ steps act in series:
 
 The fractions are in the register. Two adjustments follow.
 
-**Colour.** With coagulation in the train, removal is raised to a target that depends on the raw
-colour: 88% above 120 HU, 83% from 80 to 120, 82% from 40 to 80, 70% from 20 to 40. These targets
-are written in the function and are not in the register.
+**Colour.** With coagulation and a filter or membrane in the train, treated colour is a low
+residual that rises only slightly with the raw colour:
+
+    treated colour (HU) = 2.0 + 0.02 x raw colour
+
+Pilot and full-scale trials on soft, low-turbidity coloured waters left about 1.5 to 3 HU from raw
+colours of 7 to 130 HU. With coagulation and clarification but no filter, removal is stepped on
+the raw colour: 88% above 120 HU, 83% from 80 to 120, 82% from 40 to 80, 70% from 20 to 40. The
+steps are written in the function; the residual values are in the register.
+
+**Total organic carbon.** With coagulation and a filter or membrane in the train, removal through
+coagulation and filtration rises with the colour carried per mg of carbon:
+
+    removal = 0.30 + 0.05 x (raw colour, HU / raw organic carbon, mg/L), to a ceiling of 0.85
+
+This is applied only where it gives a lower result than the fixed fractions in series, so waters
+with little colour for their carbon keep the fixed fractions. Ozone, carbon and membrane steps
+after the filters still act on what coagulation leaves. The trials behind it gave about 50%
+removal at 4 to 5 HU per mg/L, 60 to 66% at 7.5 and 86% at 11.
 
 **Manganese** follows the mechanism the train provides (`manganese_removal`):
 
@@ -170,7 +186,16 @@ Langelier approximation) is also reported.
 ### 4.3 Chemicals and energy
 
 `calculate_chemical_use`: each step calls for certain chemicals, each at a typical dose from the
-register, with stepped increases for alum, PACl and ferric at high turbidity or TOC; permanganate
+register. The coagulant dose follows the raw colour (`coagulant_dose_for_colour`):
+
+    aluminium dose (mg/L as Al) = 0.2 + 0.05 x raw colour (HU)
+
+which is about 1.1 to 1.3 mg/L of aluminium per 20 HU. Alum and PACl are dosed to give that
+aluminium; ferric is dosed to give the same moles of iron (2.07 mg of iron per mg of aluminium).
+The trials behind this were on soft, low-turbidity waters, so for turbid water the earlier fixed
+dose stays as a floor: nothing below 5 NTU, rising in a straight line to the full typical dose at
+20 NTU, with the stepped increases for alum, PACl and ferric at high turbidity above that. The
+larger of the two applies. It is not a substitute for jar testing. Permanganate is
 at 1.3 times the stoichiometric demand of the manganese; lime and soda ash from the hardness to be
 removed.
 
@@ -423,7 +448,7 @@ planning values to confirm with suppliers.
 | Option scores and weights | Judgement. They rank options consistently; they do not measure anything. Options within a few tenths of each other are level. |
 | Residuals system and balance | The selection follows four stated rules. The balance closes on water and solids. Lamella, thickener and centrifuge are capture shares and concentrations, not settling or machine models; sludge concentrations by clarifier are planning values to confirm with suppliers. Washes are spread evenly through the day. |
 | Bill of quantities | Standard sizing rules, to concept accuracy. Proprietary clarifiers should be re-sized on supplier rates. |
-| Chemical doses | Typical values with stepped adjustments. Not a substitute for jar testing. |
+| Chemical doses | Coagulant dose from raw colour, fitted on soft, low-turbidity waters; other chemicals at typical values. Not a substitute for jar testing. |
 
 ### Known limits
 
@@ -460,15 +485,15 @@ Inputs: 50 ML/d, peak factor 1, alum, ADWG source category 3. Raw water: turbidi
 
 **Treated turbidity.** 10 NTU; coagulation flocculation removes 60%, leaving 4; daf removes 70%, leaving 1.2; rapid gravity filtration removes 90%, leaving 0.12. Engine: 0.12 NTU (filtered water 0.12 NTU).
 
-**Coagulant dose.** Alum typical dose 25 mg/L. The 30% step for turbidity above 20 NTU does not apply (10 NTU) and the 20% step for TOC above 8 mg/L does not apply (8 mg/L). Engine: alum 25 mg/L, polymer 0.5 mg/L.
+**Coagulant dose.** The dose follows raw colour: 0.2 + 0.05 x 30 HU = 1.70 mg/L as aluminium, which is 18.7 mg/L of alum at 9.09% aluminium. Floor for turbid water at 10 NTU: 8.3 mg/L. The larger applies. Engine: alum 18.7 mg/L, polymer 0.5 mg/L.
 
-**Solids produced.** turbidity 10 x 1.3 = 13.00; colour 30 x 0.2 = 6.00; alum 25 x 0.44 = 11.00; polymer 0.5 x 1 = 0.50; iron 1 x 1.91 = 1.91; manganese 0.15 x 1.58 = 0.24; algae 60,000 x 100 pg = 6.00. Sum, engine: 38.65 mg/L (turbidity 13, colour 6, coagulant 11, polymer 0.5, iron 1.91, manganese 0.24, algae 6).
+**Solids produced.** turbidity 10 x 1.3 = 13.00; colour 30 x 0.2 = 6.00; alum 18.7 x 0.44 = 8.23; polymer 0.5 x 1 = 0.50; iron 1 x 1.91 = 1.91; manganese 0.15 x 1.58 = 0.24; algae 60,000 x 100 pg = 6.00. Sum, engine: 35.88 mg/L (turbidity 13, colour 6, coagulant 8.23, polymer 0.5, iron 1.91, manganese 0.24, algae 6).
 
-**Solids reaching the filters.** 8% passes DAF: 38.65 x 0.08 = 3.09. Engine: 3.09 mg/L.
+**Solids reaching the filters.** 8% passes DAF: 35.88 x 0.08 = 2.87. Engine: 2.87 mg/L.
 
 **Filters.** 2,083 m3/h at 8 m/h needs 260 m2 with one filter out; cells up to 80 m2, at least 4. Engine: 5 filters of 65.1 m2, running at 6.4 m/h with all in service.
 
-**Filter capacity.** Forward solids model run length 87 h (ended by breakthrough); runs are ended at 72 h at the latest, so the run as operated is 72 h. Washes: 5 x 24 / (72 + 0.5) = 1.66 a day on average, taken as 2 whole washes a day against a capacity of 48. Wash water 2 x 265.842 m³ = 0.5317 ML/d, 1.07% of the 49.5833 ML/d filtered. Engine: adequate, 49.0516 ML/d delivered (98.1% of demand).
+**Filter capacity.** Forward solids model run length 94.2 h (ended by breakthrough); runs are ended at 72 h at the latest, so the run as operated is 72 h. Washes: 5 x 24 / (72 + 0.5) = 1.66 a day on average, taken as 2 whole washes a day against a capacity of 48. Wash water 2 x 265.842 m³ = 0.5317 ML/d, 1.07% of the 49.5833 ML/d filtered. Engine: adequate, 49.0516 ML/d delivered (98.1% of demand).
 
 **Manganese (fixed fractions).** Dissolved 30 ug/L x 0.45 left by the train's removal fractions = 13.50; particulate 120 ug/L x 0.012 (the turbidity fraction left) = 1.44. Engine: 14.94 ug/L. Lowest target met: 20 ug/L (operational target at the plant).
 
@@ -476,7 +501,7 @@ Inputs: 50 ML/d, peak factor 1, alum, ADWG source category 3. Raw water: turbidi
 
 **Energy.** 10 + 55 + 20 + 25 + 5 + 15 = 130 kWh/ML. Engine: 130 kWh/ML.
 
-**Train score.** water quality 93.5 x 0.400; risk 85 x 0.267; energy 78.2 x 0.133; environmental 79.4 x 0.133; regulatory compliance 100 x 0.067. Engine: 87.8 of 100.
+**Train score.** water quality 95.7 x 0.400; risk 85 x 0.267; energy 78.2 x 0.133; environmental 79.9 x 0.133; regulatory compliance 100 x 0.067. Engine: 88.7 of 100.
 
 <!-- end worked example -->
 

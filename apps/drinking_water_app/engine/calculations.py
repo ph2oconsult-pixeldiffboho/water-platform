@@ -18,8 +18,29 @@ from .constants import (
     MCA_WQ_COMPLIANCE_POINTS, MCA_WQ_MARGIN_POINTS, MCA_WQ_DISINFECTION_POINTS,
     ADWG_GUIDELINES, MANGANESE_OXIDATION_STEPS, MANGANESE_TARGET_LADDER_UG_L,
     MANGANESE_DEFAULT_TARGET_UG_L, MANGANESE_ULTRA_LOW_UG_L, MANGANESE_COATED_MEDIA,
-    SOURCE_WATER_QUALITY_PARAMS,
+    SOURCE_WATER_QUALITY_PARAMS, COAGULATION_OF_COLOUR,
 )
+
+
+def coagulant_dose_for_colour(coagulant: str, colour_hu: float, turbidity_ntu: float, typical: float) -> dict:
+    """
+    Coagulant dose (mg/L of product) that follows raw colour, with the fixed typical dose kept
+    as a floor for turbid water.
+
+    Returns {"dose", "colour_dose", "turbidity_floor", "metal_mg_l"}. Coagulants without a
+    metal fraction in COAGULATION_OF_COLOUR are returned at the typical dose.
+    """
+    k = COAGULATION_OF_COLOUR
+    frac = k["metal_fraction"].get(coagulant)
+    if not frac:
+        return {"dose": typical, "colour_dose": None, "turbidity_floor": typical, "metal_mg_l": None}
+    al = k["base_al_mg_l"] + k["al_mg_l_per_hazen"] * max(0.0, float(colour_hu or 0.0))
+    metal = al * (k["fe_per_al"] if coagulant == "ferric_chloride" else 1.0)
+    colour_dose = metal / frac
+    lo, hi = k["turbidity_floor_from_ntu"], k["turbidity_floor_full_ntu"]
+    share = min(1.0, max(0.0, (float(turbidity_ntu or 0.0) - lo) / (hi - lo)))
+    floor = typical * share
+    return {"dose": max(colour_dose, floor), "colour_dose": colour_dose, "turbidity_floor": floor, "metal_mg_l": metal}
 
 
 # ─── Feasibility Screening ────────────────────────────────────────────────────────
@@ -361,26 +382,42 @@ def assess_treatment_performance(source_water: dict, selected_technologies: list
     colour_current = predicted.get("colour_hu", colour_raw)
     coag_in_train = any(t in selected_technologies for t in
                         ("coagulation_flocculation", "daf", "daff", "sedimentation", "actiflo_carb", "densadeg", "actiflo"))
+    particle_step = any(t in selected_technologies for t in
+                        ("rapid_gravity_filtration", "daff", "mf_uf", "slow_sand_filtration"))
     if coag_in_train and colour_raw > 0:
-        # Target removal efficiency based on raw colour load:
-        # >120 HU: 88% removal achievable with enhanced coagulation (planning value)
-        # 60-120 HU: 80% removal
-        # 20-60 HU:  70% removal
-        # <20 HU:    50% removal (already applied in main loop)
-        if colour_raw > 120:
-            target_removal = 0.88
-        elif colour_raw > 80:
-            target_removal = 0.83  # 80-120 HU: 83% → 14-20 HU effluent
-        elif colour_raw > 40:
-            target_removal = 0.82  # 40-80 HU: 82% → 7-14 HU effluent
-        elif colour_raw > 20:
-            target_removal = 0.70  # 20-40 HU: 70% removal
+        k = COAGULATION_OF_COLOUR
+        if particle_step:
+            # Optimised coagulation followed by filtration leaves a low residual whatever the raw colour.
+            target_colour = k["residual_colour_hu"] + k["residual_colour_per_hazen"] * colour_raw
         else:
-            target_removal = 0.50  # no correction needed — matches main loop
-        target_colour = colour_raw * (1 - target_removal)
-        # Apply if this gives a better (lower) result than the main loop series
+            # Coagulation and clarification alone: stepped removal on raw colour (planning values).
+            if colour_raw > 120:
+                target_removal = 0.88
+            elif colour_raw > 80:
+                target_removal = 0.83
+            elif colour_raw > 40:
+                target_removal = 0.82
+            elif colour_raw > 20:
+                target_removal = 0.70
+            else:
+                target_removal = 0.50
+            target_colour = colour_raw * (1 - target_removal)
+        # Applied only where it gives a lower result than the fixed fractions in series
         if target_colour < colour_current:
             predicted["colour_hu"] = round(target_colour, 1)
+
+    # ── Total organic carbon removal by coagulation rises with colour per mg of carbon ─────────
+    toc_raw = source_water.get("toc_mg_l", 0) or 0
+    if coag_in_train and particle_step and toc_raw > 0 and colour_raw > 0 and "toc_mg_l" in predicted:
+        k = COAGULATION_OF_COLOUR
+        removal = min(k["toc_removal_max"], k["toc_removal_base"] + k["toc_removal_per_hazen_per_mg"] * colour_raw / toc_raw)
+        after_coagulation = toc_raw * (1 - removal)
+        later = 1.0                               # steps after the filters still act on what coagulation leaves
+        for tech_key in selected_technologies:
+            if tech_key in ("ozonation", "bac", "gac", "aop", "nf", "ro"):
+                later *= 1 - removal_efficacy.get(tech_key, {}).get("toc_mg_l", 0.0)
+        if after_coagulation * later < predicted["toc_mg_l"]:
+            predicted["toc_mg_l"] = after_coagulation * later
 
     # ── Context-dependent Mn removal adjustments ─────────────────────────────
 
@@ -634,15 +671,12 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
                 toc = source_water.get("toc_mg_l", 5)
                 turbidity = source_water.get("turbidity_ntu", 5)
 
-                if chem_key == "alum" and turbidity > 20:
-                    dose_typical = min(chem["high"], dose_typical * 1.3)
-                if chem_key == "alum" and toc > 8:
-                    dose_typical = min(chem["high"], dose_typical * 1.2)
-                # PACl (as Al₂O₃) follows the same turbidity and organics steps as alum
-                if chem_key == "pacl" and turbidity > 20:
-                    dose_typical = min(chem["high"], dose_typical * 1.3)
-                if chem_key == "pacl" and toc > 8:
-                    dose_typical = min(chem["high"], dose_typical * 1.2)
+                colour = source_water.get("colour_hu", 10)
+                # Alum and PACl: the dose follows raw colour. For turbid water the fixed typical dose,
+                # with its 30% step above 20 NTU, stays as a floor.
+                if chem_key in ("alum", "pacl"):
+                    typical = dose_typical * (1.3 if turbidity > 20 else 1.0)
+                    dose_typical = round(min(chem["high"], coagulant_dose_for_colour(chem_key, colour, turbidity, typical)["dose"]), 1)
                 # Ferric chloride — higher dose than alum; scales more steeply with turbidity
                 if chem_key == "ferric_chloride":
                     # Ferric dose scales with design turbidity (use P99 where available)
@@ -653,8 +687,8 @@ def calculate_chemical_use(flow_ML_d: float, selected_technologies: list,
                         dose_typical = min(chem["high"], chem["typical"] * 1.6)
                     elif turbidity > 20:
                         dose_typical = min(chem["high"], chem["typical"] * 1.3)
-                    if toc > 8:
-                        dose_typical = min(chem["high"], dose_typical * 1.15)
+                    # The dose follows raw colour; the turbidity steps above stay as a floor for turbid water
+                    dose_typical = round(min(chem["high"], coagulant_dose_for_colour(chem_key, colour, turbidity, dose_typical)["dose"]), 1)
 
                 # Lime dose scales with hardness — higher hardness needs more lime
                 hardness = source_water.get("hardness_mg_l", 150)

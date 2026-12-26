@@ -351,6 +351,26 @@ MANGANESE_COATED_MEDIA = {
 }
 MANGANESE_ULTRA_LOW_UG_L = 0.4
 
+# Coagulation of coloured water. Pilot and full-scale trials on soft, low-turbidity coloured waters
+# (about 7 to 130 Hazen, pH 6 to 6.8 with alum) put the optimum dose in proportion to colour, about
+# 1.1 to 1.3 mg/L of aluminium per 20 Hazen, and left a low residual colour whatever the raw colour.
+# Total organic carbon removal rose with the colour carried per mg of carbon. Turbid waters are
+# outside those trials: above the turbidity given here the earlier fixed dose is kept as a floor.
+# Planning values.
+COAGULATION_OF_COLOUR = {
+    "base_al_mg_l": 0.2,                 # aluminium dose at no colour
+    "al_mg_l_per_hazen": 0.05,           # added aluminium per Hazen of raw colour
+    "fe_per_al": 2.07,                   # iron for the same moles of aluminium (55.85 / 26.98)
+    "metal_fraction": {"alum": 0.0909, "pacl": 0.529, "ferric_chloride": 0.344},   # metal in the dosed product
+    "turbidity_floor_from_ntu": 5.0,     # below this the dose follows colour alone
+    "turbidity_floor_full_ntu": 20.0,    # at and above this the fixed typical dose is the floor
+    "residual_colour_hu": 2.0,           # colour left after coagulation and filtration, at no raw colour
+    "residual_colour_per_hazen": 0.02,   # added residual per Hazen of raw colour
+    "toc_removal_base": 0.30,            # total organic carbon removal at no colour
+    "toc_removal_per_hazen_per_mg": 0.05,  # added removal per (Hazen per mg/L of carbon)
+    "toc_removal_max": 0.85,             # ceiling on total organic carbon removal by coagulation
+}
+
 # ─── ADWG Drinking Water Guidelines (Australia) ─────────────────────────────────
 ADWG_GUIDELINES = {
     "turbidity_ntu": {"limit": 1.0, "unit": "NTU", "type": "aesthetic"},
