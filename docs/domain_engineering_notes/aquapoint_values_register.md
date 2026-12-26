@@ -4,7 +4,7 @@ Generated from the engine by `apps/drinking_water_app/engine/basis_register.py`.
 run `python -m apps.drinking_water_app.engine.basis_register --write`. A test fails if this file and the
 engine disagree.
 
-466 values in 9 groups. The basis of calculation document explains how they are used.
+469 values in 9 groups. The basis of calculation document explains how they are used.
 
 Source column: **guideline** is a published guideline, named; **stoichiometry** follows from the chemistry;
 **standard** is a standard water works value, not specific to any plant; **planning value** is an engineering
@@ -15,7 +15,7 @@ judgement with no cited source; **score** is a judgement score; **weight** is a 
 | guideline | 27 |
 | planning value | 205 |
 | score | 89 |
-| standard | 129 |
+| standard | 132 |
 | stoichiometry | 3 |
 | weight | 13 |
 
@@ -316,7 +316,10 @@ Code: `engine/boq.py (DWBasis)`
 | Sizing: rgf_box_depth_m | 6 |  | standard sizing rule, editable |
 | Sizing: rgf_gallery_area_factor | 1 |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_rate_m_h | 45 |  | standard sizing rule, editable |
-| Sizing: rgf_backwash_minutes | 10 |  | standard sizing rule, editable |
+| Sizing: rgf_combined_wash_rate_m_h | 6 |  | standard sizing rule, editable |
+| Sizing: rgf_combined_wash_minutes | 4 |  | standard sizing rule, editable |
+| Sizing: rgf_rinse_rate_m_h | 34 |  | standard sizing rule, editable |
+| Sizing: rgf_rinse_minutes | 6.5 |  | standard sizing rule, editable |
 | Sizing: rgf_backwash_head_m | 12 |  | standard sizing rule, editable |
 | Sizing: rgf_air_scour_m_h | 55 |  | standard sizing rule, editable |
 | Sizing: rgf_air_scour_kpa | 35 |  | standard sizing rule, editable |

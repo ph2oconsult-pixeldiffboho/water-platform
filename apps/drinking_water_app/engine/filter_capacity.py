@@ -86,7 +86,7 @@ def _filters_from_basis(flow_ml_d: float, peak_factor: float, dw_basis: Any, cb:
         "number": n, "area_m2": cell,
         "media": [{"media": "anthracite", "depth_m": dw_basis.rgf_anthracite_m, "d_mm": cb.anthracite_mm},
                   {"media": "sand", "depth_m": dw_basis.rgf_sand_m, "d_mm": cb.sand_mm}],
-        "backwash_volume_m3": cell * dw_basis.rgf_backwash_rate_m_h * dw_basis.rgf_backwash_minutes / 60.0,
+        "backwash_volume_m3": cell * dw_basis.rgf_wash_volume_m3_per_m2(),
         "backwashes_per_day": None, "available_head_m": cb.available_head_m,
     }
 

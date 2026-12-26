@@ -472,12 +472,20 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     h = c["filter_hours"]
     assert h["total"] == 120.0 and abs(h["filtering"] + h["washing"] + h["waiting"] - 120.0) < 1e-6 and h["washing"] == 1.0
     assert abs(c["gross_filtered_ML_d"] - 50.0 * 119.0 / 120.0) < 1e-3
-    assert abs(c["net_output_ML_d"] - (50.0 * 119.0 / 120.0 - c["wash_water_ML_d"])) < 1e-3 and abs(c["net_output_ML_d"] - 48.6068) < 1e-3
+    assert abs(c["net_output_ML_d"] - (50.0 * 119.0 / 120.0 - c["wash_water_ML_d"])) < 1e-3 and abs(c["net_output_ML_d"] - 49.0517) < 1e-3
     # a storm on direct filtration: washing would take more than the filters pass; delivery is zero, not negative
-    bad = run(None, 60.0, turbidity_ntu=300, colour_hu=100)["filter_capacity"]
+    def storm(volume):                                           # a storm on direct filtration, with a given wash volume
+        techs = ["screening", "coagulation_flocculation", "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"]
+        return run_full_analysis({"plant_type": "conventional", "flow_ML_d": 60.0, "source_water": dict(base, turbidity_ntu=300, colour_hu=100),
+                                  "selected_technologies": techs, "coagulant": "alum", "peak_factor": 1.0,
+                                  "existing_filters": dict(ef, backwash_volume_m3=volume)})
+    bad = storm(600.0)["filter_capacity"]
     assert bad["status"] == "output limited" and bad["net_output_ML_d"] == 0.0 and bad["wash_shortfall_ML_d"] > 0
     assert bad["demand_met_ratio"] == 0.0 and "-" not in bad["summary"].split("ML/d")[0]
-    assert run(None, 60.0, turbidity_ntu=300, colour_hu=100)["residuals_balance"]["duty_feasible"] is False
+    assert storm(600.0)["residuals_balance"]["duty_feasible"] is False
+    # the wash volume is the two-stage wash: 4 min at 6 m/h with air, then a 6.5 min rinse at 34 m/h
+    assert abs(DWBasis().rgf_wash_volume_m3_per_m2() - (6.0 * 4 + 34.0 * 6.5) / 60.0) < 1e-9
+    assert abs(ef["backwash_volume_m3"] - ef["area_m2"] * DWBasis().rgf_wash_volume_m3_per_m2()) < 1e-6
     # direct filtration runs on the pilot-fitted set with solids on its loading basis; clarified trains do not
     df = run(None, 50.0)["filter_capacity"]
     assert "pilot-fitted" in df["filter_model_basis"] and "illustrative" in c["filter_model_basis"]
@@ -494,7 +502,10 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     assert abs(short["gross_filtered_ML_d"] + short["throughput_lost_ML_d"] - 40.0) < 1e-3
     assert abs(short["gross_filtered_ML_d"] - short["wash_water_ML_d"] - short["net_output_ML_d"] + short["wash_shortfall_ML_d"]) < 1e-3
     # at the cap the return is written to two decimals, so 10.04% is not shown as 10.0% above 10%
-    edge_ret = run("actiflo", 50.0, turbidity_ntu=20, colour_hu=100, algal_cells_ml=200000)["residuals_balance"]
+    edge_ret = run_full_analysis({"plant_type": "conventional", "flow_ML_d": 50.0, "coagulant": "alum", "peak_factor": 1.0,
+        "source_water": dict(base, turbidity_ntu=20, colour_hu=100, algal_cells_ml=200000),
+        "selected_technologies": ["screening", "coagulation_flocculation", "actiflo", "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
+        "existing_filters": dict(ef, backwash_volume_m3=488.28)})["residuals_balance"]   # a wash volume that lands the return at 10.04%
     assert edge_ret["requirement"]["return_over_cap"] and "10.0% of raw water" not in edge_ret["summary"] and "10.0" in edge_ret["summary"]
     # the share of demand met is kept unrounded for decisions
     edge = run("sedimentation", 40.0, turbidity_ntu=50, colour_hu=5)["filter_capacity"]
@@ -527,7 +538,7 @@ def test_flow_redistribution_and_one_filter_out():
         assert tuple(round(h[k], 2) for k in ("all_in_service", "one_out", "two_out")) == rates, (flow, h)
     # fixed rate is the default and is unchanged
     fx = run(50.0)["filter_capacity"]
-    assert fx["mode"] == "fixed_rate" and abs(fx["net_output_ML_d"] - 48.6068) < 1e-3 and "fixed_rate_reference" not in fx
+    assert fx["mode"] == "fixed_rate" and abs(fx["net_output_ML_d"] - 49.0517) < 1e-3 and "fixed_rate_reference" not in fx
     assert CapacityBasis().operating_mode == "fixed_rate" and CapacityBasis().max_continuous_rate_m_h == 8.0 and CapacityBasis().max_temporary_rate_m_h == 10.0
     # redistribution at 50 ML/d: four filters carry the flow at 8.0 m/h during a wash, so nothing is lost to washing time
     rd_all = run(50.0, "redistribution")
