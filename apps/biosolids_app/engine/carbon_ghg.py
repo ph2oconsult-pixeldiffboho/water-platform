@@ -75,7 +75,8 @@ class GHGInputs:
     gwp_n2o: float = GWP_N2O
 
     # Polymer dose (kg polymer / tDS) — for dewatering Scope 3
-    polymer_dose_kg_per_tds: float = 5.0
+    # 9 kg/tDS: full-scale centrifuge trials on digested sludge gave 8 to 12.
+    polymer_dose_kg_per_tds: float = 9.0
 
     # Lime dose (kg lime / tDS) — for biosolids conditioning
     lime_dose_kg_per_tds: float = 0.0

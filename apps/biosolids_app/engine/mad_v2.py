@@ -542,7 +542,7 @@ def _dewatering(streams: List[StreamInput],
     cake_ds = f(VSR, EPS_factor, hydrolysis_factor, sludge_type, dewatering_tech)
 
     Calibration anchors:
-    - Conventional AD: 20-25% DS (Mangere reference)
+    - Conventional AD: 20-25% DS (Mangere reference); centrifuge base 24%
     - THP full (20d):  30% DS (Mangere 2015)
     - Ringsend THP:    34% DS (12%DS feed, high OLR)
     - SolidStream:     38-43% DS (Cambi guarantee)
@@ -556,17 +556,20 @@ def _dewatering(streams: List[StreamInput],
 
     # Base cake DS from dewatering technology
     tech_base = {
-        DewateringTech.CENTRIFUGE:   20.0,
+        # Centrifuge base matches the pre-conditioning module's mid value. Full-scale
+        # side-by-side trials on digested sludge gave 25 to 28% (see basis notes).
+        DewateringTech.CENTRIFUGE:   24.0,
         DewateringTech.BELT_PRESS:   18.0,
         DewateringTech.FILTER_PRESS: 28.0,
         DewateringTech.SCREW_PRESS:  16.0,
-    }.get(cfg.dewatering_tech, 20.0)
+    }.get(cfg.dewatering_tech, 24.0)
 
     # Hydrolysis improvement: THP disrupts EPS → better dewatering
     # Full THP (factor=1.0) → +10-15pp improvement on base
     if cfg.thp_mode == THPMode.SOLIDSTREAM:
         # SolidStream hot centrate recycle maintains dewaterability at shorter HRT
-        hydro_improvement = 18.0
+        # 14 points on the 24% centrifuge base keeps this at its guaranteed 38 to 43% band
+        hydro_improvement = 14.0
     elif cfg.thp_mode in {THPMode.FULL, THPMode.WAS_ONLY,
                            THPMode.INTERMEDIATE, THPMode.THTPAD}:
         # THP dewaterability curve (Mangere calibrated):
@@ -627,11 +630,12 @@ def _polymer_demand(eps_factor: float,
     """
     # Base by dewatering tech (kg/tDS)
     tech_base = {
-        DewateringTech.CENTRIFUGE:   8.0,
+        # Full-scale centrifuge trials on digested sludge: 8 to 12, average about 9.
+        DewateringTech.CENTRIFUGE:   9.0,
         DewateringTech.BELT_PRESS:   5.0,
         DewateringTech.FILTER_PRESS: 3.0,
         DewateringTech.SCREW_PRESS:  6.0,
-    }.get(cfg.dewatering_tech, 8.0)
+    }.get(cfg.dewatering_tech, 9.0)
     # EPS increases polymer demand
     eps_multiplier = 1.0 + 0.4 * (eps_factor - 1.0)
     # THP reduces EPS → reduces polymer demand

@@ -219,7 +219,7 @@ class ComparisonSiteInputs:
     electricity_sell_per_kwh: float = 0.10   # $/kWh exported
     disposal_cost_per_t_wet:  float = 80.0   # $/wet tonne cake
     polymer_cost_per_kg:      float = 3.50   # $/kg polymer
-    polymer_dose_kg_per_tds:  float = 8.0    # kg/tDS — dewatering polymer
+    polymer_dose_kg_per_tds:  float = 9.0    # kg/tDS — dewatering polymer (centrifuge)
     transport_km:             float = 50.0   # km to disposal
     transport_cost_per_t_km:  float = 0.25   # $/t·km
 
@@ -258,7 +258,7 @@ class ConfigResult:
     hygienisation_note: str   = ""
 
     # ── Dewatering ──────────────────────────────────────────────────────────
-    cake_ds_pct:            float = 20.0
+    cake_ds_pct:            float = 24.0
     wet_cake_t_per_day:     float = 0.0
     wet_cake_t_per_year:    float = 0.0
     trucks_per_day:         float = 0.0
@@ -829,7 +829,7 @@ def _run_mad_config(site: ComparisonSiteInputs, config_id: ConfigID):
 
 
 def _cake_ds_from_hrt(config_id: ConfigID, hrt_d: float,
-                      base_cake_ds_pct: float = 20.0) -> float:
+                      base_cake_ds_pct: float = 24.0) -> float:
     """
     HRT-aware cake DS (THP model v0.2, calibrated Mangere/Malabar).
     Dewaterability deteriorates through digestion: most loss in first ~10d.
@@ -845,11 +845,11 @@ def _cake_ds_from_hrt(config_id: ConfigID, hrt_d: float,
         if config_id == "separate_thp":
             ds += 2.0
         return max(28.0, min(36.0, ds))
-    return min(base_cake_ds_pct + 4.0, 24.0)
+    return min(base_cake_ds_pct + 4.0, 28.0)
 
 
 def _cake_properties(config_id: ConfigID, vsr_pct: float,
-                     ds_tpd: float, base_cake_ds_pct: float = 20.0,
+                     ds_tpd: float, base_cake_ds_pct: float = 24.0,
                      hrt_d: float = 15.0):
     """
     Compute dewatered cake DS%, wet cake volume, and trucks/day.
