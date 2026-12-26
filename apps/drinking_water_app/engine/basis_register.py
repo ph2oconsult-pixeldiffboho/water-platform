@@ -103,6 +103,8 @@ def sections() -> List[Tuple[str, str, List[Row]]]:
     for k, v in K.MANGANESE_COATED_MEDIA.items():
         rows.append((f"Coated media: {k}", _fmt(v), "", PLANNING))
     rows.append(("Steps counted as manganese oxidation", _fmt(K.MANGANESE_OXIDATION_STEPS), "", PLANNING))
+    for k, v in K.COAGULATION_OF_COLOUR.items():
+        rows.append((f"Coagulation of colour: {k}", _fmt(v), "", PLANNING))
     out.append(("Treated water guidelines and manganese", "engine/constants.py", rows))
 
     # 4. removal fractions
@@ -284,9 +286,13 @@ def worked_example() -> str:
     alum = chems["alum"]["dose_mg_L"]; poly = chems["polymer"]["dose_mg_L"]
     parts = cap["solids_breakdown_mg_l"]
     from .constants import CHEMICAL_DOSES_mg_L
-    L += [f"**Coagulant dose.** Alum typical dose {CHEMICAL_DOSES_mg_L['alum']['typical']:g} mg/L. The 30% step for turbidity above "
-          f"20 NTU {'applies' if sw['turbidity_ntu'] > 20 else 'does not apply'} ({sw['turbidity_ntu']:g} NTU) and the 20% step for TOC "
-          f"above 8 mg/L {'applies' if sw['toc_mg_l'] > 8 else 'does not apply'} ({sw['toc_mg_l']:g} mg/L). "
+    from .constants import CHEMICAL_DOSES_mg_L, COAGULATION_OF_COLOUR as CC
+    from .calculations import coagulant_dose_for_colour
+    typ = CHEMICAL_DOSES_mg_L['alum']['typical'] * (1.3 if sw['turbidity_ntu'] > 20 else 1.0)
+    cd = coagulant_dose_for_colour("alum", sw['colour_hu'], sw['turbidity_ntu'], typ)
+    L += [f"**Coagulant dose.** The dose follows raw colour: {CC['base_al_mg_l']:g} + {CC['al_mg_l_per_hazen']:g} x {sw['colour_hu']:g} HU = "
+          f"{cd['metal_mg_l']:.2f} mg/L as aluminium, which is {cd['colour_dose']:.1f} mg/L of alum at {CC['metal_fraction']['alum'] * 100:g}% aluminium. "
+          f"Floor for turbid water at {sw['turbidity_ntu']:g} NTU: {cd['turbidity_floor']:.1f} mg/L. The larger applies. "
           f"Engine: alum {alum:g} mg/L, polymer {poly:g} mg/L.", "",
           "**Solids produced.** "
           f"turbidity {sw['turbidity_ntu']:g} x {sb.solids_per_ntu:g} = {sw['turbidity_ntu'] * sb.solids_per_ntu:.2f}; "

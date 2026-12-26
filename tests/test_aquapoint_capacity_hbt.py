@@ -116,14 +116,15 @@ def test_pacl_is_a_coagulant():
     assert (c["low"], c["typical"], c["high"], c["concentration_pct"]) == (1, 5, 15, 23) and "Al₂O₃" in c["label"]
     _, res = _run(DIRECT, GOOD)
     chems = res["chemical_use"]["chemicals"]
-    assert "pacl" in chems and "alum" not in chems and chems["pacl"]["dose_mg_L"] == 5
-    assert abs(chems["pacl"]["annual_kg_pure"] - 5 * 80.0 * 365) < 1
-    assert abs(chems["pacl"]["annual_m3_commercial"] - 5 * 80.0 * 365 / 0.23 / 1340) < 1
+    dose = round((0.2 + 0.05 * GOOD["colour_hu"]) / 0.529, 1)   # follows colour: 0.45 mg/L as Al, as Al2O3, to 0.1 mg/L
+    assert "pacl" in chems and "alum" not in chems and chems["pacl"]["dose_mg_L"] == dose == 0.9
+    assert abs(chems["pacl"]["annual_kg_pure"] - dose * 80.0 * 365) < 1
+    assert abs(chems["pacl"]["annual_m3_commercial"] - dose * 80.0 * 365 / 0.23 / 1340) < 1
     assert res["boq"].find("Polyaluminium Chloride") is not None
     assert res["environmental"]["annual_chemical_CO2_tonnes"] > 0
-    # higher dose in turbid, organic water, as for alum
+    # turbid water keeps the fixed typical dose with its 30% step as a floor, as for alum
     _, turbid = _run(DIRECT, dict(GOOD, turbidity_ntu=30, toc_mg_l=9))
-    assert turbid["chemical_use"]["chemicals"]["pacl"]["dose_mg_L"] > 5
+    assert abs(turbid["chemical_use"]["chemicals"]["pacl"]["dose_mg_L"] - 6.5) < 0.01
     src = (ROOT / "apps/drinking_water_app/pages/page_01_project_setup.py").read_text()
     assert '"pacl":' in src and "Polyaluminium Chloride — PACl" in src
 
@@ -493,7 +494,10 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     alum = df["solids_breakdown_mg_l"]["Coagulant"] / 0.44
     want = 1.1 * 5 + 0.2 * 10 + 2.9 * alum * 0.0909 + sum(v for k, v in df["solids_breakdown_mg_l"].items() if k in ("Iron", "Manganese", "Algae", "Polymer"))
     assert abs(df["filter_model_solids_mg_l"] - want) < 0.02 and df["filter_model_solids_mg_l"] < df["solids_to_filters_mg_l"]
-    assert df["run_limit"] == "headloss" and 15 < df["scheduled_run_h"] < 25 and df["filter_model_note"] is None
+    # at 10 Hazen the dose is 7.7 mg/L of alum, and the run ends on breakthrough at about 40 h
+    assert df["run_limit"] == "breakthrough" and 35 < df["scheduled_run_h"] < 48 and df["filter_model_note"] is None
+    coloured = run(None, 50.0, colour_hu=25)["filter_capacity"]   # more colour, more coagulant, a shorter run on headloss
+    assert coloured["run_limit"] == "headloss" and 12 < coloured["scheduled_run_h"] < 20
     assert "outside" in run(None, 50.0, colour_hu=100)["filter_capacity"]["filter_model_note"]
     assert abs(c["filter_model_solids_mg_l"] - c["solids_to_filters_mg_l"]) < 0.01
     # short runs: what is not filtered is reported apart from what washing takes, and the three add up
@@ -505,12 +509,47 @@ def test_filter_check_and_residuals_share_one_wash_schedule():
     edge_ret = run_full_analysis({"plant_type": "conventional", "flow_ML_d": 50.0, "coagulant": "alum", "peak_factor": 1.0,
         "source_water": dict(base, turbidity_ntu=20, colour_hu=100, algal_cells_ml=200000),
         "selected_technologies": ["screening", "coagulation_flocculation", "actiflo", "rapid_gravity_filtration", "uv_disinfection", "chlorination", "sludge_thickening"],
-        "existing_filters": dict(ef, backwash_volume_m3=488.28)})["residuals_balance"]   # a wash volume that lands the return at 10.04%
+        "existing_filters": dict(ef, backwash_volume_m3=203.64)})["residuals_balance"]   # a wash volume that lands the return at 10.04%
     assert edge_ret["requirement"]["return_over_cap"] and "10.0% of raw water" not in edge_ret["summary"] and "10.0" in edge_ret["summary"]
     # the share of demand met is kept unrounded for decisions
     edge = run("sedimentation", 40.0, turbidity_ntu=50, colour_hu=5)["filter_capacity"]
     assert abs(edge["demand_met_ratio"] - edge["net_output_ML_d"] / 40.0) < 2e-4 and edge["demand_met_pct"] == round(100 * edge["demand_met_ratio"], 1)
     assert edge["filtration_rate_one_out_m_h"] > edge["filtration_rate_m_h"]
+
+
+def test_coagulant_dose_and_removal_follow_colour():
+    from apps.drinking_water_app.engine.constants import COAGULATION_OF_COLOUR as K
+    from apps.drinking_water_app.engine.calculations import (assess_treatment_performance, calculate_chemical_use,
+                                                             coagulant_dose_for_colour)
+    assert (K["base_al_mg_l"], K["al_mg_l_per_hazen"], K["residual_colour_hu"], K["residual_colour_per_hazen"]) == (0.2, 0.05, 2.0, 0.02)
+    assert (K["toc_removal_base"], K["toc_removal_per_hazen_per_mg"], K["toc_removal_max"]) == (0.30, 0.05, 0.85)
+    train = ["coagulation_flocculation", "sedimentation", "rapid_gravity_filtration"]
+    def dose(coag, colour, ntu):
+        return calculate_chemical_use(50.0, train, {"turbidity_ntu": ntu, "colour_hu": colour, "toc_mg_l": 5}, coag)["chemicals"][coag]["dose_mg_L"]
+    # 20 Hazen: 1.2 mg/L as aluminium, which is 13.2 mg/L of alum; about 1.1 to 1.3 mg/L Al per 20 Hazen
+    assert dose("alum", 20, 2) == 13.2 and dose("alum", 5, 2) == 5.0 and dose("alum", 30, 2) == 18.7
+    assert dose("ferric_chloride", 20, 2) == round(1.2 * 2.07 / 0.344, 1) == 7.2    # the same moles of metal
+    assert dose("alum", 5, 2) < dose("alum", 25, 2) < dose("alum", 50, 2) < dose("alum", 100, 2) <= 80
+    # turbid water: the fixed typical dose is the floor, reached at 20 NTU, with the 30% step above
+    assert dose("alum", 5, 20) == 25 and dose("alum", 5, 100) == 32.5 and dose("alum", 5, 12.5) == 12.5
+    assert dose("alum", 100, 100) > 32.5                                            # colour governs where it asks for more
+    assert coagulant_dose_for_colour("polymer", 20, 2, 0.5)["dose"] == 0.5          # other chemicals are untouched
+    # colour after coagulation and filtration: a low residual whatever the raw colour
+    def treated(colour, toc, techs=train):
+        return assess_treatment_performance({"turbidity_ntu": 2, "colour_hu": colour, "toc_mg_l": toc}, techs)["predicted_quality"]
+    for colour in (7, 28, 130):
+        assert abs(treated(colour, 5)["colour_hu"] - round(2.0 + 0.02 * colour, 1)) < 0.051
+    assert treated(130, 12)["colour_hu"] < 15                                       # inside the aesthetic guideline
+    # without a filter the stepped removal on raw colour still applies
+    assert abs(treated(30, 5, ["coagulation_flocculation", "sedimentation"])["colour_hu"] - 9.0) < 0.051
+    # organic carbon: removal rises with colour per mg of carbon, to a ceiling; never worse than the fixed fractions
+    assert abs(treated(28, 3.7)["toc_mg_l"] - 3.7 * (1 - (0.30 + 0.05 * 28 / 3.7))) < 0.01          # about 68%
+    assert abs(treated(130, 12)["toc_mg_l"] - 12 * (1 - (0.30 + 0.05 * 130 / 12))) < 0.01           # about 84%
+    assert abs(treated(200, 5)["toc_mg_l"] - 5 * 0.15) < 0.01                                        # ceiling of 85%
+    fixed = 5 * 0.75 * 0.85 * 0.90
+    assert abs(treated(5, 5)["toc_mg_l"] - fixed) < 0.01                                             # low colour per mg: unchanged
+    with_carbon = treated(28, 3.7, train + ["ozonation", "bac"])["toc_mg_l"]
+    assert abs(with_carbon - treated(28, 3.7)["toc_mg_l"] * 0.9 * 0.6) < 0.01                        # later steps still act
 
 
 def test_flow_redistribution_and_one_filter_out():
